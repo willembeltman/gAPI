@@ -14,14 +14,16 @@ public class PlaneFabricClientSender(
     private readonly ILogger Logger = loggerFactory.CreateLogger<FabricClientSender>();
     private Channel<SendQueueItem>? SendQueue;
 
-    public bool Ready => SendQueue != null;
+    public bool Ready => Volatile.Read(ref SendQueue) != null;
 
     public async Task SendKernel(BinaryWriter writer, CancellationToken ct)
     {
+        Channel<SendQueueItem>? sendQueue = null;
         try
         {
-            SendQueue = Channel.CreateUnbounded<SendQueueItem>();
-            await foreach (var item in SendQueue.Reader.ReadAllAsync(ct))
+            sendQueue = Channel.CreateUnbounded<SendQueueItem>();
+            Volatile.Write(ref SendQueue, sendQueue);
+            await foreach (var item in sendQueue.Reader.ReadAllAsync(ct))
             {
                 try
                 {
@@ -41,21 +43,19 @@ public class PlaneFabricClientSender(
         catch (OperationCanceledException ex)
         {
             // Hier komt de cancel vanuit cts.Cancel() bij disconnect, gewoon negeren
-            var sendQueue = SendQueue;
             if (sendQueue != null)
                 CompleteQueue(sendQueue, ex);
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Plane sender stopped for client {FabricConnectionId}", fabricClient.FabricConnectionId);
-            var sendQueue = SendQueue;
             if (sendQueue != null)
                 CompleteQueue(sendQueue, ex);
         }
     }
     private void CompleteQueue(Channel<SendQueueItem> sendQueue, Exception error)
     {
-        SendQueue = null;
+        Interlocked.CompareExchange(ref SendQueue, null, sendQueue);
 
         sendQueue.Writer.TryComplete(error);
 
@@ -65,14 +65,16 @@ public class PlaneFabricClientSender(
 
     private async Task EnqueueAsync(Action<BinaryWriter> write, CancellationToken ct)
     {
-        if (SendQueue?.Writer.TryWrite(new SendQueueItem(write, null)) != true)
+        var sendQueue = Volatile.Read(ref SendQueue);
+        if (sendQueue?.Writer.TryWrite(new SendQueueItem(write, null)) != true)
             throw new Exception("Not connected");
     }
     private async Task EnqueueAndWaitAsync(Action<BinaryWriter> write, CancellationToken ct)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sendQueue = Volatile.Read(ref SendQueue);
 
-        if (SendQueue?.Writer.TryWrite(new SendQueueItem(write, completion)) != true)
+        if (sendQueue?.Writer.TryWrite(new SendQueueItem(write, completion)) != true)
             throw new Exception("Not connected");
 
         await completion.Task.WaitAsync(ct).ConfigureAwait(false);

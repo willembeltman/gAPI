@@ -98,6 +98,8 @@ public sealed class PlaneFabricClient
     CancellationTokenSource? ConnectedCts;
     bool RunningRequested;
     SemaphoreSlim ConnectingGate = new SemaphoreSlim(1);
+    private static readonly TimeSpan ReconnectRetryDelay = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan SubscriptionAckTimeout = TimeSpan.FromSeconds(5);
 
     public readonly ConcurrentDictionary<RequestId, CancellationTokenSourceDispose> PlaneReceivedTimeouts = [];
     public readonly ConcurrentDictionary<RequestId, CancellationTokenSourceDispose> PlaneSenderTimeouts = [];
@@ -245,8 +247,8 @@ public sealed class PlaneFabricClient
                 var connectedCts = new CancellationTokenSource();
                 ConnectedCts = connectedCts;
 
-                var senderTask = Task.Run(async () => { await Sender.SendKernel(writer, connectedCts.Token); });
-                var receiverTask = Task.Run(async () => { await ReceiveKernel(reader, ConnectedCts.Token); });
+                var senderTask = Sender.SendKernel(writer, connectedCts.Token);
+                var receiverTask = Task.Run(async () => { await ReceiveKernel(reader, connectedCts.Token); });
 
                 if (Logger.IsEnabled(LogLevel.Trace))
                     Logger.LogTrace("{now} ConnectAsync() Connected!", DateTime.Now.ToString("HH:mm:ss.fff"));
@@ -270,9 +272,29 @@ public sealed class PlaneFabricClient
                         if (RunningRequested)
                             await ReconnectAsync();
                     }
+                    catch (OperationCanceledException) when (LifeCycleCt?.IsCancellationRequested == true)
+                    {
+                    }
                     catch (Exception ex)
                     {
                         Logger.LogError(ex, "Gated_ConnectAsync");
+                        while (RunningRequested && LifeCycleCt?.IsCancellationRequested != true)
+                        {
+                            try
+                            {
+                                await Task.Delay(ReconnectRetryDelay, LifeCycleCt ?? CancellationToken.None);
+                                await ReconnectAsync();
+                                break;
+                            }
+                            catch (OperationCanceledException) when (LifeCycleCt?.IsCancellationRequested == true)
+                            {
+                                break;
+                            }
+                            catch (Exception retryException)
+                            {
+                                Logger.LogError(retryException, "ReconnectAsync retry failed.");
+                            }
+                        }
                     }
                 });
             }
@@ -295,7 +317,7 @@ public sealed class PlaneFabricClient
                     Logger.LogError(ex2, "Gated_ConnectAsync catch");
                 }
 
-                await Task.Delay(TimeSpan.FromSeconds(5));
+                await Task.Delay(ReconnectRetryDelay, LifeCycleCt ?? CancellationToken.None);
             }
         }
     }
@@ -324,7 +346,7 @@ public sealed class PlaneFabricClient
         await Gated_DisconnectAsync();
         await PlaneConnection.OnDisconnectedAsync(LifeCycleCt.Value);
 
-        await Task.Delay(TimeSpan.FromSeconds(5));
+        await Task.Delay(ReconnectRetryDelay, LifeCycleCt.Value);
 
         await Gated_ConnectAsync();
         await PlaneConnection.OnRestoreSubscriptionsAsync(LifeCycleCt.Value);
@@ -378,7 +400,7 @@ public sealed class PlaneFabricClient
         {
             await Sender.Send_PlaneSubscribe_ToFabricAsync(message, ct);
 
-            var ack = await completion.Task.WaitAsync(ct);
+            var ack = await completion.Task.WaitAsync(SubscriptionAckTimeout, ct);
 
             if (implementation is IPlaneServiceSubscription implementationSubscription)
             {
