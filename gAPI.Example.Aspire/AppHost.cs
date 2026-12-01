@@ -28,24 +28,24 @@ var apiClient = builder.AddProject<Projects.gAPI_Example_ApiClient>("apiclient")
     .WithEnvironment("ApiBackendUrl", "https://localhost:7048")
     .WithEnvironment("WssBackendUrl", "wss://127.0.0.1:7048");
 
-//var wssServer = builder.AddProject<Projects.gAPI_Example_WssServer>("wssserver")
-//    .WithReference(backplane)
-//    .WithReference(storage)
-//    .WaitFor(backplane)
-//    .WaitFor(storage)
-//    .WithEnvironment("FrontendUrl", "IsApp_SoNoCors")
-//    .WithEnvironment("UseMemoryDatabase", "true")
-//    .WithEnvironment("QueueName", "Standard")
-//    .WithEnvironment("ConnectionStrings__DefaultConnection", "UsingMemoryDatabase_SoNoConnectionstring")
-//    .WithEnvironment("ConnectionStrings__StorageConnection", "Provider=StorageServer;UrlTimeout=1;AuthenticateTimeout=15")
-//    .WithEnvironment("ConnectionStrings__FabricConnection", "Server=localhost;Port=9494")
-//    .WithEnvironment("ConnectionStrings__BackPlane", "Server=localhost;Port=9696");
+var wssServer = builder.AddProject<Projects.gAPI_Example_WssServer>("wssserver")
+    .WithReference(backplane)
+    .WithReference(storage)
+    .WaitFor(backplane)
+    .WaitFor(storage)
+    .WithEnvironment("FrontendUrl", "IsApp_SoNoCors")
+    .WithEnvironment("UseMemoryDatabase", "true")
+    .WithEnvironment("QueueName", "Standard")
+    .WithEnvironment("ConnectionStrings__DefaultConnection", "UsingMemoryDatabase_SoNoConnectionstring")
+    .WithEnvironment("ConnectionStrings__StorageConnection", "Provider=StorageServer;UrlTimeout=1;AuthenticateTimeout=15")
+    .WithEnvironment("ConnectionStrings__FabricConnection", "Server=localhost;Port=9494")
+    .WithEnvironment("ConnectionStrings__BackPlane", "Server=localhost;Port=9696");
 
-//var wssClient = builder.AddProject<Projects.gAPI_Example_WssClient>("wssclient")
-//    .WithReference(wssServer)
-//    .WaitFor(wssServer)
-//    .WithEnvironment("ApiBackendUrl", "https://localhost:7049")
-//    .WithEnvironment("WssBackendUrl", "wss://127.0.0.1:7049");
+var wssClient = builder.AddProject<Projects.gAPI_Example_WssClient>("wssclient")
+    .WithReference(wssServer)
+    .WaitFor(wssServer)
+    .WithEnvironment("ApiBackendUrl", "https://localhost:7049")
+    .WithEnvironment("WssBackendUrl", "wss://127.0.0.1:7049");
 
 var microService1 = builder.AddProject<Projects.gAPI_Example_MicroService1>("microservice1")
     .WithReference(backplane)
