@@ -2,7 +2,7 @@ using gAPI.Core.Ids;
 
 namespace gAPI.Core.Server.Interfaces;
 
-public interface IServiceSubscription : ISpeedGetter
+public interface IServiceSubscription : ISpeedGetter, IAsyncDisposable
 {
     ServiceSubscriptionId Id { get; }
     IServerConnection Connection { get; }

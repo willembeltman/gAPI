@@ -16,11 +16,8 @@ public class WssApi(
     IClientContext clientContext)
     : IWssApi
 {
-    private readonly ILogger Logger = loggerFactory.CreateLogger<WssApi>();
-
-    public TaskCompletionSource<string>? PontResult { get; private set; }
-
-
+    readonly ILogger Logger = loggerFactory.CreateLogger<WssApi>();
+    TaskCompletionSource<string>? PongResult;
 
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> VideoFeedTest([EnumeratorCancellation] CancellationToken ct)
     {
@@ -55,11 +52,11 @@ public class WssApi(
         {
             var sw2 = Stopwatch.StartNew();
 
-            PontResult = new TaskCompletionSource<string>();
+            PongResult = new TaskCompletionSource<string>();
 
             clientContext.WssHub.ToSession(sessionId).Ping("hoi, dit is een lange zin. of zo.");
 
-            var str = await PontResult.Task.WaitAsync(ct);
+            var str = await PongResult.Task.WaitAsync(ct);
 
             Logger.LogInformation($"mainApi => mainHub PINGPONG: {sw2.Elapsed.TotalMilliseconds:F3}ms");
         }
@@ -185,6 +182,6 @@ public class WssApi(
     }
     public void Pong(string v)
     {
-        PontResult?.SetResult(v);
+        PongResult?.SetResult(v);
     }
 }

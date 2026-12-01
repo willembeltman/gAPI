@@ -77,14 +77,6 @@ public class ApiPlane(
     public async void SendAndForget(string message, CancellationToken ct)
     {
     }
-    public async void SendAndForgetWithList(IAsyncEnumerable<string> list, CancellationToken ct)
-    {
-        var result = string.Empty;
-        await foreach (var item in list)
-        {
-            result = item;
-        }
-    }
     public async Task Send(string message, CancellationToken ct)
     {
     }

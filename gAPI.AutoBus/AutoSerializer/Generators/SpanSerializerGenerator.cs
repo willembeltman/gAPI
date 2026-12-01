@@ -115,7 +115,12 @@ public static class {Name}
     {
         return string.Join(
             "",
-            Properties.Select(prop => PropertyHelper.GenerateLengthCode(prop.Property.Type, $"value.{prop.Property.Name}", "        ", prop.IsFromGenericParent)));
+            Properties.Select(prop => 
+                PropertyHelper.GenerateSpanLengthCode(
+                    prop.Property.Type,
+                    $"value.{prop.Property.Name}",
+                    "        ", 
+                    prop.IsFromGenericParent)));
     }
     public string CreateWriteProps()
     {

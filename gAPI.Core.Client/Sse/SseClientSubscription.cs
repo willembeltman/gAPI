@@ -51,6 +51,7 @@ public class SseClientSubscription : IDisposable
         Sender = new(loggerFactory, this);
     }
 
+    #region Connection
     public async Task ConnectAsync()
     {
         while (!Cts.IsCancellationRequested)
@@ -100,74 +101,217 @@ public class SseClientSubscription : IDisposable
 
                             case "SendAndForgetRequestClientDto":
                                 var sendAndForgetRequest = JsonSerializer.Deserialize<SendRequestClientDto>(eventData);
-                                if (sendAndForgetRequest != null)
-                                    await Receive_SendAndForgetRequest_FromServerAsync(sendAndForgetRequest, Cts.Token);
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        if (sendAndForgetRequest != null)
+                                            await Receive_SendAndForgetRequest_FromServerAsync(sendAndForgetRequest, Cts.Token);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                                    }
+                                });
                                 break;
                             case "SendRequestClientDto":
                                 var sendRequest = JsonSerializer.Deserialize<SendRequestClientDto>(eventData);
-                                if (sendRequest != null)
-                                    await Receive_SendRequest_FromServerAsync(sendRequest, Cts.Token);
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        if (sendRequest != null)
+                                            await Receive_SendRequest_FromServerAsync(sendRequest, Cts.Token);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                                    }
+                                });
                                 break;
                             case "SendRequestCancelledClientDto":
                                 var sendRequestCancelled = JsonSerializer.Deserialize<SendRequestCancelledClientDto>(eventData);
-                                if (sendRequestCancelled != null)
-                                    await Receive_SendRequestCancelled_FromServerAsync(sendRequestCancelled, Cts.Token);
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        if (sendRequestCancelled != null)
+                                            await Receive_SendRequestCancelled_FromServerAsync(sendRequestCancelled, Cts.Token);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                                    }
+                                });
                                 break;
 
                             case "InvokeRequestClientDto":
                                 var invokeRequest = JsonSerializer.Deserialize<InvokeRequestClientDto>(eventData);
-                                if (invokeRequest != null)
-                                    await Receive_InvokeRequest_FromServerAsync(invokeRequest, Cts.Token);
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        if (invokeRequest != null)
+                                            await Receive_InvokeRequest_FromServerAsync(invokeRequest, Cts.Token);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                                    }
+                                });
                                 break;
                             case "InvokeRequestCancelledClientDto":
                                 var invokeRequestCancelled = JsonSerializer.Deserialize<InvokeRequestCancelledClientDto>(eventData);
-                                if (invokeRequestCancelled != null)
-                                    await Receive_InvokeRequestCancelled_FromServerAsync(invokeRequestCancelled, Cts.Token);
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        if (invokeRequestCancelled != null)
+                                            await Receive_InvokeRequestCancelled_FromServerAsync(invokeRequestCancelled, Cts.Token);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                                    }
+                                });
                                 break;
 
                             case "StreamingRequestClientDto":
                                 var streamingRequest = JsonSerializer.Deserialize<StreamingRequestClientDto>(eventData);
-                                if (streamingRequest != null)
-                                    // Converteer naar fabric call
-                                    await Receive_StreamingRequest_FromServerAsync(streamingRequest, Cts.Token);
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        if (streamingRequest != null)
+                                            // Converteer naar fabric call
+                                            await Receive_StreamingRequest_FromServerAsync(streamingRequest, Cts.Token);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                                    }
+                                });
                                 break;
                             case "StreamingResponseClientDto":
                                 var streamingResponse = JsonSerializer.Deserialize<StreamingResponseClientDto>(eventData);
-                                if (streamingResponse != null)
-                                    // Converteer naar fabric call
-                                    await Receive_StreamingResponse_FromServerAsync(streamingResponse, Cts.Token);
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        if (streamingResponse != null)
+                                            // Converteer naar fabric call
+                                            await Receive_StreamingResponse_FromServerAsync(streamingResponse, Cts.Token);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                                    }
+                                });
                                 break;
 
                             case "FabricStreamingRequestClientDto":
                                 var fabricStreamingRequest = JsonSerializer.Deserialize<StreamingRequestClientDto>(eventData);
-                                if (fabricStreamingRequest != null)
-                                    await Receive_FabricStreamingRequest_FromServerAsync(fabricStreamingRequest, Cts.Token);
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        if (fabricStreamingRequest != null)
+                                            await Receive_FabricStreamingRequest_FromServerAsync(fabricStreamingRequest, Cts.Token);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                                    }
+                                });
                                 break;
                             case "FabricStreamingResponseClientDto":
                                 var fabricStreamingResponse = JsonSerializer.Deserialize<StreamingResponseClientDto>(eventData);
-                                if (fabricStreamingResponse != null)
-                                    await Receive_FabricStreamingResponse_FromServerAsync(fabricStreamingResponse, Cts.Token);
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        if (fabricStreamingResponse != null)
+                                            await Receive_FabricStreamingResponse_FromServerAsync(fabricStreamingResponse, Cts.Token);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                                    }
+                                });
                                 break;
 
                             case "FabricDisconnectedDto":
                                 var fabricDisconnectedDto = JsonSerializer.Deserialize<FabricDisconnectedDto>(eventData);
-                                if (fabricDisconnectedDto != null)
-                                    await Receive_FabricDisconnected_FromServerAsync(fabricDisconnectedDto, Cts.Token);
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        if (fabricDisconnectedDto != null)
+                                            await Receive_FabricDisconnected_FromServerAsync(fabricDisconnectedDto, Cts.Token);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                                    }
+                                });
                                 break;
                             case "FabricRestoreSubscriptionsDto":
                                 var fabricRestoreSubscriptionsDto = JsonSerializer.Deserialize<FabricRestoreSubscriptionsDto>(eventData);
-                                if (fabricRestoreSubscriptionsDto != null)
-                                    await Receive_FabricRestoreSubscriptions_FromServerAsync(fabricRestoreSubscriptionsDto, Cts.Token);
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        if (fabricRestoreSubscriptionsDto != null)
+                                            await Receive_FabricRestoreSubscriptions_FromServerAsync(fabricRestoreSubscriptionsDto, Cts.Token);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                                    }
+                                });
                                 break;
                             case "SubscribeAckDto":
                                 var subscribeAckDto = JsonSerializer.Deserialize<SubscribeAckDto>(eventData);
-                                if (subscribeAckDto != null)
-                                    await Receive_SubscribeAck_FromServerAsync(subscribeAckDto, Cts.Token);
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        if (subscribeAckDto != null)
+                                            await Receive_SubscribeAck_FromServerAsync(subscribeAckDto, Cts.Token);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                                    }
+                                });
                                 break;
                             case "UnsubscribeAckDto":
                                 var unsubscribeAckDto = JsonSerializer.Deserialize<UnsubscribeAckDto>(eventData);
-                                if (unsubscribeAckDto != null)
-                                    await Receive_UnsubscribeAck_FromServerAsync(unsubscribeAckDto, Cts.Token);
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        if (unsubscribeAckDto != null)
+                                            await Receive_UnsubscribeAck_FromServerAsync(unsubscribeAckDto, Cts.Token);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                                    }
+                                });
                                 break;
                         }
                     }
@@ -179,8 +323,6 @@ public class SseClientSubscription : IDisposable
             }
         }
     }
-
-    #region Helpers
     private static bool TryExtractFrame(StringBuilder buffer, out string frame)
     {
         for (int i = 0; i < buffer.Length - 1; i++)
@@ -224,29 +366,6 @@ public class SseClientSubscription : IDisposable
         eventData = dataBuilder.ToString();
         return true;
     }
-    private CancellationToken CreateCancellation(RequestId requestId, CancellationToken ct)
-    {
-        return ct;
-        //// Quick cleanup
-        //var keysToRemove = new List<RequestId>();
-        //foreach (var kvp in Requests)
-        //{
-        //    if (kvp.Value.IsCancellationRequested)
-        //    {
-        //        keysToRemove.Add(kvp.Key);
-        //    }
-        //}
-        //foreach (var key in keysToRemove)
-        //{
-        //    Requests.Remove(key);
-        //}
-
-        //// Try get and create
-        //if (Requests.TryGetValue(requestId, out var cts) == false)
-        //    cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        //cts.CancelAfter(TimeSpan.FromSeconds(100));
-        //return cts.Token;
-    }
     #endregion
 
     private async Task Receive_SendAndForgetRequest_FromServerAsync(SendRequestClientDto message, CancellationToken ct)
@@ -254,18 +373,15 @@ public class SseClientSubscription : IDisposable
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Receive_SendRequest_FromServerAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        _ = Task.Run(async () =>
-        {
-            if (message.StateIsChanged)
-                await HttpClient.UpdateStateDataAsync(
-                    message.StateData,
-                    ct);
-            await SseClientConnection.Send_SendRequest_ToServiceAsync(
-                message.Routing.ServiceId,
-                message.Routing.MethodId,
-                message.BinaryData,
+        if (message.StateIsChanged)
+            await HttpClient.UpdateStateDataAsync(
+                message.StateData,
                 ct);
-        }, ct);
+        await SseClientConnection.Send_SendRequest_ToServiceAsync(
+            message.Routing.ServiceId,
+            message.Routing.MethodId,
+            message.BinaryData,
+            ct);
     }
 
     private async Task Receive_SendRequest_FromServerAsync(SendRequestClientDto message, CancellationToken ct)
@@ -273,9 +389,11 @@ public class SseClientSubscription : IDisposable
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Receive_SendRequest_FromServerAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        ct = CreateCancellation(message.Routing.RequestId, ct);
+        var timeoutCts = new CancellationTokenSourceDispose(message.Routing.Timeout, ct);
+        Timeouts.TryAdd(message.Routing.RequestId, timeoutCts);
+        ct = timeoutCts.Token;
 
-        _ = Task.Run(async () =>
+        try
         {
             if (message.StateIsChanged)
                 await HttpClient.UpdateStateDataAsync(
@@ -296,34 +414,52 @@ public class SseClientSubscription : IDisposable
                 stateIsChanged,
                 stateData);
             await Sender.Send_SendRequestDone_ToServerAsync(returnmessage, ct);
-        }, ct);
+        }
+        catch (Exception ex)
+        {
+            var stateIsChanged = HttpClient.IsStateDataChanged();
+            var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
+            var returnmessage = new SendRequestDoneClientDto(
+                message.Routing,
+                false,
+                new ExceptionDto(ex),
+                stateIsChanged,
+                stateData);
+            await Sender.Send_SendRequestDone_ToServerAsync(returnmessage, ct);
+        }
+        finally
+        {
+            if (Timeouts.TryRemove(message.Routing.RequestId, out var timeout))
+            {
+                timeout.Dispose();
+            }
+        }
     }
     private async Task Receive_SendRequestCancelled_FromServerAsync(SendRequestCancelledClientDto message, CancellationToken token)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Receive_SendRequestCancelled_FromServerAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        //if (Requests.TryGetValue(message.Routing.RequestId, out var cts) == false)
-        //    return;
+        if (Timeouts.TryGetValue(message.Routing.RequestId, out var cts) == false)
+            return;
 
-        //await cts.CancelAsync();
-        //cts.Dispose();
+        await cts.CancelAsync();
+        cts.Dispose();
     }
 
     private async Task Receive_InvokeRequest_FromServerAsync(InvokeRequestClientDto message, CancellationToken ct)
     {
-        if (Logger.IsEnabled(LogLevel.Trace))
-            Logger.LogTrace("{now}: Receive_InvokeRequest_FromServerAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
-
-        ct = CreateCancellation(message.Routing.RequestId, ct);
-        _ = Task.Run(async () =>
+        try
         {
+            if (Logger.IsEnabled(LogLevel.Trace))
+                Logger.LogTrace("{now}: Receive_InvokeRequest_FromServerAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
+
+            var timeoutCts = new CancellationTokenSourceDispose(message.Routing.Timeout, ct);
+            Timeouts.TryAdd(message.Routing.RequestId, timeoutCts);
+            ct = timeoutCts.Token;
+
             try
             {
-                var timeoutCts = new CancellationTokenSourceDispose(message.Routing.Timeout, ct);
-                Timeouts.TryAdd(message.Routing.RequestId, timeoutCts);
-                ct = timeoutCts.Token;
-
                 if (message.StateIsChanged)
                     await HttpClient.UpdateStateDataAsync(message.StateData, ct);
 
@@ -340,8 +476,6 @@ public class SseClientSubscription : IDisposable
                     timeoutCts,
                     async () =>
                     {
-                        await UnRegisterAsyncEnumerableArgument(message.Routing, -1);
-
                         var stateIsChanged = HttpClient.IsStateDataChanged();
                         var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
                         await Sender.Send_InvokeRequestDone_ToServerAsync(
@@ -352,45 +486,71 @@ public class SseClientSubscription : IDisposable
                                 stateIsChanged,
                                 stateData
                             ), ct);
+
+                        await UnRegisterAsyncEnumerableArgument(message.Routing, -1);
+
+                        if (Timeouts.TryRemove(message.Routing.RequestId, out var timeout))
+                        {
+                            timeout.Dispose();
+                        }
                     });
 
-                var stateIsChanged = HttpClient.IsStateDataChanged();
-                var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
-                await Sender.Send_InvokeRequestAck_ToServerAsync(
-                    new InvokeRequestAckClientDto(
-                        message.Routing,
-                        true,
-                        false,
-                        null,
-                        stateIsChanged,
-                        stateData
-                    ), ct);
+                try
+                {
+                    var stateIsChanged = HttpClient.IsStateDataChanged();
+                    var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
+                    await Sender.Send_InvokeRequestAck_ToServerAsync(
+                        new InvokeRequestAckClientDto(
+                            message.Routing,
+                            true,
+                            false,
+                            null,
+                            stateIsChanged,
+                            stateData
+                        ), ct);
+                }
+                catch
+                {
+                    await UnRegisterAsyncEnumerableArgument(message.Routing, -1);
+                    throw;
+                }
             }
-            catch (Exception ex)
+            catch
             {
-                Logger.LogError(ex, "Receive_InvokeRequest_FromServerAsync");
-                var stateIsChanged = HttpClient.IsStateDataChanged();
-                var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
-                await Sender.Send_InvokeRequestDone_ToServerAsync(
-                    new InvokeRequestDoneClientDto(
-                        message.Routing,
-                        false,
-                        new ExceptionDto(ex.Message, ex.InnerException?.Message, ex.StackTrace?.ToString()),
-                        stateIsChanged,
-                        stateData
-                    ), ct);
+                if (Timeouts.TryRemove(message.Routing.RequestId, out var timeout))
+                {
+                    timeout.Dispose();
+                }
+                throw;
             }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Receive_InvokeRequest_FromServerAsync");
 
-        }, ct);
+            var stateIsChanged = HttpClient.IsStateDataChanged();
+            var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
+            await Sender.Send_InvokeRequestAck_ToServerAsync(
+                new InvokeRequestAckClientDto(
+                    message.Routing,
+                    false,
+                    false,
+                    new ExceptionDto(ex.Message, ex.InnerException?.Message, ex.StackTrace?.ToString()),
+                    stateIsChanged,
+                    stateData
+                ), ct);
+        }
     }
     private async Task Receive_InvokeRequestCancelled_FromServerAsync(InvokeRequestCancelledClientDto message, CancellationToken ct)
     {
-        // TODO
-        //if (Requests.TryGetValue(message.Routing.RequestId, out var cts) == false)
-        //    return;
+        if (Logger.IsEnabled(LogLevel.Trace))
+            Logger.LogTrace("{now}: Receive_InvokeRequestCancelled_FromServerAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        //await cts.CancelAsync();
-        //cts.Dispose();
+        if (Timeouts.TryGetValue(message.Routing.RequestId, out var cts) == false)
+            return;
+
+        await cts.CancelAsync();
+        cts.Dispose();
     }
 
     private async Task Receive_StreamingRequest_FromServerAsync(StreamingRequestClientDto message, CancellationToken ct)
@@ -398,47 +558,65 @@ public class SseClientSubscription : IDisposable
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Receive_StreamingRequest_FromServerAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        ct = CreateCancellation(message.Routing.RequestId, ct);
-
-        _ = Task.Run(async () =>
+        if (Timeouts.TryGetValue(message.Routing.RequestId, out var timeout))
         {
-            if (message.StateIsChanged)
-                await HttpClient.UpdateStateDataAsync(message.StateData, ct);
+            timeout.Reset();
+            ct = timeout.Token;
+        }
 
-            if (StreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
+        if (message.StateIsChanged)
+            await HttpClient.UpdateStateDataAsync(message.StateData, ct);
+
+        if (StreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
+        {
+            var response = await handler.Invoke(message.StreamId, false, ct);
+
+            var stateIsChanged = HttpClient.IsStateDataChanged();
+            var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
+            var streamingResponseClient = new StreamingResponseClientDto(
+                response.Response.Routing,
+                response.Response.ArgumentIndex,
+                response.Response.StreamId,
+                response.Response.IsCompleted,
+                response.Response.IsCancelled,
+                response.Response.Exception,
+                response.Response.BinaryData,
+                stateIsChanged,
+                stateData);
+            await Sender.Send_StreamingResponse_ToServerAsync(streamingResponseClient, ct);
+
+            if (response.Action != null)
             {
-                var response = await handler.Invoke(message.StreamId, false, ct);
-
-                var stateIsChanged = HttpClient.IsStateDataChanged();
-                var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
-                var streamingResponseClient = new StreamingResponseClientDto(
-                    response.response.Routing,
-                    response.response.ArgumentIndex,
-                    response.response.StreamId,
-                    response.response.IsCompleted,
-                    response.response.IsCancelled,
-                    response.response.Exception,
-                    response.response.BinaryData,
-                    stateIsChanged,
-                    stateData);
-                await Sender.Send_StreamingResponse_ToServerAsync(streamingResponseClient, ct);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await response.Action.Invoke();
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogError(ex, "Received_StreamingRequest_FromServerAsync");
+                    }
+                });
             }
-        }, ct);
+        }
     }
     private async Task Receive_StreamingResponse_FromServerAsync(StreamingResponseClientDto message, CancellationToken ct)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Receive_StreamingResponse_FromServerAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        ct = CreateCancellation(message.Routing.RequestId, ct);
-        _ = Task.Run(async () =>
+        if (Timeouts.TryGetValue(message.Routing.RequestId, out var timeout))
         {
-            if (message.StateIsChanged)
-                await HttpClient.UpdateStateDataAsync(message.StateData, ct);
+            timeout.Reset();
+            ct = timeout.Token;
+        }
 
-            if (StreamingResponseHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex, message.StreamId), out var responseHandler))
-                responseHandler.Invoke(message);
-        }, ct);
+        if (message.StateIsChanged)
+            await HttpClient.UpdateStateDataAsync(message.StateData, ct);
+
+        if (StreamingResponseHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex, message.StreamId), out var responseHandler))
+            responseHandler.Invoke(message);
     }
 
     private async Task Receive_FabricStreamingRequest_FromServerAsync(StreamingRequestClientDto message, CancellationToken ct)
@@ -446,46 +624,64 @@ public class SseClientSubscription : IDisposable
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Receive_FabricStreamingRequest_FromServerAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        ct = CreateCancellation(message.Routing.RequestId, ct);
-
-        _ = Task.Run(async () =>
+        if (Timeouts.TryGetValue(message.Routing.RequestId, out var timeout))
         {
-            if (message.StateIsChanged)
-                await HttpClient.UpdateStateDataAsync(message.StateData, ct);
+            timeout.Reset();
+            ct = timeout.Token;
+        }
 
-            if (StreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
+        if (message.StateIsChanged)
+            await HttpClient.UpdateStateDataAsync(message.StateData, ct);
+
+        if (StreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
+        {
+            var response = await handler.Invoke(message.StreamId, false, ct);
+            var stateIsChanged = HttpClient.IsStateDataChanged();
+            var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
+            var streamingResponseClient = new StreamingResponseClientDto(
+                response.Response.Routing,
+                response.Response.ArgumentIndex,
+                response.Response.StreamId,
+                response.Response.IsCompleted,
+                response.Response.IsCancelled,
+                response.Response.Exception,
+                response.Response.BinaryData,
+                stateIsChanged,
+                stateData);
+            await Sender.Send_FabricStreamingResponse_ToServerAsync(streamingResponseClient, ct);
+
+            if (response.Action != null)
             {
-                var response = await handler.Invoke(message.StreamId, false, ct);
-                var stateIsChanged = HttpClient.IsStateDataChanged();
-                var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
-                var streamingResponseClient = new StreamingResponseClientDto(
-                    response.response.Routing,
-                    response.response.ArgumentIndex,
-                    response.response.StreamId,
-                    response.response.IsCompleted,
-                    response.response.IsCancelled,
-                    response.response.Exception,
-                    response.response.BinaryData,
-                    stateIsChanged,
-                    stateData);
-                await Sender.Send_FabricStreamingResponse_ToServerAsync(streamingResponseClient, ct);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await response.Action.Invoke();
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogError(ex, "Received_StreamingRequest_FromServerAsync");
+                    }
+                });
             }
-        }, ct);
+        }
     }
     private async Task Receive_FabricStreamingResponse_FromServerAsync(StreamingResponseClientDto message, CancellationToken ct)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Receive_FabricStreamingResponse_FromServerAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        ct = CreateCancellation(message.Routing.RequestId, ct);
-        _ = Task.Run(async () =>
+        if (Timeouts.TryGetValue(message.Routing.RequestId, out var timeout))
         {
-            if (message.StateIsChanged)
-                await HttpClient.UpdateStateDataAsync(message.StateData, ct);
+            timeout.Reset();
+            ct = timeout.Token;
+        }
 
-            if (StreamingResponseHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex, message.StreamId), out var responseHandler))
-                responseHandler.Invoke(message);
-        }, ct);
+        if (message.StateIsChanged)
+            await HttpClient.UpdateStateDataAsync(message.StateData, ct);
+
+        if (StreamingResponseHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex, message.StreamId), out var responseHandler))
+            responseHandler.Invoke(message);
     }
 
     private async Task Receive_FabricDisconnected_FromServerAsync(FabricDisconnectedDto message, CancellationToken token)

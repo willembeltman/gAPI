@@ -27,7 +27,7 @@ public static class TimeSpanSerializer
     }
 
     [IsSerializerWrite]
-    public static void Write(this BinaryWriter bw, TimeSpan value)
+    public static void WriteTimespan(this BinaryWriter bw, TimeSpan value)
     {
         bw.Write(value.Ticks);
     }

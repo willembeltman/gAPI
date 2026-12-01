@@ -39,11 +39,11 @@ public class ApiApi(
         {
             var sw2 = Stopwatch.StartNew();
 
-            cache.PontResult = new TaskCompletionSource<string>();
+            cache.PongResult = new TaskCompletionSource<string>();
 
             clientContext.ApiHub.ToSession(sessionId).Ping("hoi, dit is een lange zin. of zo.");
 
-            var str = await cache.PontResult.Task.WaitAsync(ct);
+            var str = await cache.PongResult.Task.WaitAsync(ct);
 
             Logger.LogInformation($"mainApi => mainHub PINGPONG: {sw2.Elapsed.TotalMilliseconds:F3}ms");
         }
@@ -82,7 +82,7 @@ public class ApiApi(
         {
             result = item;
             Logger.LogInformation($"Service1.InvokeList - {item} - {sw.ElapsedMilliseconds}ms");
-        }
+        } // Bij de laatste hangt hij
 
         result = await busContext.Plane1.ToAny().InvokeTaskWithList(MyList(), ct);
         Logger.LogInformation($"Service1.InvokeTaskWithList - {result} - {sw.ElapsedMilliseconds}ms");
@@ -160,6 +160,6 @@ public class ApiApi(
     }
     public void Pong(string v)
     {
-        cache.PontResult?.SetResult(v);
+        cache.PongResult?.SetResult(v);
     }
 }

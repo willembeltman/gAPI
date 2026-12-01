@@ -94,10 +94,20 @@ public class ClientConnection
         {
             if (wssHub.Key is IHubServiceSubscription serviceSubscription)
             {
-                await serviceSubscription.OnUnsubscribedAsync(
-                    wssHub.Value.ServiceId, 
-                    wssHub.Value.ServiceSubscriptionId, 
-                    ___ct);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await serviceSubscription.OnUnsubscribedAsync(
+                            wssHub.Value.ServiceId, 
+                            wssHub.Value.ServiceSubscriptionId, 
+                            ___ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        ___Logger.LogError(ex, "OnSubscribedAsync");
+                    }
+                });
             }
         }
     }
@@ -126,7 +136,7 @@ public class ClientConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                var message = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                var message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssHubs)
                                 {
                                     client.Key.SendAndForget(
@@ -139,7 +149,7 @@ public class ClientConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                var v = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                var v = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssHubs)
                                 {
                                     client.Key.Ping(
@@ -151,7 +161,7 @@ public class ClientConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                var v = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                var v = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssHubs)
                                 {
                                     client.Key.Pong(
@@ -181,7 +191,7 @@ public class ClientConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                var message = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                var message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssHubs)
                                 {
                                     await client.Key.Send(
@@ -225,7 +235,7 @@ public class ClientConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___invokeRequest.BinaryData);
-                                var name = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                var name = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssHubs)
                                 {
                                     var responses = client.Key.InvokeList(
@@ -268,19 +278,19 @@ public class ClientConnection
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
     public byte[] IWssHub_InvokeList_Serializer(string value)
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -288,19 +298,19 @@ public class ClientConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
     public string IWssHub_InvokeListWithList_0_Deserializer(byte[] value)
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
 

@@ -64,7 +64,7 @@ public class ServerConnection : WssServerConnection
                         {
                             IWssApi_SendAndForget(
                                 ___sendRequest,
-                                PrimitivesSpanSerializer.ReadString(___span, ref ___offset),
+                                StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize),
                                 ___ct);
                         }
                         return;
@@ -72,7 +72,7 @@ public class ServerConnection : WssServerConnection
                         {
                             IWssApi_Ping(
                                 ___sendRequest,
-                                PrimitivesSpanSerializer.ReadString(___span, ref ___offset),
+                                StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize),
                                 ___ct);
                         }
                         return;
@@ -80,7 +80,7 @@ public class ServerConnection : WssServerConnection
                         {
                             IWssApi_Pong(
                                 ___sendRequest,
-                                PrimitivesSpanSerializer.ReadString(___span, ref ___offset),
+                                StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize),
                                 ___ct);
                         }
                         return;
@@ -111,7 +111,7 @@ public class ServerConnection : WssServerConnection
                         {
                             await IWssApi_Send(
                                 ___sendRequest,
-                                PrimitivesSpanSerializer.ReadString(___span, ref ___offset),
+                                StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize),
                                 ___timeoutCts.Token);
                         }
                         return;
@@ -142,7 +142,7 @@ public class ServerConnection : WssServerConnection
                         {
                             await foreach (var ___packet in IWssApi_InvokeTask(
                                 ___invokeRequest,
-                                PrimitivesSpanSerializer.ReadString(___span, ref ___offset),
+                                StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize),
                                 ___timeoutCts.Token))
                             {
                                 yield return ___packet;
@@ -164,7 +164,7 @@ public class ServerConnection : WssServerConnection
                         {
                             await foreach (var ___packet in IWssApi_InvokeList(
                                 ___invokeRequest,
-                                PrimitivesSpanSerializer.ReadString(___span, ref ___offset),
+                                StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize),
                                 ___timeoutCts.Token))
                             {
                                 yield return ___packet;
@@ -234,7 +234,7 @@ public class ServerConnection : WssServerConnection
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
     public async IAsyncEnumerable<byte[]> IWssApi_InvokeTask(InvokeRequestDto ___invokeRequest, string name, [EnumeratorCancellation] CancellationToken ___ct)
@@ -255,12 +255,12 @@ public class ServerConnection : WssServerConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -282,19 +282,19 @@ public class ServerConnection : WssServerConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
     public string IWssApi_InvokeTaskWithList_0_Deserializer(byte[] value)
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
     public async IAsyncEnumerable<byte[]> IWssApi_InvokeList(InvokeRequestDto ___invokeRequest, string name, [EnumeratorCancellation] CancellationToken ___ct)
@@ -314,12 +314,12 @@ public class ServerConnection : WssServerConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -340,19 +340,19 @@ public class ServerConnection : WssServerConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
     public string IWssApi_InvokeListWithList_0_Deserializer(byte[] value)
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
     public void IWssApi_Ping(SendRequestDto ___sendRequest, string v, CancellationToken ___ct)
@@ -387,12 +387,12 @@ public class ServerConnection : WssServerConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthByteReadOnlyMemory(ref ___offset, value);
+        ReadOnlyMemory_ByteSerializers.LengthByteReadOnlyMemory(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteByteReadOnlyMemory(ref ___span, ref ___offset, value);
+        ReadOnlyMemory_ByteSerializers.WriteByteReadOnlyMemory(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 

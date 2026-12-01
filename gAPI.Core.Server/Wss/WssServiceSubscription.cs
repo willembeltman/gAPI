@@ -15,7 +15,7 @@ public class WssServiceSubscription
     public WssServiceSubscription(
         IServerConnection connection,
         ILoggerFactory loggerFactory,
-        ServiceSubscriptionCollection serviceSubscriptionCollection,
+        //ServiceSubscriptionCollection serviceSubscriptionCollection,
         FabricClient fabricClient,
         ClientConnectionId clientConnectionId,
         ServiceSubscriptionId serviceSubscriptionId,
@@ -23,7 +23,7 @@ public class WssServiceSubscription
         UserId? userId,
         SessionId sessionId)
     {
-        ServiceSubscriptionCollection = serviceSubscriptionCollection;
+        //ServiceSubscriptionCollection = serviceSubscriptionCollection;
         Connection = connection;
         FabricClient = fabricClient;
         ClientConnectionId = clientConnectionId;
@@ -32,7 +32,7 @@ public class WssServiceSubscription
         UserId = userId;
         ServiceId = serviceId;
 
-        ServiceSubscriptionCollection.Add(this, serviceId);
+        //ServiceSubscriptionCollection.Add(this, serviceId);
         Logger = loggerFactory.CreateLogger<WssServiceSubscription>();
         Stopwatch = Stopwatch.StartNew();
     }
@@ -42,7 +42,7 @@ public class WssServiceSubscription
     private readonly ILogger Logger;
     public Stopwatch Stopwatch { get; }
     public IServerConnection Connection { get; }
-    public ServiceSubscriptionCollection ServiceSubscriptionCollection { get; }
+    //public ServiceSubscriptionCollection ServiceSubscriptionCollection { get; }
     public FabricClient FabricClient { get; }
     public ClientConnectionId ClientConnectionId { get; }
     public ServiceSubscriptionId Id { get; }
@@ -92,7 +92,7 @@ public class WssServiceSubscription
         if (Interlocked.Exchange(ref Disposed, 1) == 0)
         {
             await FabricClient.UnsubscribeAsync(this, default);
-            ServiceSubscriptionCollection.Remove(Id, ServiceId);
+            //ServiceSubscriptionCollection.Remove(Id, ServiceId);
         }
         GC.SuppressFinalize(this);
     }

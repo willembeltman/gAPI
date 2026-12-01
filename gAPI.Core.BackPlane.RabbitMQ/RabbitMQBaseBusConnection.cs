@@ -690,10 +690,12 @@ public abstract class RabbitMQBasePlaneConnection(
                             var request = PlaneStreamingRequestDtoSpanSerializer.ReadPlaneStreamingRequestDto(body, ref offset1, Config.MaxPackageSize ?? 512 * 1024);
                             var key = new RequestArgumentIndexDto(request.Routing.RequestId, request.ArgumentIndex);
                             PlaneStreamingResponseDto response;
+                            Func<Task>? onDone = null;
                             if (StreamingRequestHandlers.TryGetValue(key, out var registration))
                             {
                                 var res = await registration.Invoke(request.StreamId, request.Cancelled, _lifetimeCts.Token);
-                                response = res.response;
+                                response = res.Response;
+                                onDone = res.Action;
                             }
                             else
                             {
@@ -711,12 +713,22 @@ public abstract class RabbitMQBasePlaneConnection(
                                 var properties = new BasicProperties { Type = StreamingResponseType };
                                 var data = CreateStreamingResponseData(response);
                                 await PublishRawAsync("", ea.BasicProperties.ReplyTo, data, _lifetimeCts.Token, properties: properties);
+
+                                if (onDone != null)
+                                {
+                                    _ = Task.Run(async () =>
+                                    {
+                                        try
+                                        {
+                                            await onDone.Invoke();
+                                        }
+                                        catch (Exception ex)
+                                        {
+                                            Logger.LogError(ex, "Received_StreamingRequest_FromServerAsync");
+                                        }
+                                    });
+                                }
                             }
-                            //if (request.ArgumentIndex == -1 && (response.IsCompleted || response.IsCancelled || response.ExceptionMessage != null))
-                            //{
-                            //    await UnRegisterAsyncEnumerableArgument(request.Routing, -1);
-                            //}
-                            // FIX: Geldt voor álle argumenten, niet alleen -1! Dit voorkomt memory leaks bij parameters.
                             if (response.IsCompleted || response.IsCancelled || response.Exception != null)
                             {
                                 await UnRegisterAsyncEnumerableArgument(request.Routing, request.ArgumentIndex);

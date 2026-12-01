@@ -15,7 +15,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.WebSockets;
-using System.Runtime.CompilerServices;
+using static Microsoft.EntityFrameworkCore.DbLoggerCategory.Database;
 
 namespace gAPI.Core.Server.Wss;
 
@@ -29,7 +29,8 @@ public abstract class WssServerConnection : IServerConnection
     readonly WssServerConnectionSender Sender;
     readonly ServerConnectionCollection Connections; // Doet niet veel anders dan id's
     readonly ServiceSubscriptionCollection ServiceSubscriptions; // Voor alle service subscriptions
-    readonly ConcurrentDictionary<ServiceId, ConcurrentDictionary<ServiceSubscriptionId, WssServiceSubscription>> ConnectedServiceSubscriptions; // Alleen voor dispose
+
+    readonly ConcurrentDictionary<RequestId, CancellationTokenSourceDispose> WssReceivedTimeouts = [];
 
     readonly StreamingCache StreamingCache;
     readonly byte[] ReceiveBuffer;
@@ -59,7 +60,7 @@ public abstract class WssServerConnection : IServerConnection
         Connections = connections;
         FabricClient = fabricClient;
         LoggerFactory = loggerFactory;
-        ConnectedServiceSubscriptions = [];
+        //ConnectedServiceSubscriptions = [];
         ReceiveBuffer = new byte[serverConfig.MaxPackageSize ?? 512 * 1024];
 
         ClientConnectionId = connections.Add(this);
@@ -414,74 +415,80 @@ public abstract class WssServerConnection : IServerConnection
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_Subscribe_FromClientAsync({serviceId}, {sessionId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.ServiceId, message.SessionId);
 
-        var completion = new TaskCompletionSource<SubscribeAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.SubscribeTcss.TryAdd(message.ServiceSubscriptionId, completion) == false)
-        {
-            Logger.LogError("Cannot add completion");
-            return;
-        }
+        //var completion = new TaskCompletionSource<SubscribeAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        //if (SubscribeTcss.TryAdd(message.ServiceSubscriptionId, completion) == false)
+        //{
+        //    Logger.LogError("Cannot add completion");
+        //    return;
+        //}
 
-        try
-        {
-            var subscription = new WssServiceSubscription(
-                this,
-                LoggerFactory,
-                ServiceSubscriptions,
-                FabricClient,
-                ClientConnectionId,
-                message.ServiceSubscriptionId,
-                message.ServiceId,
-                AuthenticationService.UserId,
-                AuthenticationService.SessionId);
+        //try
+        //{
+        var serviceSubscription = new WssServiceSubscription(
+            this,
+            LoggerFactory,
+            FabricClient,
+            ClientConnectionId,
+            message.ServiceSubscriptionId,
+            message.ServiceId,
+            AuthenticationService.UserId,
+            AuthenticationService.SessionId);
+        ServiceSubscriptions.Add(serviceSubscription);
+        await FabricClient.SubscribeAsync(serviceSubscription, connectionLifecycleCt);
 
-            await FabricClient.SubscribeAsync(subscription, connectionLifecycleCt);
+        //var ack = await completion.Task.WaitAsync(connectionLifecycleCt);
 
-            var ack = await completion.Task.WaitAsync(connectionLifecycleCt);
-
-            var connections = ConnectedServiceSubscriptions.GetOrAdd(
-                message.ServiceId,
-                a => new ConcurrentDictionary<ServiceSubscriptionId, WssServiceSubscription>());
-            if (connections.TryAdd(subscription.Id, subscription) == false)
-            {
-                Logger.LogError("Cannot add subscription");
-                return;
-            }
-        }
-        finally
-        {
-            StreamingCache.SubscribeTcss.TryRemove(message.ServiceSubscriptionId, out _);
-        }
+        // wordt gedaan in WssServiceSubscription
+        //var connections = ConnectedServiceSubscriptions.GetOrAdd(
+        //    message.ServiceId,
+        //    a => new ConcurrentDictionary<ServiceSubscriptionId, WssServiceSubscription>());
+        //if (connections.TryAdd(subscription.Id, subscription) == false)
+        //{
+        //    Logger.LogError("Cannot add subscription");
+        //    return;
+        //}
+        //}
+        //finally
+        //{
+        //    //SubscribeTcss.TryRemove(message.ServiceSubscriptionId, out _);
+        //}
     }
     private async Task Receive_Unsubscribe_FromClientAsync(UnsubscribeDto message, CancellationToken connectionLifecycleCt)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_Unsubscribe_FromClientAsync({serviceId}, {sessionId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.ServiceId, message.SessionId);
 
-        var completion = new TaskCompletionSource<UnsubscribeAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.UnsubscribeTcss.TryAdd(message.ServiceSubscriptionId, completion) == false)
+        //var completion = new TaskCompletionSource<UnsubscribeAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        //if (UnsubscribeTcss.TryAdd(message.ServiceSubscriptionId, completion) == false)
+        //{
+        //    Logger.LogError("Cannot add completion");
+        //    return;
+        //}
+
+        //try
+        //{
+        if (ServiceSubscriptions.TryGetServiceSubscription(message.ServiceSubscriptionId, out var subscription) == false)
         {
-            Logger.LogError("Cannot add completion");
+            Logger.LogError("Cannot find subscription to remove");
             return;
         }
 
-        try
-        {
-            var connections = ConnectedServiceSubscriptions.GetOrAdd(
-            message.ServiceId,
-            a => new ConcurrentDictionary<ServiceSubscriptionId, WssServiceSubscription>());
-            if (connections.TryRemove(message.ServiceSubscriptionId, out var subscription) == false)
-            {
-                Logger.LogError("Cannot remove subscription");
-                return;
-            }
-            await subscription.DisposeAsync(); // Dit stuurt de unregister
+        //var connections = ConnectedServiceSubscriptions.GetOrAdd(
+        //message.ServiceId,
+        //a => new ConcurrentDictionary<ServiceSubscriptionId, WssServiceSubscription>());
+        //if (connections.TryRemove(message.ServiceSubscriptionId, out var subscription) == false)
+        //{
+        //    Logger.LogError("Cannot remove subscription");
+        //    return;
+        //}
+        await subscription.DisposeAsync(); // Dit stuurt de unregister
 
-            var ack = await completion.Task.WaitAsync(connectionLifecycleCt);
-        }
-        finally
-        {
-            StreamingCache.UnsubscribeTcss.TryRemove(message.ServiceSubscriptionId, out _);
-        }
+        //var ack = await completion.Task.WaitAsync(connectionLifecycleCt);
+        //}
+        //finally
+        //{
+        //    //UnsubscribeTcss.TryRemove(message.ServiceSubscriptionId, out _);
+        //}
     }
 
     private async Task Receive_SendAndForgetRequest_FromClientAsync(SendRequestClientDto message, CancellationToken connectionLifecycleCt)
@@ -546,7 +553,7 @@ public abstract class WssServerConnection : IServerConnection
 
         // Create cancellation token
         using var timeoutCts = new CancellationTokenSourceDispose(message.Routing.Timeout, connectionLifecycleCt);
-        if (StreamingCache.WssReceivedTimeouts.TryAdd(message.Routing.RequestId, timeoutCts) == false)
+        if (WssReceivedTimeouts.TryAdd(message.Routing.RequestId, timeoutCts) == false)
         {
             Logger.LogError("Cannot add timeout");
             return;
@@ -587,7 +594,7 @@ public abstract class WssServerConnection : IServerConnection
                 ), ct);
 
             timeoutCts.Dispose();
-            StreamingCache.WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
+            WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
         }
         catch (Exception ex)
         {
@@ -605,7 +612,7 @@ public abstract class WssServerConnection : IServerConnection
                 ), ct);
 
             timeoutCts.Dispose();
-            StreamingCache.WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
+            WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
         }
     }
     private async Task Receive_SendRequestCancelled_FromClientAsync(SendRequestCancelledClientDto message, CancellationToken connectionLifecycleCt)
@@ -616,7 +623,7 @@ public abstract class WssServerConnection : IServerConnection
         if (message.StateIsChanged)
             await AuthenticationService.UpdateStateDataAsync(message.StateData, connectionLifecycleCt);
 
-        if (StreamingCache.WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out var cts))
+        if (WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out var cts))
         {
             cts.Cancel();
             cts.Dispose();
@@ -643,7 +650,7 @@ public abstract class WssServerConnection : IServerConnection
 
         await FabricClient.Handle_FabricSendRequestDone_FromClientAsync(message, connectionLifecycleCt);
 
-        //if (StreamingCache.WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out var timeOut))
+        //if (WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out var timeOut))
         //{
         //    timeOut.Dispose();
         //}
@@ -656,7 +663,7 @@ public abstract class WssServerConnection : IServerConnection
 
         // Create cancellation token
         var timeoutCts = new CancellationTokenSourceDispose(message.Routing.Timeout, connectionLifecycleCt);
-        if (StreamingCache.WssReceivedTimeouts.TryAdd(message.Routing.RequestId, timeoutCts) == false)
+        if (WssReceivedTimeouts.TryAdd(message.Routing.RequestId, timeoutCts) == false)
         {
             Logger.LogError("Cannot add timeout");
             return;
@@ -679,7 +686,7 @@ public abstract class WssServerConnection : IServerConnection
                 timeoutCts: timeoutCts,
                 onDone: async () =>
                 {
-                    StreamingCache.WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
+                    WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
                     await UnRegisterAsyncEnumerableArgument(message.Routing, -1);
 
                     var stateIsChanged = AuthenticationService.IsStateDataChanged();
@@ -723,7 +730,7 @@ public abstract class WssServerConnection : IServerConnection
                 ), ct);
 
             timeoutCts.Dispose();
-            StreamingCache.WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
+            WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
         }
         catch (Exception ex)
         {
@@ -742,7 +749,7 @@ public abstract class WssServerConnection : IServerConnection
                 ), ct);
 
             timeoutCts.Dispose();
-            StreamingCache.WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
+            WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
         }
     }
     private async Task Receive_InvokeRequestCancelled_FromClientAsync(InvokeRequestCancelledClientDto message, CancellationToken connectionLifecycleCt)
@@ -753,7 +760,7 @@ public abstract class WssServerConnection : IServerConnection
         if (message.StateIsChanged)
             await AuthenticationService.UpdateStateDataAsync(message.StateData, connectionLifecycleCt);
 
-        if (StreamingCache.WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out var cts))
+        if (WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out var cts))
         {
             cts.Cancel();
             cts.Dispose();
@@ -788,7 +795,7 @@ public abstract class WssServerConnection : IServerConnection
         if (message.StateIsChanged)
             await AuthenticationService.UpdateStateDataAsync(message.StateData, connectionLifecycleCt);
 
-        if (StreamingCache.WssReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
+        if (WssReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
             timeout.CancelAfter(message.Routing.Timeout);
         var ct = timeout?.Token ?? connectionLifecycleCt;
 
@@ -806,10 +813,20 @@ public abstract class WssServerConnection : IServerConnection
             return;
         }
 
-        await Send_StreamingResponse_ToClientAsync(response.response, ct);
-        if (response.action != null)
+        await Send_StreamingResponse_ToClientAsync(response.Response, ct);
+        if (response.Action != null)
         {
-            await response.action.Invoke();
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await response.Action.Invoke();
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError(ex, "Received_StreamingRequest_FromServerAsync");
+                }
+            });
         }
     }
     private async Task Receive_StreamingResponse_FromClientAsync(StreamingResponseClientDto message, CancellationToken connectionLifecycleCt)
@@ -820,7 +837,7 @@ public abstract class WssServerConnection : IServerConnection
         if (message.StateIsChanged)
             await AuthenticationService.UpdateStateDataAsync(message.StateData, connectionLifecycleCt);
 
-        if (StreamingCache.WssReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
+        if (WssReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
             timeout.CancelAfter(message.Routing.Timeout);
         var ct = timeout?.Token ?? connectionLifecycleCt;
 
@@ -835,7 +852,7 @@ public abstract class WssServerConnection : IServerConnection
         if (message.StateIsChanged)
             await AuthenticationService.UpdateStateDataAsync(message.StateData, connectionLifecycleCt);
 
-        if (StreamingCache.WssReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
+        if (WssReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
             timeout.CancelAfter(message.Routing.Timeout);
         var ct = timeout?.Token ?? connectionLifecycleCt;
 
@@ -849,7 +866,7 @@ public abstract class WssServerConnection : IServerConnection
         if (message.StateIsChanged)
             await AuthenticationService.UpdateStateDataAsync(message.StateData, connectionLifecycleCt);
 
-        if (StreamingCache.WssReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
+        if (WssReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
             timeout.CancelAfter(message.Routing.Timeout);
         var ct = timeout?.Token ?? connectionLifecycleCt;
 
@@ -1014,10 +1031,10 @@ public abstract class WssServerConnection : IServerConnection
 
     private async Task ResetActivity(CancellationToken ct)
     {
-        foreach (var key in StreamingCache.WssReceivedTimeouts.Keys)
+        foreach (var key in WssReceivedTimeouts.Keys)
         {
             ct.ThrowIfCancellationRequested();
-            if (StreamingCache.WssReceivedTimeouts.TryRemove(key, out var timeout))
+            if (WssReceivedTimeouts.TryRemove(key, out var timeout))
             {
                 timeout.Cancel();
                 timeout.Dispose();
@@ -1032,29 +1049,29 @@ public abstract class WssServerConnection : IServerConnection
 
     public async Task Send_SubscribeAck_ToClientAsync(SubscribeAckDto message, CancellationToken ct)
     {
-        if (StreamingCache.SubscribeTcss.TryRemove(message.SubscribeDto.ServiceSubscriptionId, out var completion))
-        {
-            if (message.Cancelled)
-                completion.SetCanceled(ct);
-            else if (message.Exception != null)
-                completion.SetException(new RemoteException(message.Exception));
-            else
-                completion.SetResult(message);
-        }
+        //if (SubscribeTcss.TryRemove(message.SubscribeDto.ServiceSubscriptionId, out var completion))
+        //{
+        //    if (message.Cancelled)
+        //        completion.SetCanceled(ct);
+        //    else if (message.Exception != null)
+        //        completion.SetException(new RemoteException(message.Exception));
+        //    else
+        //        completion.SetResult(message);
+        //}
 
         await Sender.Send_SubscribeAck_ToClientAsync(message, ct);
     }
     public async Task Send_UnsubscribeAck_ToClientAsync(UnsubscribeAckDto message, CancellationToken ct)
     {
-        if (StreamingCache.UnsubscribeTcss.TryRemove(message.UnsubscribeDto.ServiceSubscriptionId, out var completion))
-        {
-            if (message.Cancelled)
-                completion.SetCanceled(ct);
-            else if (message.Exception != null)
-                completion.SetException(new RemoteException(message.Exception));
-            else
-                completion.SetResult(message);
-        }
+        //if (UnsubscribeTcss.TryRemove(message.UnsubscribeDto.ServiceSubscriptionId, out var completion))
+        //{
+        //    if (message.Cancelled)
+        //        completion.SetCanceled(ct);
+        //    else if (message.Exception != null)
+        //        completion.SetException(new RemoteException(message.Exception));
+        //    else
+        //        completion.SetResult(message);
+        //}
 
         await Sender.Send_UnsubscribeAck_ToClientAsync(message, ct);
     }
@@ -1297,21 +1314,42 @@ public abstract class WssServerConnection : IServerConnection
 
         Connections.RemoveConnection(ClientConnectionId);
 
-        foreach (var connections in ConnectedServiceSubscriptions.Values)
+        foreach (var serviceSubscription in ServiceSubscriptions.All)
         {
-            foreach (var hubHost in connections.Values)
+            try
             {
-                try
-                {
-                    await hubHost.DisposeAsync();
-                }
-                catch (Exception ex)
-                {
-                    Logger.LogWarning(ex, "Error while disposing hubhost {hubHost.Id}", hubHost.Id);
-                }
+                ServiceSubscriptions.Remove(serviceSubscription);
+                await serviceSubscription.DisposeAsync();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Error while disposing service subscription {serviceSubscription.Id}", serviceSubscription.Id);
             }
         }
-        ConnectedServiceSubscriptions.Clear();
+
+        foreach (var timeout in WssReceivedTimeouts.Values)
+        {
+            timeout.Cancel();
+            timeout.Dispose();
+        }
+
+
+
+        //// Shared streaming handler
+        //foreach (var key in StreamingCache.StreamingRequestHandlers.Keys)
+        //{
+        //    if (StreamingCache.StreamingRequestHandlers.TryRemove(key, out var handler))
+        //    {
+        //        await handler.DisposeAsync();
+        //    }
+        //}
+        //foreach (var key in StreamingCache.StreamingResponseHandlers.Keys)
+        //{
+        //    if (StreamingCache.StreamingResponseHandlers.TryRemove(key, out var handler))
+        //    {
+        //        handler.Invoke(new StreamingHandler(true, true, new ExceptionDto("Connection failed"), []));
+        //    }
+        //}
 
         GC.SuppressFinalize(this);
     }

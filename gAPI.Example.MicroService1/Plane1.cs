@@ -15,30 +15,9 @@ public class Plane1(
     : IPlane1
     , IHostedPlaneService
 {
-    private readonly ILogger Logger = loggerFactory.CreateLogger<Plane1>();
-    //private CancellationTokenSource? Cts;
-    //async Task IHostedService.StartAsync(CancellationToken ct)
-    //{
-    //    if (Cts != null)
-    //        return;
-    //    Cts = new CancellationTokenSource();
-    //    ct = Cts.Token;
-    //    await busConnection.SubscribeAsync(this, ct);
-    //}
-    //async Task IHostedService.StopAsync(CancellationToken ct)
-    //{
-    //    if (Cts == null)
-    //        return;
-    //    await busConnection.UnsubscribeAsync(this, ct);
-    //    Cts.Cancel();
-    //    Cts.Dispose();
-    //    Cts = null;
-    //}
-
+    readonly ILogger Logger = loggerFactory.CreateLogger<Plane1>();
     Stopwatch? stopwatch;
     TaskCompletionSource<double>? completion;
-
-
 
     public async Task OnStartedAsync(ServiceId serviceId, CancellationToken ct)
     {
@@ -53,9 +32,6 @@ public class Plane1(
     {
     }
 
-
-
-
     public async IAsyncEnumerable<double> PingEnumerable([EnumeratorCancellation] CancellationToken ct)
     {
         for (int i = 0; i < 20; i++)
@@ -67,7 +43,6 @@ public class Plane1(
             yield return await completion.Task.WaitAsync(ct);
         }
     }
-
     public async Task PongTask(CancellationToken ct)
     {
         if (stopwatch == null || completion == null)
@@ -153,14 +128,6 @@ public class Plane1(
 
     public async void SendAndForget(string message, CancellationToken ct)
     {
-    }
-    public async void SendAndForgetWithList(IAsyncEnumerable<string> list, CancellationToken ct)
-    {
-        var result = string.Empty;
-        await foreach (var item in list)
-        {
-            result = item;
-        }
     }
     public async Task Send(string message, CancellationToken ct)
     {

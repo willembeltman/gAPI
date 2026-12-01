@@ -8,7 +8,7 @@ public class FindAndCreateGenaratorsRecursive
 {
     public static HashSet<INamedTypeSymbol> FindAndCreateGenerators(
         INamedTypeSymbol[] typesToGenerate,
-        IEnumerable<INamedTypeSymbol> customSerializers,
+        IEnumerable<ITypeSymbol> customSerializers,
         bool skipRecord = false)
     {
         var visited = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
@@ -24,7 +24,7 @@ public class FindAndCreateGenaratorsRecursive
     private static void GetListRecursive(
         INamedTypeSymbol typeSymbol,
         HashSet<INamedTypeSymbol> visited,
-        IEnumerable<INamedTypeSymbol> customSerializers,
+        IEnumerable<ITypeSymbol> customSerializers,
         bool skipRecord)
     {
         if (visited.Contains(typeSymbol)) return;

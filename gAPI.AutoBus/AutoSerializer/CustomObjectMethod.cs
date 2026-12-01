@@ -11,7 +11,7 @@ public class CustomObjectMethod
         Type = a.Type!;
     }
 
-    public INamedTypeSymbol StaticClass { get; set; } = default!;
+    public ITypeSymbol StaticClass { get; set; } = default!;
     public IMethodSymbol Method { get; set; } = default!;
-    public INamedTypeSymbol Type { get; set; } = default!;
+    public ITypeSymbol Type { get; set; } = default!;
 }

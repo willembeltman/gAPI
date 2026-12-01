@@ -7,7 +7,6 @@ namespace gAPI.Example.Shared.ApiPublic;
 public interface IApiApi
 {
     Task StartServerTests(double time, CancellationToken ct);
-
     void SendAndForget(string message, CancellationToken ct);
     Task Send(string message, CancellationToken ct);
     Task<string> InvokeTask(string name, CancellationToken ct);

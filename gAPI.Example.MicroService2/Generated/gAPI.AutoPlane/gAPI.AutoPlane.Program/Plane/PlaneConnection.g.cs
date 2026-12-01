@@ -149,10 +149,20 @@ public class PlaneConnection
         {
             if (apiPlane.Key is IPlaneServiceSubscription planeServiceSubscription)
             {
-                await planeServiceSubscription.OnUnsubscribedAsync(
-                    apiPlane.Value.ServiceId, 
-                    apiPlane.Value.ServiceSubscriptionId, 
-                    ___ct);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await planeServiceSubscription.OnUnsubscribedAsync(
+                            apiPlane.Value.ServiceId, 
+                            apiPlane.Value.ServiceSubscriptionId, 
+                            ___ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        ___Logger.LogError(ex, "OnSubscribedAsync");
+                    }
+                });
             }
         }
 
@@ -160,10 +170,20 @@ public class PlaneConnection
         {
             if (plane1.Key is IPlaneServiceSubscription planeServiceSubscription)
             {
-                await planeServiceSubscription.OnUnsubscribedAsync(
-                    plane1.Value.ServiceId, 
-                    plane1.Value.ServiceSubscriptionId, 
-                    ___ct);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await planeServiceSubscription.OnUnsubscribedAsync(
+                            plane1.Value.ServiceId, 
+                            plane1.Value.ServiceSubscriptionId, 
+                            ___ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        ___Logger.LogError(ex, "OnSubscribedAsync");
+                    }
+                });
             }
         }
 
@@ -171,10 +191,20 @@ public class PlaneConnection
         {
             if (plane2.Key is IPlaneServiceSubscription planeServiceSubscription)
             {
-                await planeServiceSubscription.OnUnsubscribedAsync(
-                    plane2.Value.ServiceId, 
-                    plane2.Value.ServiceSubscriptionId, 
-                    ___ct);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await planeServiceSubscription.OnUnsubscribedAsync(
+                            plane2.Value.ServiceId, 
+                            plane2.Value.ServiceSubscriptionId, 
+                            ___ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        ___Logger.LogError(ex, "OnSubscribedAsync");
+                    }
+                });
             }
         }
 
@@ -182,10 +212,20 @@ public class PlaneConnection
         {
             if (wssPlane.Key is IPlaneServiceSubscription planeServiceSubscription)
             {
-                await planeServiceSubscription.OnUnsubscribedAsync(
-                    wssPlane.Value.ServiceId, 
-                    wssPlane.Value.ServiceSubscriptionId, 
-                    ___ct);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await planeServiceSubscription.OnUnsubscribedAsync(
+                            wssPlane.Value.ServiceId, 
+                            wssPlane.Value.ServiceSubscriptionId, 
+                            ___ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        ___Logger.LogError(ex, "OnSubscribedAsync");
+                    }
+                });
             }
         }
     }
@@ -245,7 +285,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                string message = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in ApiPlanes)
                                 {
                                     if (___sendRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -262,7 +302,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                string v = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string v = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in ApiPlanes)
                                 {
                                     if (___sendRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -285,7 +325,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                string message = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in Plane1s)
                                 {
                                     if (___sendRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -302,7 +342,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                string v = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string v = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in Plane1s)
                                 {
                                     if (___sendRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -325,7 +365,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                string message = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in Plane2s)
                                 {
                                     if (___sendRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -342,7 +382,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                string str = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string str = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in Plane2s)
                                 {
                                     if (___sendRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -365,7 +405,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                string message = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssPlanes)
                                 {
                                     if (___sendRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -382,7 +422,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                string v = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string v = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssPlanes)
                                 {
                                     if (___sendRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -412,7 +452,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                string message = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in ApiPlanes)
                                 {
                                     if (___sendRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -483,7 +523,7 @@ public class PlaneConnection
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
                                 gAPI.Core.Ids.SessionId sessionId = SessionIdSpanSerializer.ReadSessionId(___span, ref ___offset, ___maxBufferSize);
-                                string to = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string to = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in Plane1s)
                                 {
                                     if (___sendRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -501,7 +541,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                string message = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in Plane1s)
                                 {
                                     if (___sendRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -555,7 +595,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                string message = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in Plane2s)
                                 {
                                     if (___sendRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -603,7 +643,7 @@ public class PlaneConnection
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
                                 gAPI.Core.Ids.SessionId sessionId = SessionIdSpanSerializer.ReadSessionId(___span, ref ___offset, ___maxBufferSize);
-                                string to = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string to = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in Plane2s)
                                 {
                                     if (___sendRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -628,7 +668,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___sendRequest.BinaryData);
-                                string message = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssPlanes)
                                 {
                                     if (___sendRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -705,7 +745,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___invokeRequest.BinaryData);
-                                string name = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string name = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in ApiPlanes)
                                 {
                                     if (___invokeRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -740,7 +780,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___invokeRequest.BinaryData);
-                                string name = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string name = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in ApiPlanes)
                                 {
                                     if (___invokeRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -788,7 +828,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___invokeRequest.BinaryData);
-                                string name = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string name = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in Plane1s)
                                 {
                                     if (___invokeRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -823,7 +863,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___invokeRequest.BinaryData);
-                                string name = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string name = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in Plane1s)
                                 {
                                     if (___invokeRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -889,7 +929,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___invokeRequest.BinaryData);
-                                string name = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string name = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in Plane2s)
                                 {
                                     if (___invokeRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -924,7 +964,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___invokeRequest.BinaryData);
-                                string name = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string name = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in Plane2s)
                                 {
                                     if (___invokeRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -972,7 +1012,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___invokeRequest.BinaryData);
-                                string name = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string name = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssPlanes)
                                 {
                                     if (___invokeRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -1007,7 +1047,7 @@ public class PlaneConnection
                             {
                                 var ___offset = 0;
                                 var ___span = new Span<byte>(___invokeRequest.BinaryData);
-                                string name = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                                string name = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssPlanes)
                                 {
                                     if (___invokeRequest.Routing.To == PlaneToChoice.ToServiceSubscription &&
@@ -1075,19 +1115,19 @@ public class PlaneConnection
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
     public byte[] IApiPlane_InvokeTask_Serializer(string value)
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -1095,31 +1135,31 @@ public class PlaneConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
     public string IApiPlane_InvokeTaskWithList_0_Deserializer(byte[] value)
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
     public byte[] IApiPlane_InvokeList_Serializer(string value)
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -1127,19 +1167,19 @@ public class PlaneConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
     public string IApiPlane_InvokeListWithList_0_Deserializer(byte[] value)
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
 
@@ -1151,19 +1191,19 @@ public class PlaneConnection
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
     public byte[] IPlane1_InvokeTask_Serializer(string value)
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -1171,31 +1211,31 @@ public class PlaneConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
     public string IPlane1_InvokeTaskWithList_0_Deserializer(byte[] value)
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
     public byte[] IPlane1_InvokeList_Serializer(string value)
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -1203,19 +1243,19 @@ public class PlaneConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
     public string IPlane1_InvokeListWithList_0_Deserializer(byte[] value)
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
     public byte[] IPlane1_PingEnumerable_Serializer(double value)
@@ -1238,19 +1278,19 @@ public class PlaneConnection
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
     public byte[] IPlane2_InvokeTask_Serializer(string value)
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -1258,31 +1298,31 @@ public class PlaneConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
     public string IPlane2_InvokeTaskWithList_0_Deserializer(byte[] value)
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
     public byte[] IPlane2_InvokeList_Serializer(string value)
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -1290,19 +1330,19 @@ public class PlaneConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
     public string IPlane2_InvokeListWithList_0_Deserializer(byte[] value)
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
 
@@ -1313,19 +1353,19 @@ public class PlaneConnection
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
     public byte[] IWssPlane_InvokeTask_Serializer(string value)
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -1333,31 +1373,31 @@ public class PlaneConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
     public string IWssPlane_InvokeTaskWithList_0_Deserializer(byte[] value)
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
     public byte[] IWssPlane_InvokeList_Serializer(string value)
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -1365,19 +1405,19 @@ public class PlaneConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
     public string IWssPlane_InvokeListWithList_0_Deserializer(byte[] value)
     {
         var ___offset = 0;
         var ___span = new Span<byte>(value);
-        return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+        return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
 
@@ -1387,12 +1427,12 @@ public class PlaneConnection
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthByteReadOnlyMemory(ref ___offset, value);
+        ReadOnlyMemory_ByteSerializers.LengthByteReadOnlyMemory(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteByteReadOnlyMemory(ref ___span, ref ___offset, value);
+        ReadOnlyMemory_ByteSerializers.WriteByteReadOnlyMemory(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
     

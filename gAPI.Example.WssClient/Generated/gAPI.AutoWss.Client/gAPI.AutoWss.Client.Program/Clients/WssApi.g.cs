@@ -149,12 +149,12 @@ public sealed class WssApi(
     private byte[] ___SendAndForget_Serializer(string message)
     {
         var ___offset = 0;
-        PrimitivesSpanSerializer.LengthString(ref ___offset, message);
+        StringSerializer.LengthString(ref ___offset, message);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         var ___length = ___offset;
         ___offset = 0;
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, message);
+        StringSerializer.WriteString(ref ___span, ref ___offset, message);
         if (___length != ___offset)
             throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
         return ___buffer;
@@ -205,12 +205,12 @@ public sealed class WssApi(
     private byte[] ___Send_Serializer(string message)
     {
         var ___offset = 0;
-        PrimitivesSpanSerializer.LengthString(ref ___offset, message);
+        StringSerializer.LengthString(ref ___offset, message);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         var ___length = ___offset;
         ___offset = 0;
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, message);
+        StringSerializer.WriteString(ref ___span, ref ___offset, message);
         if (___length != ___offset)
             throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
         return ___buffer;
@@ -274,12 +274,12 @@ public sealed class WssApi(
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -330,7 +330,7 @@ public sealed class WssApi(
 
                 var ___offset = 0;
                 var ___span = new Span<byte>(item);
-                ___result = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                ___result = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
             }
         }
         finally
@@ -345,12 +345,12 @@ public sealed class WssApi(
     private byte[] ___InvokeTask_Serializer(string name)
     {
         var ___offset = 0;
-        PrimitivesSpanSerializer.LengthString(ref ___offset, name);
+        StringSerializer.LengthString(ref ___offset, name);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         var ___length = ___offset;
         ___offset = 0;
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, name);
+        StringSerializer.WriteString(ref ___span, ref ___offset, name);
         if (___length != ___offset)
             throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
         return ___buffer;
@@ -408,7 +408,7 @@ public sealed class WssApi(
 
                 var ___offset = 0;
                 var ___span = new Span<byte>(item);
-                ___result = PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                ___result = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
             }
         }
         finally
@@ -431,12 +431,12 @@ public sealed class WssApi(
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -486,7 +486,7 @@ public sealed class WssApi(
 
                 var ___offset = 0;
                 var ___span = new Span<byte>(item);
-                yield return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                yield return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
             }
         }
         finally
@@ -499,12 +499,12 @@ public sealed class WssApi(
     private byte[] ___InvokeList_Serializer(string name)
     {
         var ___offset = 0;
-        PrimitivesSpanSerializer.LengthString(ref ___offset, name);
+        StringSerializer.LengthString(ref ___offset, name);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         var ___length = ___offset;
         ___offset = 0;
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, name);
+        StringSerializer.WriteString(ref ___span, ref ___offset, name);
         if (___length != ___offset)
             throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
         return ___buffer;
@@ -561,7 +561,7 @@ public sealed class WssApi(
 
                 var ___offset = 0;
                 var ___span = new Span<byte>(item);
-                yield return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                yield return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
             }
         }
         finally
@@ -582,12 +582,12 @@ public sealed class WssApi(
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -651,12 +651,12 @@ public sealed class WssApi(
     private byte[] ___Ping_Serializer(string v)
     {
         var ___offset = 0;
-        PrimitivesSpanSerializer.LengthString(ref ___offset, v);
+        StringSerializer.LengthString(ref ___offset, v);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         var ___length = ___offset;
         ___offset = 0;
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, v);
+        StringSerializer.WriteString(ref ___span, ref ___offset, v);
         if (___length != ___offset)
             throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
         return ___buffer;
@@ -722,12 +722,12 @@ public sealed class WssApi(
     private byte[] ___Pong_Serializer(string v)
     {
         var ___offset = 0;
-        PrimitivesSpanSerializer.LengthString(ref ___offset, v);
+        StringSerializer.LengthString(ref ___offset, v);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         var ___length = ___offset;
         ___offset = 0;
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, v);
+        StringSerializer.WriteString(ref ___span, ref ___offset, v);
         if (___length != ___offset)
             throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
         return ___buffer;
@@ -778,7 +778,7 @@ public sealed class WssApi(
 
                 var ___offset = 0;
                 var ___span = new Span<byte>(item);
-                yield return PrimitivesSpanSerializer.ReadByteReadOnlyMemory(___span, ref ___offset, ___maxBufferSize);
+                yield return ReadOnlyMemory_ByteSerializers.ReadByteReadOnlyMemory(___span, ref ___offset, ___maxBufferSize);
             }
         }
         finally

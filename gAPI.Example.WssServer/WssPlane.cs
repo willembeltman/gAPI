@@ -20,7 +20,6 @@ public class WssPlane(
     public async Task OnStartedAsync(ServiceId serviceId, CancellationToken ct)
     {
     }
-
     public async Task OnStoppedAsync(ServiceId serviceId, CancellationToken ct)
     {
     }
@@ -28,11 +27,9 @@ public class WssPlane(
     public async Task OnSubscribedAsync(ServiceId serviceId, ServiceSubscriptionId serviceSubscriptionId, CancellationToken ct)
     {
     }
-
     public async Task OnUnsubscribedAsync(ServiceId serviceId, ServiceSubscriptionId serviceSubscriptionId, CancellationToken ct)
     {
     }
-
 
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> VideoFeedTest([EnumeratorCancellation] CancellationToken ct)
     {
@@ -115,14 +112,6 @@ public class WssPlane(
 
     public async void SendAndForget(string message, CancellationToken ct)
     {
-    }
-    public async void SendAndForgetWithList(IAsyncEnumerable<string> list, CancellationToken ct)
-    {
-        var result = string.Empty;
-        await foreach (var item in list)
-        {
-            result = item;
-        }
     }
     public async Task Send(string message, CancellationToken ct)
     {

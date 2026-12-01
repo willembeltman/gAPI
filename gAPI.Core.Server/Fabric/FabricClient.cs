@@ -9,6 +9,7 @@ using gAPI.Core.Server.Interfaces;
 using gAPI.Core.Server.Logs;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations;
 using System.Net.Sockets;
 
@@ -91,8 +92,12 @@ public sealed class FabricClient
     readonly bool UseFabric;
 
     readonly StreamingCache StreamingCache;
-
-    public ServerLogQueue ServerLogQueue { get; }
+    readonly ServerLogQueue ServerLogQueue;
+    readonly ConcurrentDictionary<RequestId, CancellationTokenSourceDispose> Timeouts = [];
+    readonly ConcurrentDictionary<SessionId, TaskCompletionSource<string?>> PendingGetSessionRequests = [];
+    readonly ConcurrentDictionary<RequestId, TaskCompletionSource<SendRequestDoneDto>> PendingSendRequestDones = [];
+    readonly ConcurrentDictionary<RequestId, TaskCompletionSource<InvokeRequestAckDto>> PendingInvokeRequestAcks = [];
+    readonly ConcurrentDictionary<RequestId, TaskCompletionSource<InvokeRequestDoneDto>> PendingInvokeRequestDones = [];
 
     readonly SessionCache LocalSessionCache;
 
@@ -231,7 +236,14 @@ public sealed class FabricClient
     {
         await foreach (var item in serverLogQueue.ReadAllAsync(ct))
         {
-            await Sender.Send_Log_ToFabricAsync(item, ct);
+            try
+            {
+                await Sender.Send_Log_ToFabricAsync(item, ct);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "LoggerKernel");
+            }
         }
     }
 
@@ -258,6 +270,9 @@ public sealed class FabricClient
 
         if (UseFabric == false)
             return;
+
+        //if (RunningRequested == false || ConnectedCts != null)
+        //    return;
 
         foreach (var wssConnection in Connections.All)
         {
@@ -316,12 +331,56 @@ public sealed class FabricClient
 
     private async Task ResetActivity()
     {
-        foreach (var item in StreamingCache.FabricSenderTimeouts.Keys)
+        foreach (var item in Timeouts.Keys)
         {
-            if (StreamingCache.FabricSenderTimeouts.TryRemove(item, out var timeout))
+            if (Timeouts.TryRemove(item, out var timeout))
             {
                 await timeout.CancelAsync();
                 timeout.Dispose();
+            }
+        }
+        foreach (var key in PendingGetSessionRequests.Keys)
+        {
+            if (PendingGetSessionRequests.TryRemove(key, out var handler))
+            {
+                handler.TrySetCanceled();
+            }
+        }
+        foreach (var key in PendingSendRequestDones.Keys)
+        {
+            if (PendingSendRequestDones.TryRemove(key, out var handler))
+            {
+                handler.TrySetCanceled();
+            }
+        }
+        foreach (var key in PendingInvokeRequestAcks.Keys)
+        {
+            if (PendingInvokeRequestAcks.TryRemove(key, out var handler))
+            {
+                handler.TrySetCanceled();
+            }
+        }
+        foreach (var key in PendingInvokeRequestDones.Keys)
+        {
+            if (PendingInvokeRequestDones.TryRemove(key, out var handler))
+            {
+                handler.TrySetCanceled();
+            }
+        }
+
+        // Shared streaming handler
+        foreach (var key in StreamingCache.StreamingRequestHandlers.Keys)
+        {
+            if (StreamingCache.StreamingRequestHandlers.TryRemove(key, out var handler))
+            {
+                await handler.DisposeAsync();
+            }
+        }
+        foreach (var key in StreamingCache.StreamingResponseHandlers.Keys)
+        {
+            if (StreamingCache.StreamingResponseHandlers.TryRemove(key, out var handler))
+            {
+                handler.Invoke(new StreamingHandler(true, true, new ExceptionDto("Connection failed"), []));
             }
         }
     }
@@ -443,7 +502,7 @@ public sealed class FabricClient
 
         // Maak een TaskCompletionSource aan voor deze specifieke sessie
         var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        StreamingCache.PendingGetSessionRequests[sessionId] = completion;
+        PendingGetSessionRequests[sessionId] = completion;
 
         try
         {
@@ -461,13 +520,13 @@ public sealed class FabricClient
         finally
         {
             // Zorg dat we de sessie altijd netjes opruimen uit de dictionary
-            StreamingCache.PendingGetSessionRequests.TryRemove(sessionId, out _);
+            PendingGetSessionRequests.TryRemove(sessionId, out _);
         }
     }
 
     #endregion
 
-    #region Receiver
+    #region Receiver Fabric
 
     public async Task ReceiveKernel(BinaryReader BinaryReader, CancellationToken ct)
     {
@@ -704,7 +763,7 @@ public sealed class FabricClient
             Logger.LogTrace("{now} Receive_GetSessionResponse_FromFabricAsync({getSessionResponse})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
         // Zoek de wachtende taak op en zet het resultaat zodra het antwoord binnen is
-        if (StreamingCache.PendingGetSessionRequests.TryRemove(message.SessionId, out var completion))
+        if (PendingGetSessionRequests.TryRemove(message.SessionId, out var completion))
             completion.SetResult(message.CookieData);
     }
 
@@ -713,16 +772,9 @@ public sealed class FabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Received_SubscribeAck_FromFabric({ack})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
-        if (ServiceSubscriptions.Services.TryGetValue(message.SubscribeDto.ServiceId, out var serviceSubscriptions))
+        if (ServiceSubscriptions.TryGetServiceSubscription(message.SubscribeDto.ServiceSubscriptionId, out var serviceSubscription))
         {
-            foreach (var serviceSubscription in serviceSubscriptions.Values)
-            {
-                connectionLifecycleCt.ThrowIfCancellationRequested();
-                if (serviceSubscription.Id == message.SubscribeDto.ServiceSubscriptionId)
-                {
-                    await serviceSubscription.Connection.Send_SubscribeAck_ToClientAsync(message, connectionLifecycleCt);
-                }
-            }
+            await serviceSubscription.Connection.Send_SubscribeAck_ToClientAsync(message, connectionLifecycleCt);
         }
     }
     private async Task Received_UnsubscribeAck_FromFabric(UnsubscribeAckDto message, CancellationToken connectionLifecycleCt)
@@ -730,16 +782,9 @@ public sealed class FabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Received_UnsubscribeAck_FromFabric({ack})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
-        if (ServiceSubscriptions.Services.TryGetValue(message.UnsubscribeDto.ServiceId, out var serviceSubscriptions))
+        if (ServiceSubscriptions.TryGetServiceSubscription(message.UnsubscribeDto.ServiceSubscriptionId, out var serviceSubscription))
         {
-            foreach (var serviceSubscription in serviceSubscriptions.Values)
-            {
-                connectionLifecycleCt.ThrowIfCancellationRequested();
-                if (serviceSubscription.Id == message.UnsubscribeDto.ServiceSubscriptionId)
-                {
-                    await serviceSubscription.Connection.Send_UnsubscribeAck_ToClientAsync(message, connectionLifecycleCt);
-                }
-            }
+            await serviceSubscription.Connection.Send_UnsubscribeAck_ToClientAsync(message, connectionLifecycleCt);
         }
     }
 
@@ -749,9 +794,10 @@ public sealed class FabricClient
             Logger.LogTrace("{now} Receive_FabricSendAndForgetRequest_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
         // Routeren naar client(s)
-        foreach (var serviceSubscription in GetServiceSubscriptions(message.Routing))
+        foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
         {
             connectionLifecycleCt.ThrowIfCancellationRequested();
+
             if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
                 message.Routing.IsNotAuthenticated && serviceSubscription.IsAuthenticated == true)
                 continue;
@@ -766,12 +812,13 @@ public sealed class FabricClient
             Logger.LogTrace("{now} Receive_FabricSendRequest_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
         var ct = connectionLifecycleCt;
+        var called = false;
 
         // Routeren naar client(s)
-        var called = false;
-        foreach (var serviceSubscription in GetServiceSubscriptions(message.Routing))
+        foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
         {
             ct.ThrowIfCancellationRequested();
+
             if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
                 message.Routing.IsNotAuthenticated && serviceSubscription.IsAuthenticated == true)
                 continue;
@@ -796,9 +843,10 @@ public sealed class FabricClient
             Logger.LogTrace("{now} Receive_FabricSendRequestCancelled_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
         // Routeren naar client(s)
-        foreach (var serviceSubscription in GetServiceSubscriptions(message.Routing))
+        foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
         {
             connectionLifecycleCt.ThrowIfCancellationRequested();
+
             if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
                 message.Routing.IsNotAuthenticated && serviceSubscription.IsAuthenticated == true)
                 continue;
@@ -811,7 +859,7 @@ public sealed class FabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_SendRequestDone_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (StreamingCache.PendingFabricSendRequestDones.TryRemove(message.Routing.RequestId, out var completion))
+        if (PendingSendRequestDones.TryRemove(message.Routing.RequestId, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -827,14 +875,14 @@ public sealed class FabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_FabricInvokeRequest_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-
         var ct = connectionLifecycleCt;
+        var called = false;
 
         // Routeren naar client(s)
-        var called = false;
-        foreach (var serviceSubscription in GetServiceSubscriptions(message.Routing))
+        foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
         {
             ct.ThrowIfCancellationRequested();
+
             if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
                 message.Routing.IsNotAuthenticated && serviceSubscription.IsAuthenticated == true)
                 continue;
@@ -860,7 +908,7 @@ public sealed class FabricClient
             Logger.LogTrace("{now} Receive_FabricInvokeRequestCancelled_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
         // Routeren naar client(s)
-        foreach (var serviceSubscription in GetServiceSubscriptions(message.Routing))
+        foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
         {
             connectionLifecycleCt.ThrowIfCancellationRequested();
             if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
@@ -875,7 +923,7 @@ public sealed class FabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_InvokeRequestAck_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (StreamingCache.PendingFabricInvokeRequestAcks.TryRemove(message.Routing.RequestId, out var completion))
+        if (PendingInvokeRequestAcks.TryRemove(message.Routing.RequestId, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -890,7 +938,7 @@ public sealed class FabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_InvokeRequestAck_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (StreamingCache.PendingFabricInvokeRequestDones.TryRemove(message.Routing.RequestId, out var completion))
+        if (PendingInvokeRequestDones.TryRemove(message.Routing.RequestId, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -906,17 +954,18 @@ public sealed class FabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_StreamingRequest_FromFabricAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
-        if (StreamingCache.FabricSenderTimeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
+        if (Timeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
             timeout2.CancelAfter(message.Routing.Timeout);
         var ct = timeout2?.Token ?? connectionLifecycleCt;
 
         if (message.ArgumentIndex < 0)
         {
-            // Routeren naar client(s)
+            // Sender to Receiver (method response)
             var called = false;
-            foreach (var serviceSubscription in GetServiceSubscriptions(message.Routing))
+            foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
             {
                 ct.ThrowIfCancellationRequested();
+
                 if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
                     message.Routing.IsNotAuthenticated && serviceSubscription.IsAuthenticated == true)
                     continue;
@@ -939,14 +988,24 @@ public sealed class FabricClient
         }
         else
         {
-            // Routeren naar handler
+            // Receiver to Sender (method argument)
             if (StreamingCache.StreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
             {
                 var response = await handler.Invoke(message.StreamId, false, ct);
-                await Sender.Send_StreamingResponse_ToFabricAsync(response.response, ct);
-                if (response.action != null)
+                await Sender.Send_StreamingResponse_ToFabricAsync(response.Response, ct);
+                if (response.Action != null)
                 {
-                    await response.action.Invoke();
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await response.Action.Invoke();
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.LogError(ex, "Received_StreamingRequest_FromServerAsync");
+                        }
+                    });
                 }
             }
             else
@@ -969,7 +1028,7 @@ public sealed class FabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_StreamingResponse_FromFabricAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
-        if (StreamingCache.FabricSenderTimeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
+        if (Timeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
             timeout2.CancelAfter(message.Routing.Timeout);
         var ct = timeout2?.Token ?? connectionLifecycleCt;
 
@@ -978,13 +1037,13 @@ public sealed class FabricClient
             var key = new RequestArgumentIndexStreamDto(message.Routing.RequestId, message.ArgumentIndex, message.StreamId);
             if (StreamingCache.StreamingResponseHandlers.TryGetValue(key, out var responseHandler))
             {
-                responseHandler.Invoke(message);
+                responseHandler.Invoke(new StreamingHandler(message.IsCompleted, message.IsCancelled, message.Exception, message.BinaryData));
             }
         }
         else
         {
             // Routeren naar client(s)
-            foreach (var serviceSubscription in GetServiceSubscriptions(message.Routing))
+            foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
             {
                 ct.ThrowIfCancellationRequested();
                 if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
@@ -998,11 +1057,11 @@ public sealed class FabricClient
 
     #endregion
 
-    #region Calls vanuit de connection
+    #region Receiver ServerConnection
 
     public async Task Handle_FabricSendRequestDone_FromClientAsync(SendRequestDoneDto message, CancellationToken connectionLifecycleCt)
     {
-        if (StreamingCache.PendingClientSendRequests.TryRemove(message.Routing.RequestId, out var completion))
+        if (PendingSendRequestDones.TryRemove(message.Routing.RequestId, out var completion))
         {
             // Ik heb er hard over na gedacht en deze moet dus blijven. Als er geen fabric wordt gebruikt, blijven
             // we gewoon de fabric callbacks naar de fabricclient gebruiken, deze worden in de PendingClientSendRequests
@@ -1027,7 +1086,7 @@ public sealed class FabricClient
 
     public async Task Handle_FabricInvokeRequestAck_FromClientAsync(InvokeRequestAckDto message, CancellationToken connectionLifecycleCt)
     {
-        if (StreamingCache.PendingClientInvokeRequestAcks.TryRemove(message.Routing.RequestId, out var completion))
+        if (PendingInvokeRequestAcks.TryRemove(message.Routing.RequestId, out var completion))
         {
             // Ik heb er hard over na gedacht en deze moet dus blijven. Als er geen fabric wordt gebruikt, blijven
             // we gewoon de fabric callbacks naar de client gebruiken, deze worden in de PendingClientSendRequests
@@ -1050,7 +1109,7 @@ public sealed class FabricClient
     }
     public async Task Handle_FabricInvokeRequestDone_FromClientAsync(InvokeRequestDoneDto message, CancellationToken ct)
     {
-        if (StreamingCache.PendingClientInvokeRequestDones.TryRemove(message.Routing.RequestId, out var completion))
+        if (PendingInvokeRequestDones.TryRemove(message.Routing.RequestId, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(ct);
@@ -1066,16 +1125,11 @@ public sealed class FabricClient
             return;
         }
         await Sender.Send_InvokeRequestDone_ToFabricAsync(message, ct);
-
-        //if (StreamingCache.StreamingRequestHandlers.TryRemove(new(message.Routing.RequestId, -1), out var handler))
-        //{
-        //    await handler.DisposeAsync();
-        //}
     }
 
     public async Task Handle_FabricStreamingRequest_FromClientAsync(StreamingRequestDto message, CancellationToken ct)
     {
-        if (StreamingCache.FabricSenderTimeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
+        if (Timeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
             timeout2.CancelAfter(message.Routing.Timeout);
 
         if (UseFabric)
@@ -1101,7 +1155,7 @@ public sealed class FabricClient
 
     public async Task<AsyncEnumerableRegistrationResponse?> Handle_StreamingRequest_FromClientAsync(StreamingRequestClientDto message, CancellationToken ct)
     {
-        if (StreamingCache.FabricSenderTimeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
+        if (Timeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
             timeout2.CancelAfter(message.Routing.Timeout);
 
         if (StreamingCache.StreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
@@ -1113,11 +1167,11 @@ public sealed class FabricClient
     }
     public void Handle_StreamingResponse_FromClientAsync(StreamingResponseClientDto message, CancellationToken ct)
     {
-        if (StreamingCache.FabricSenderTimeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
+        if (Timeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
             timeout2.CancelAfter(message.Routing.Timeout);
 
         if (StreamingCache.StreamingResponseHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex, message.StreamId), out var responseHandler))
-            responseHandler.Invoke(message);
+            responseHandler.Invoke(new StreamingHandler(message.IsCompleted, message.IsCancelled, message.Exception, message.BinaryData));
     }
 
     public async Task Handle_Log(LogDto log, CancellationToken connectionLifecycleCt)
@@ -1197,12 +1251,12 @@ public sealed class FabricClient
 
     public void RegisterTimeout(RoutingDto routing, CancellationTokenSourceDispose cts)
     {
-        if (StreamingCache.FabricSenderTimeouts.TryAdd(routing.RequestId, cts) == false)
+        if (Timeouts.TryAdd(routing.RequestId, cts) == false)
             Logger.LogError("cache");
     }
     public void UnRegisterTimeout(RoutingDto routing, CancellationTokenSourceDispose cts)
     {
-        StreamingCache.FabricSenderTimeouts.TryRemove(routing.RequestId, out _);
+        Timeouts.TryRemove(routing.RequestId, out _);
     }
 
     public void RegisterAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, byte[]> serializer, CancellationTokenSourceDispose timeoutCts)
@@ -1422,7 +1476,7 @@ public sealed class FabricClient
     }
     private async Task Handle_SendFireAndForget_ToClient_Async(SendRequestDto request, CancellationToken ct)
     {
-        var sessions = GetServiceSubscriptions(request.Routing).GroupBy(a => a.SessionId).Select(a => a.First());
+        var sessions = ServiceSubscriptions.GetServiceSubscriptions(request.Routing).GroupBy(a => a.SessionId).Select(a => a.First());
 
         foreach (var serviceSubscription in sessions)
         {
@@ -1453,7 +1507,7 @@ public sealed class FabricClient
     {
         var ct = timeoutCts.Token;
         var completion = new TaskCompletionSource<SendRequestDoneDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.PendingFabricSendRequestDones.TryAdd(request.Routing.RequestId, completion) == false)
+        if (PendingSendRequestDones.TryAdd(request.Routing.RequestId, completion) == false)
         {
             Logger.LogError("Cannot add cache");
             return;
@@ -1490,19 +1544,19 @@ public sealed class FabricClient
         }
         finally
         {
-            StreamingCache.PendingFabricSendRequestDones.TryRemove(request.Routing.RequestId, out _);
+            PendingSendRequestDones.TryRemove(request.Routing.RequestId, out _);
         }
     }
     private async Task Handle_SendRequest_ToClient_Async(SendRequestDto request, CancellationTokenSourceDispose timeoutCts)
     {
         var ct = timeoutCts.Token;
-        var sessions = GetServiceSubscriptions(request.Routing).GroupBy(a => a.SessionId).Select(a => a.First());
+        var sessions = ServiceSubscriptions.GetServiceSubscriptions(request.Routing).GroupBy(a => a.SessionId).Select(a => a.First());
 
         foreach (var serviceSubscription in sessions)
         {
             timeoutCts.ThrowIfCancellationRequested();
             var completion = new TaskCompletionSource<SendRequestDoneDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (StreamingCache.PendingClientSendRequests.TryAdd(request.Routing.RequestId, completion) == false)
+            if (PendingSendRequestDones.TryAdd(request.Routing.RequestId, completion) == false)
             {
                 Logger.LogError("Cannot add completion");
                 return;
@@ -1529,7 +1583,7 @@ public sealed class FabricClient
             }
             finally
             {
-                StreamingCache.PendingClientSendRequests.TryRemove(request.Routing.RequestId, out _);
+                PendingSendRequestDones.TryRemove(request.Routing.RequestId, out _);
             }
         }
     }
@@ -1549,14 +1603,14 @@ public sealed class FabricClient
     {
         var ct = timeoutCts.Token;
         var completion = new TaskCompletionSource<InvokeRequestAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.PendingFabricInvokeRequestAcks.TryAdd(request.Routing.RequestId, completion) == false)
+        if (PendingInvokeRequestAcks.TryAdd(request.Routing.RequestId, completion) == false)
         {
             Logger.LogError("Cannot add completion");
             yield break;
         }
 
         var completion2 = new TaskCompletionSource<InvokeRequestDoneDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.PendingFabricInvokeRequestDones.TryAdd(request.Routing.RequestId, completion2) == false)
+        if (PendingInvokeRequestDones.TryAdd(request.Routing.RequestId, completion2) == false)
         {
             Logger.LogError("Cannot add completion");
             yield break;
@@ -1600,25 +1654,25 @@ public sealed class FabricClient
         }
         finally
         {
-            StreamingCache.PendingFabricInvokeRequestAcks.TryRemove(request.Routing.RequestId, out _);
-            StreamingCache.PendingFabricInvokeRequestDones.TryRemove(request.Routing.RequestId, out _);
+            PendingInvokeRequestAcks.TryRemove(request.Routing.RequestId, out _);
+            PendingInvokeRequestDones.TryRemove(request.Routing.RequestId, out _);
         }
     }
     private async IAsyncEnumerable<byte[]> Handle_FabricInvokeRequest_ToClientAsync(InvokeRequestDto request, CancellationTokenSourceDispose timeoutCts)
     {
         var ct = timeoutCts.Token;
-        var sseServiceSubscriptions = GetServiceSubscriptions(request.Routing);
+        var sseServiceSubscriptions = ServiceSubscriptions.GetServiceSubscriptions(request.Routing);
         foreach (var sseServiceSubscription in sseServiceSubscriptions)
         {
             ct.ThrowIfCancellationRequested();
             var completion = new TaskCompletionSource<InvokeRequestAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (StreamingCache.PendingClientInvokeRequestAcks.TryAdd(request.Routing.RequestId, completion) == false)
+            if (PendingInvokeRequestAcks.TryAdd(request.Routing.RequestId, completion) == false)
             {
                 Logger.LogError("Cannot add completion");
                 continue;
             }
             var completion2 = new TaskCompletionSource<InvokeRequestDoneDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (StreamingCache.PendingClientInvokeRequestDones.TryAdd(request.Routing.RequestId, completion2) == false)
+            if (PendingInvokeRequestDones.TryAdd(request.Routing.RequestId, completion2) == false)
             {
                 Logger.LogError("Cannot add completion");
                 continue;
@@ -1651,8 +1705,8 @@ public sealed class FabricClient
             }
             finally
             {
-                StreamingCache.PendingClientInvokeRequestAcks.TryRemove(request.Routing.RequestId, out _);
-                StreamingCache.PendingClientInvokeRequestDones.TryRemove(request.Routing.RequestId, out _);
+                PendingInvokeRequestAcks.TryRemove(request.Routing.RequestId, out _);
+                PendingInvokeRequestDones.TryRemove(request.Routing.RequestId, out _);
             }
         }
     }
@@ -1661,22 +1715,6 @@ public sealed class FabricClient
 
     #region Helpers
 
-    private IEnumerable<IServiceSubscription> GetServiceSubscriptions(RoutingDto routing)
-    {
-        if (ServiceSubscriptions.Services.TryGetValue(routing.ServiceId, out var serviceSubscriptions) == false)
-            return [];
-
-        return serviceSubscriptions.Values
-            .Where(SseServiceSubscription =>
-                // Mogelijkheid 1: Naar iedereen: Beide null
-                (routing.SessionId == null && routing.UserId == null) ||
-                // Mogelijkheid 2: Naar session: Session not null
-                (routing.SessionId != null && SseServiceSubscription.SessionId == routing.SessionId) ||
-                // Mogelijkheid 3: Naar user: User not null
-                (routing.UserId != null && SseServiceSubscription.UserId == routing.UserId))
-            .GroupBy(a => a.ClientConnectionId)
-            .Select(a => a.First());
-    }
 
     #endregion
 

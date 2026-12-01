@@ -69,14 +69,36 @@ public class {Name}(
             .Select(service => $@"
 
         var {service.FullName.Replace(".", "_")} = Scope.Value.ServiceProvider.GetRequiredService<{service.FullName}>();
-        await {service.FullName.Replace(".", "_")}.OnStartedAsync(new {ServiceId}(""{@interface}""), ct);
-        await clientConnection.SubscribeAsync({service.FullName.Replace(".", "_")}, ct);"))))}
+        _ = Task.Run(async () =>
+        {{
+            try
+            {{
+                await {service.FullName.Replace(".", "_")}.OnStartedAsync(new {ServiceId}(""{@interface}""), ct);
+            }}
+            catch
+            {{
+            }}
+        }}, ct);"))))}
 
         clientConnection.HostedHubServices = new {HostedHubServices}({string.Join("", Context.ServiceContext.HubInterfaces
             .SelectMany(@interface => @interface.Services)
             .Where(a => a.IsHostedHubService)
             .Select(service => $@"
-            {service.FullName.Replace(".", "_")}"))});
+            {service.FullName.Replace(".", "_")}"))});{string.Join("", Context.ServiceContext.HubInterfaces
+        .Select(@interface => string.Join("", @interface.Services
+            .Where(a => a.IsHostedHubService)
+            .Select(service => $@"
+
+        _ = Task.Run(async () =>
+        {{
+            try
+            {{
+                await clientConnection.SubscribeAsync({service.FullName.Replace(".", "_")}, ct);
+            }}
+            catch
+            {{
+            }}
+        }}, ct);"))))}
     }}
     public async Task StopAsync(CancellationToken ct)
     {{
@@ -84,13 +106,6 @@ public class {Name}(
             return;
 
         var cts = Cts;
-
-        if (cts != null)
-        {{
-            await cts.CancelAsync();
-            cts.Dispose();
-        }}
-
         Cts = null;
 
         var services = clientConnection.HostedHubServices;
@@ -102,13 +117,47 @@ public class {Name}(
             .Select(service => $@"
             if (services.{service.FullName.Replace(".", "_")} != null)
             {{
-                await clientConnection.UnsubscribeAsync(services.{service.FullName.Replace(".", "_")}, ct);
-                await services.{service.FullName.Replace(".", "_")}.OnStoppedAsync(new {ServiceId}(""{@interface}""), ct);
+                _ = Task.Run(async () =>
+                {{
+                    try
+                    {{
+                        await clientConnection.UnsubscribeAsync(services.{service.FullName.Replace(".", "_")}, ct);
+                    }}
+                    catch
+                    {{
+                    }}
+                }}, ct);
+            }}"))))}
+        }}
+
+        if (cts != null)
+        {{
+            await cts.CancelAsync();
+        }}
+
+        if (services != null)
+        {{{string.Join("", Context.ServiceContext.HubInterfaces
+        .Select(@interface => string.Join("\r\n", @interface.Services
+            .Where(a => a.IsHostedHubService)
+            .Select(service => $@"
+            if (services.{service.FullName.Replace(".", "_")} != null)
+            {{
+                _ = Task.Run(async () =>
+                {{
+                    try
+                    {{
+                        await services.{service.FullName.Replace(".", "_")}.OnStoppedAsync(new {ServiceId}(""{@interface}""), ct);
+                    }}
+                    catch
+                    {{
+                    }}
+                }}, ct);
             }}"))))}
         }}
 
         clientConnection.HostedHubServices = null;
 
+        cts?.Dispose();
         await Scope.Value.DisposeAsync();
         Scope = null;
     }}

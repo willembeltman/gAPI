@@ -57,7 +57,7 @@ public record PlaneAsyncEnumerableRegistrationInstance<T>(
     }
 }
 
-public record PlaneAsyncEnumerableRegistrationResponse(PlaneStreamingResponseDto response, Func<Task>? action);
+public record PlaneAsyncEnumerableRegistrationResponse(PlaneStreamingResponseDto Response, Func<Task>? Action);
 
 public interface IPlaneAsyncEnumerableRegistration : IAsyncDisposable
 {

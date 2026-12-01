@@ -1,6 +1,7 @@
 ﻿using gAPI.Core.Attributes;
 using gAPI.Core.Dtos;
 using gAPI.Core.Extensions;
+using gAPI.Core.Serializers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using System.Globalization;
@@ -40,7 +41,7 @@ public class ApiApi(
         CancellationToken ct)
     {
         var ___content = new MultipartFormDataContent();
-        ___content.Add(new StringContent(message), "message");
+        StringSerializer.WriteString(___content, "message", message);
 
         using var ___response = await clientAuthenticationService.PostAsync("/ApiApi/SendAndForget", ___content, ct);
         ___response.EnsureSuccessStatusCode();
@@ -54,7 +55,7 @@ public class ApiApi(
         CancellationToken ct)
     {
         var ___content = new MultipartFormDataContent();
-        ___content.Add(new StringContent(message), "message");
+        StringSerializer.WriteString(___content, "message", message);
 
         using var ___response = await clientAuthenticationService.PostAsync("/ApiApi/Send", ___content, ct);
         ___response.EnsureSuccessStatusCode();
@@ -68,7 +69,7 @@ public class ApiApi(
         CancellationToken ct)
     {
         var ___content = new MultipartFormDataContent();
-        ___content.Add(new StringContent(name), "name");
+        StringSerializer.WriteString(___content, "name", name);
 
         using var ___response = await clientAuthenticationService.PostAsync("/ApiApi/InvokeTask", ___content, ct);
         ___response.EnsureSuccessStatusCode();
@@ -83,7 +84,7 @@ public class ApiApi(
         string v)
     {
         var ___content = new MultipartFormDataContent();
-        ___content.Add(new StringContent(v), "v");
+        StringSerializer.WriteString(___content, "v", v);
 
         using var ___response = await clientAuthenticationService.PostAsync("/ApiApi/Ping", ___content, Cts.Token);
         ___response.EnsureSuccessStatusCode();
@@ -96,7 +97,7 @@ public class ApiApi(
         string v)
     {
         var ___content = new MultipartFormDataContent();
-        ___content.Add(new StringContent(v), "v");
+        StringSerializer.WriteString(___content, "v", v);
 
         using var ___response = await clientAuthenticationService.PostAsync("/ApiApi/Pong", ___content, Cts.Token);
         ___response.EnsureSuccessStatusCode();

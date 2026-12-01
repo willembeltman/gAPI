@@ -57,7 +57,7 @@ public record AsyncEnumerableRegistrationInstance<T>(
     }
 }
 
-public record AsyncEnumerableRegistrationResponse(StreamingResponseDto response, Func<Task>? action);
+public record AsyncEnumerableRegistrationResponse(StreamingResponseDto Response, Func<Task>? Action);
 
 public interface IAsyncEnumerableRegistration : IAsyncDisposable
 {

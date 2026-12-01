@@ -1,36 +1,57 @@
 ﻿using gAPI.Core.AttributesSerializers;
-using System.Buffers.Binary;
 
 namespace gAPI.Core.Serializers;
 
 public static class ByteArraySerializer
 {
+    private const int MaxByteArrayLength = 1024 * 1024 * 1024; // 1 GB
+
     [IsSerializerRead]
-    public static byte[] ReadByteArray(this BinaryReader br)
+    public static byte[] ReadByteArray(this BinaryReader br, int maxBufferSize)
     {
         var len = br.ReadInt32();
-        return br.ReadBytes(len);
+        if (len < 0 || len > MaxByteArrayLength || len > maxBufferSize)
+            throw new Exception("Array too big or invalid length");
+
+        var bytes = br.ReadBytes(len);
+        if (bytes.Length != len)
+            throw new EndOfStreamException("Unexpected end of stream while reading byte array");
+
+        return bytes;
     }
+
     [IsSerializerWrite]
     public static void Write(this BinaryWriter bw, byte[] value)
     {
+        if (value.Length > MaxByteArrayLength)
+            throw new Exception("Array too big to send");
+
         bw.Write(value.Length);
         bw.Write(value);
     }
 
     [IsSpanSerializerRead]
-    public static byte[] ReadByteArray(this ReadOnlySpan<byte> span, ref int offset)
+    public static byte[] ReadByteArray(this ReadOnlySpan<byte> span, ref int offset, int maxBufferSize)
     {
-        var len = BinaryPrimitives.ReadInt32LittleEndian(span.Slice(offset, 4));
-        offset += len + 4;
-        return span.Slice(offset, len).ToArray();
+        var byteCount = PrimitivesSpanSerializer.ReadInt32(span, ref offset);
+        if (byteCount < 0 || byteCount > MaxByteArrayLength || byteCount > maxBufferSize)
+            throw new Exception("Array too big or invalid length");
+
+        var res = span.Slice(offset, byteCount).ToArray();
+        offset += byteCount;
+        return res;
     }
+
     [IsSpanSerializerWrite]
     public static void Write(this ref Span<byte> span, ref int offset, byte[] value)
     {
-        BinaryPrimitives.WriteInt32LittleEndian(span.Slice(offset, 4), value.Length);
-        offset += 4;
-        value.CopyTo(span.Slice(offset, value.Length));
+        var byteCount = value.Length;
+        if (byteCount > MaxByteArrayLength)
+            throw new Exception("Array too big to send");
+
+        PrimitivesSpanSerializer.WriteInt32(ref span, ref offset, byteCount);
+        value.CopyTo(span.Slice(offset, byteCount));
+        offset += byteCount;
     }
 
     [IsSpanSerializerLength]
@@ -43,16 +64,12 @@ public static class ByteArraySerializer
     [IsMultipartFormDataContentSerializer]
     public static void Write(this MultipartFormDataContent content, string name, byte[] value)
     {
-        // Harde cap op 1gb
-        if (value.Length > 1024 * 1024 * 1024)
+        if (value == null)
+            return;
+
+        if (value.Length > MaxByteArrayLength)
             throw new Exception("Array too big to send");
 
-        string prefix = string.IsNullOrEmpty(name) ? "" : $"{name}.";
-
-        if (value != null)
-        {
-            var base64String = Convert.ToBase64String(value);
-            content.Add(new StringContent(base64String), $"{prefix}BinaryData");
-        }
+        content.Add(new ByteArrayContent(value), name, "file");
     }
 }

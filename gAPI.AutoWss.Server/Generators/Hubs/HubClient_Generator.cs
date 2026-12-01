@@ -347,7 +347,7 @@ public class {Name}(
         return $@"
     private byte[] ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"{arg.ParameterType} {arg}"))})
     {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false) ? $@"
-        var ___offset = 0;{string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => PropertyHelper.GenerateLengthCode(arg.ParameterSymbol.Type, arg.Name, "        ", false)))}
+        var ___offset = 0;{string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => PropertyHelper.GenerateSpanLengthCode(arg.ParameterSymbol.Type, arg.Name, "        ", false)))}
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         var ___length = ___offset;
@@ -371,7 +371,7 @@ public class {Name}(
     private byte[] ___{method}_{index}_Serializer({innerType} value)
     {{
         var ___offset = 0;
-        {PropertyHelper.GenerateLengthCode(innerType.Type, "value", "        ", false)}
+        {PropertyHelper.GenerateSpanLengthCode(innerType.Type, "value", "        ", false)}
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;

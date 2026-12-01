@@ -32,13 +32,14 @@ public class PlaneConnectionHostedService(
         planeConnection.HostedPlaneServices = new HostedPlaneServices(
             gAPI_Example_MicroService2_Plane1);
 
+        
         _ = Task.Run(async () =>
         {
             try
             {
                 await planeConnection.SubscribeAsync(gAPI_Example_MicroService2_Plane1, ct);
             }
-            catch (OperationCanceledException)
+            catch
             {
             }
         }, ct);
@@ -49,13 +50,6 @@ public class PlaneConnectionHostedService(
             return;
 
         var cts = Cts;
-
-        if (cts != null)
-        {
-            await cts.CancelAsync();
-            cts.Dispose();
-        }
-
         Cts = null;
 
         var services = planeConnection.HostedPlaneServices;
@@ -64,13 +58,44 @@ public class PlaneConnectionHostedService(
         {
             if (services.gAPI_Example_MicroService2_Plane1 != null)
             {
-                await planeConnection.UnsubscribeAsync(services.gAPI_Example_MicroService2_Plane1, ct);
-                await services.gAPI_Example_MicroService2_Plane1.OnStoppedAsync(new ServiceId("IPlane1"), ct);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await planeConnection.UnsubscribeAsync(services.gAPI_Example_MicroService2_Plane1, ct);
+                    }
+                    catch
+                    {
+                    }
+                }, ct);
+            }
+        }
+
+        if (cts != null)
+        {
+            await cts.CancelAsync();
+        }
+
+        if (services != null)
+        {
+            if (services.gAPI_Example_MicroService2_Plane1 != null)
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await services.gAPI_Example_MicroService2_Plane1.OnStoppedAsync(new ServiceId("IPlane1"), ct);
+                    }
+                    catch
+                    {
+                    }
+                }, ct);
             }
         }
 
         planeConnection.HostedPlaneServices = null;
 
+        cts?.Dispose();
         await Scope.Value.DisposeAsync();
         Scope = null;
     }

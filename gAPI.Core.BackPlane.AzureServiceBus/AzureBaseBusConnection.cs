@@ -478,10 +478,12 @@ public abstract class AzureBasePlaneConnection(
                         var request = PlaneStreamingRequestDtoSpanSerializer.ReadPlaneStreamingRequestDto(body, ref offset1, Config.MaxPackageSize ?? 512 * 1024);
                         var key = new RequestArgumentIndexDto(request.Routing.RequestId, request.ArgumentIndex);
                         PlaneStreamingResponseDto response;
+                        Func<Task>? onDone = null;
                         if (StreamingRequestHandlers.TryGetValue(key, out var registration))
                         {
                             var res = await registration.Invoke(request.StreamId, request.Cancelled, _lifetimeCts.Token);
-                            response = res.response;
+                            response = res.Response;
+                            onDone = res.Action;
                         }
                         else
                         {
@@ -501,6 +503,21 @@ public abstract class AzureBasePlaneConnection(
                             respMessage.ApplicationProperties[MessageTypeKey] = StreamingResponseType;
                             var sender = _client!.CreateSender(args.Message.ReplyTo);
                             await sender.SendMessageAsync(respMessage, _lifetimeCts.Token);
+
+                            if (onDone != null)
+                            {
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        await onDone.Invoke();
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.LogError(ex, "Received_StreamingRequest_FromServerAsync");
+                                    }
+                                });
+                            }
                         }
                         if (response.IsCompleted || response.IsCancelled || response.Exception != null)
                         {

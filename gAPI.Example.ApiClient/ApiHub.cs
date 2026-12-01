@@ -13,12 +13,13 @@ public class ApiHub(
     : IApiHub
     , IHostedHubService
 {
+    private readonly ILogger Logger = loggerFactory.CreateLogger<ApiHub>();
+    public TaskCompletionSource<string>? PongResult { get; private set; }
 
     public async Task OnStartedAsync(ServiceId serviceId, CancellationToken ct)
     {
         _ = StartAllTests(ct);
     }
-
     public async Task OnStoppedAsync(ServiceId serviceId, CancellationToken ct)
     {
     }
@@ -29,10 +30,6 @@ public class ApiHub(
     public async Task OnUnsubscribedAsync(ServiceId serviceId, ServiceSubscriptionId serviceSubscriptionId, CancellationToken ct)
     {
     }
-
-    private readonly ILogger Logger = loggerFactory.CreateLogger<ApiHub>();
-
-    public TaskCompletionSource<string>? PontResult { get; private set; }
 
     public async Task StartAllTests(CancellationToken ct)
     {
@@ -48,11 +45,11 @@ public class ApiHub(
         {
             var sw2 = Stopwatch.StartNew();
 
-            PontResult = new TaskCompletionSource<string>();
+            PongResult = new TaskCompletionSource<string>();
 
             mainApi.Ping("hoi, dit is een lange zin. of zo.");
 
-            var str = await PontResult.Task.WaitAsync(ct);
+            var str = await PongResult.Task.WaitAsync(ct);
 
             Logger.LogInformation($"mainClient => mainApi - PINGPONG: {sw2.Elapsed.TotalMilliseconds:F3}ms");
         }
@@ -75,42 +72,9 @@ public class ApiHub(
     {
         Logger.LogInformation($"MainHub.SendAndForget {message}");
     }
-    public async void SendAndForgetWithList(IAsyncEnumerable<string> list, CancellationToken ct)
-    {
-        var result = string.Empty;
-        await foreach (var item in list)
-        {
-            result = item;
-            Logger.LogInformation($"MainHub.SendAndForgetWithList {item}");
-        }
-    }
     public async Task Send(string message, CancellationToken ct)
     {
         Logger.LogInformation($"MainHub.Send {message}");
-    }
-    public async Task SendWithList(IAsyncEnumerable<string> list, CancellationToken ct)
-    {
-        var result = string.Empty;
-        await foreach (var item in list)
-        {
-            result = item;
-            Logger.LogInformation($"MainHub.SendWithList {item}");
-        }
-    }
-    public async Task<string> InvokeTask(string message, CancellationToken ct)
-    {
-        Logger.LogInformation($"MainHub.Send {message}");
-        return "Hoi terug";
-    }
-    public async Task<string> InvokeTaskWithList(IAsyncEnumerable<string> list, CancellationToken ct)
-    {
-        var result = string.Empty;
-        await foreach (var item in list)
-        {
-            result = item;
-            Logger.LogInformation($"MainHub.InvokeTaskWithList {item}");
-        }
-        return "Hoi terug";
     }
     public async IAsyncEnumerable<string> InvokeList(string message, [EnumeratorCancellation] CancellationToken ct)
     {
@@ -119,20 +83,6 @@ public class ApiHub(
         yield return "2";
         yield return "3";
     }
-    public async IAsyncEnumerable<string> InvokeListWithList(IAsyncEnumerable<string> list, [EnumeratorCancellation] CancellationToken ct)
-    {
-        var result = string.Empty;
-        await foreach (var item in list)
-        {
-            result = item;
-            Logger.LogInformation($"MainHub.InvokeListWithList {item}");
-        }
-
-        yield return "1";
-        yield return "2";
-        yield return "3";
-    }
-
 
     public void Ping(string v)
     {
@@ -140,6 +90,6 @@ public class ApiHub(
     }
     public void Pong(string v)
     {
-        PontResult?.SetResult(v);
+        PongResult?.SetResult(v);
     }
 }

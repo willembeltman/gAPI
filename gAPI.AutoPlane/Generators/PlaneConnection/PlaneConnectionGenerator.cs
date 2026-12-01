@@ -200,10 +200,20 @@ public class {Name}
         {{
             if ({@interface.CleanName.ToCamelCase()}.Key is {IPlaneServiceSubscription} planeServiceSubscription)
             {{
-                await planeServiceSubscription.OnUnsubscribedAsync(
-                    {@interface.CleanName.ToCamelCase()}.Value.ServiceId, 
-                    {@interface.CleanName.ToCamelCase()}.Value.ServiceSubscriptionId, 
-                    ___ct);
+                _ = Task.Run(async () =>
+                {{
+                    try
+                    {{
+                        await planeServiceSubscription.OnUnsubscribedAsync(
+                            {@interface.CleanName.ToCamelCase()}.Value.ServiceId, 
+                            {@interface.CleanName.ToCamelCase()}.Value.ServiceSubscriptionId, 
+                            ___ct);
+                    }}
+                    catch (Exception ex)
+                    {{
+                        ___Logger.LogError(ex, ""OnSubscribedAsync"");
+                    }}
+                }});
             }}
         }}"))}
     }}";
@@ -413,7 +423,7 @@ public class {Name}
     public byte[] {@interface}_{method}_Serializer({returnTypeInner} value)
     {{
         var ___offset = 0;
-        {PropertyHelper.GenerateLengthCode(returnTypeInner.Type, "value", "        ", false)}
+        {PropertyHelper.GenerateSpanLengthCode(returnTypeInner.Type, "value", "        ", false)}
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;

@@ -6,7 +6,7 @@ using System.Linq;
 namespace gAPI.AutoSerializer;
 
 public class GeneratePropertyHelper(
-    CustomObject[] CustomSerializers,
+    CustomObject[] CustomBinarySerializers,
     CustomObject[] CustomSpanSerializers,
     CustomObjectMethod[] CustomMultipartFormDataContentSerializers,
     Action<string> Reg,
@@ -14,13 +14,20 @@ public class GeneratePropertyHelper(
 {
     public int ItemNumber { get; private set; }
 
-
     public string GenerateBinaryWriterWriteCode(ITypeSymbol type, string propName, string indent, bool fromGeneric)
     {
         (var underlyingType, var isNullable, var isNullableT) = Helper.GetUnderlayingAndNullable(type);
 
+        // Strip nullability van het type voordat je vergelijkt
+        var cleanUnderlyingType = underlyingType.WithNullableAnnotation(NullableAnnotation.None);
+
+        var customSerializer = CustomBinarySerializers
+            .FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(
+                a.Type.WithNullableAnnotation(NullableAnnotation.None),
+                cleanUnderlyingType));
+
         // Custom serializer
-        var customSerializer = CustomSerializers.FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(a.Type, underlyingType));
+        //var customSerializer = CustomBinarySerializers.FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(a.Type, underlyingType));
         if (customSerializer != null)
         {
             Reg(customSerializer.Writer.StaticClass.ContainingNamespace.ToDisplayString());
@@ -28,9 +35,9 @@ public class GeneratePropertyHelper(
                 ? $@"
 {indent}___writer.Write({propName} != null);
 {indent}if ({propName} != null)
-{indent}   ___writer.Write({propName}{(isNullableT ? ".Value" : "")});"
+{indent}   {customSerializer.Writer.StaticClass.Name}.{customSerializer.Writer.Method.Name}(___writer, {propName}{(isNullableT ? ".Value" : "")});"
                 : $@"
-{indent}___writer.Write({propName});";
+{indent}{customSerializer.Writer.StaticClass.Name}.{customSerializer.Writer.Method.Name}(___writer, {propName}{(isNullableT ? ".Value" : "")});";
         }
 
         // Enum
@@ -51,14 +58,14 @@ public class GeneratePropertyHelper(
         }
         switch (underlyingType.ToDisplayString())
         {
-            case "string":
-                return $@"
-{indent}___writer.Write({propName});";
-            case "string?":
-                return $@"
-{indent}___writer.Write({propName} != null); 
-{indent}if ({propName} != null)
-{indent}    ___writer.Write({propName});";
+//            case "string":
+//                return $@"
+//{indent}___writer.Write({propName});";
+//            case "string?":
+//                return $@"
+//{indent}___writer.Write({propName} != null); 
+//{indent}if ({propName} != null)
+//{indent}    ___writer.Write({propName});";
             case "bool":
             case "int":
             case "long":
@@ -72,50 +79,50 @@ public class GeneratePropertyHelper(
 {indent}    ___writer.Write({propName}.Value);"
                     : $@"
 {indent}___writer.Write({propName});";
-            case "System.DateTime":
-                return isNullable ? $@"
-{indent}___writer.Write({propName} != null); 
-{indent}if ({propName} != null) 
-{indent}    ___writer.Write({propName}.Value.ToBinary());" : $@"
-{indent}___writer.Write({propName}.ToBinary());";
-            case "System.DateTimeOffset":
-                return isNullable ? $@"
-{indent}___writer.Write({propName} != null); 
-{indent}if ({propName} != null) 
-{indent}    ___writer.Write({propName}.Value.ToUnixTimeMilliseconds());" : $@"
-{indent}___writer.Write({propName}.ToUnixTimeMilliseconds());";
-            case "System.ReadOnlyMemory<byte>":
-                return isNullable
-                    ? $@"
-{indent}___writer.Write({propName}.HasValue); 
-{indent}if ({propName}.HasValue) 
-{indent}{{
-{indent}    ___writer.Write({propName}.Value.Length);
-{indent}    ___writer.Write({propName}.Value.Span);
-{indent}}}"
-                    : $@"
-{indent}___writer.Write({propName}.Length);
-{indent}___writer.Write({propName}.Span);";
+//            case "System.DateTime":
+//                return isNullable ? $@"
+//{indent}___writer.Write({propName} != null); 
+//{indent}if ({propName} != null) 
+//{indent}    ___writer.Write({propName}.Value.ToBinary());" : $@"
+//{indent}___writer.Write({propName}.ToBinary());";
+//            case "System.DateTimeOffset":
+//                return isNullable ? $@"
+//{indent}___writer.Write({propName} != null); 
+//{indent}if ({propName} != null) 
+//{indent}    ___writer.Write({propName}.Value.ToUnixTimeMilliseconds());" : $@"
+//{indent}___writer.Write({propName}.ToUnixTimeMilliseconds());";
+//            case "System.ReadOnlyMemory<byte>":
+//                return isNullable
+//                    ? $@"
+//{indent}___writer.Write({propName}.HasValue); 
+//{indent}if ({propName}.HasValue) 
+//{indent}{{
+//{indent}    ___writer.Write({propName}.Value.Length);
+//{indent}    ___writer.Write({propName}.Value.Span);
+//{indent}}}"
+//                    : $@"
+//{indent}___writer.Write({propName}.Length);
+//{indent}___writer.Write({propName}.Span);";
 
         }
 
         // Array !!!!!
         if (underlyingType is IArrayTypeSymbol array)
         {
-            if (array.ElementType.Name == "Byte")
-            {
-                return isNullable
-                    ? $@"
-{indent}___writer.Write({propName} != null); 
-{indent}if ({propName} != null) 
-{indent}{{
-{indent}    ___writer.Write({propName}.Length);
-{indent}    ___writer.Write({propName});
-{indent}}}"
-                    : $@"
-{indent}___writer.Write({propName}.Length);
-{indent}___writer.Write({propName});";
-            }
+//            if (array.ElementType.Name == "Byte")
+//            {
+//                return isNullable
+//                    ? $@"
+//{indent}___writer.Write({propName} != null); 
+//{indent}if ({propName} != null) 
+//{indent}{{
+//{indent}    ___writer.Write({propName}.Length);
+//{indent}    ___writer.Write({propName});
+//{indent}}}"
+//                    : $@"
+//{indent}___writer.Write({propName}.Length);
+//{indent}___writer.Write({propName});";
+//            }
 
             var itemNumber = ++ItemNumber;
             return isNullable
@@ -174,8 +181,16 @@ public class GeneratePropertyHelper(
     {
         (var underlyingType, var isNullable, var isNullableT) = Helper.GetUnderlayingAndNullable(type);
 
+        // Strip nullability van het type voordat je vergelijkt
+        var cleanUnderlyingType = underlyingType.WithNullableAnnotation(NullableAnnotation.None);
+
+        var customSerializer = CustomBinarySerializers
+            .FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(
+                a.Type.WithNullableAnnotation(NullableAnnotation.None),
+                cleanUnderlyingType));
+
         // Custom Serializer
-        var customSerializer = CustomSerializers.FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(a.Type, underlyingType));
+        //var customSerializer = CustomBinarySerializers.FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(a.Type, underlyingType));
         if (customSerializer != null)
         {
             Reg(customSerializer.Reader.StaticClass.ContainingNamespace.ToDisplayString());
@@ -203,17 +218,17 @@ public class GeneratePropertyHelper(
 
         switch (underlyingType.ToDisplayString())
         {
-            case "string?": return start + "___reader.ReadString()";
-            case "string": return "___reader.ReadString()";
             case "int": return start + "___reader.ReadInt32()";
             case "long": return start + "___reader.ReadInt64()";
             case "bool": return start + "___reader.ReadBoolean()";
             case "double": return start + "___reader.ReadDouble()";
             case "float": return start + "___reader.ReadSingle()";
             case "decimal": return start + "___reader.ReadDecimal()";
-            case "System.DateTime": return start + "System.DateTime.FromBinary(___reader.ReadInt64())";
-            case "System.DateTimeOffset": return start + "System.DateTimeOffset.FromUnixTimeMilliseconds(___reader.ReadInt64())";
-            case "System.ReadOnlyMemory<byte>": return start + "new System.ReadOnlyMemory<byte>(___reader.ReadBytes(___reader.ReadInt32()))";
+            //case "System.DateTime": return start + "System.DateTime.FromBinary(___reader.ReadInt64())";
+            //case "System.DateTimeOffset": return start + "System.DateTimeOffset.FromUnixTimeMilliseconds(___reader.ReadInt64())";
+            //case "string": return "___reader.ReadString(___maxBufferSize)";
+            //case "string?": return start + "___reader.ReadString(___maxBufferSize)";
+            //case "System.ReadOnlyMemory<byte>": return start + "new System.ReadOnlyMemory<byte>(___reader.ReadBytes(___reader.ReadInt32()), ___maxBufferSize)";
         }
 
         // Array !!!!!
@@ -242,9 +257,17 @@ public class GeneratePropertyHelper(
     {
         (var underlyingType, var isNullable, var isNullableT) = Helper.GetUnderlayingAndNullable(type);
 
-        // Custom Serializer
+        // Strip nullability van het type voordat je vergelijkt
+        var cleanUnderlyingType = underlyingType.WithNullableAnnotation(NullableAnnotation.None);
+
         var customSerializer = CustomSpanSerializers
-            .FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(a.Type, underlyingType));
+            .FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(
+                a.Type.WithNullableAnnotation(NullableAnnotation.None),
+                cleanUnderlyingType));
+
+        // Custom Serializer
+        //var customSerializer = CustomSpanSerializers
+        //    .FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(a.Type, underlyingType));
         if (customSerializer != null)
         {
             Reg(customSerializer.Writer.StaticClass.ContainingNamespace.ToDisplayString());
@@ -284,43 +307,43 @@ public class GeneratePropertyHelper(
                 return SpanPrimitiveWrite("Single", propName, indent, isNullable);
             case "double":
                 return SpanPrimitiveWrite("Double", propName, indent, isNullable);
-            case "System.DateTime":
-                return SpanPrimitiveWrite("DateTime", propName, indent, isNullable);
-            case "System.DateTimeOffset":
-                return SpanPrimitiveWrite("DateTimeOffset", propName, indent, isNullable);
-            case "string":
-                return $@"
-{indent}PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, {propName});";
-            case "string?":
-                return $@"
-{indent}PrimitivesSpanSerializer.WriteBoolean(ref ___span, ref ___offset, {propName} != null);
-{indent}if ({propName} != null)
-{indent}    PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, {propName});";
-            case "System.ReadOnlyMemory<byte>":
-                return isNullable
-                    ? $@"
-{indent}PrimitivesSpanSerializer.WriteBoolean(ref ___span, ref ___offset, {propName} != null);
-{indent}if ({propName} != null)
-{indent}    PrimitivesSpanSerializer.WriteByteReadOnlyMemory(ref ___span, ref ___offset, {propName}{(isNullableT ? ".Value" : "")});"
-                    : $@"
-{indent}PrimitivesSpanSerializer.WriteByteReadOnlyMemory(ref ___span, ref ___offset, {propName});";
+            //case "System.DateTime":
+            //    return SpanPrimitiveWrite("DateTime", propName, indent, isNullable);
+            //case "System.DateTimeOffset":
+            //    return SpanPrimitiveWrite("DateTimeOffset", propName, indent, isNullable);
+//            case "string":
+//                return $@"
+//{indent}PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, {propName});";
+//            case "string?":
+//                return $@"
+//{indent}PrimitivesSpanSerializer.WriteBoolean(ref ___span, ref ___offset, {propName} != null);
+//{indent}if ({propName} != null)
+//{indent}    PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, {propName});";
+//            case "System.ReadOnlyMemory<byte>":
+//                return isNullable
+//                    ? $@"
+//{indent}PrimitivesSpanSerializer.WriteBoolean(ref ___span, ref ___offset, {propName} != null);
+//{indent}if ({propName} != null)
+//{indent}    PrimitivesSpanSerializer.WriteByteReadOnlyMemory(ref ___span, ref ___offset, {propName}{(isNullableT ? ".Value" : "")});"
+//                    : $@"
+//{indent}PrimitivesSpanSerializer.WriteByteReadOnlyMemory(ref ___span, ref ___offset, {propName});";
         }
 
         // Array !!!!!
         if (underlyingType is IArrayTypeSymbol array)
         {
-            if (array.ElementType.Name == "Byte")
-            {
-                return isNullable
-                    ? $@"
-{indent}PrimitivesSpanSerializer.WriteBoolean(ref ___span, ref ___offset, {propName} != null);
-{indent}if ({propName} != null)
-{indent}{{
-{indent}    PrimitivesSpanSerializer.WriteByteArray(ref ___span, ref ___offset, {propName});
-{indent}}}"
-                    : $@"
-{indent}PrimitivesSpanSerializer.WriteByteArray(ref ___span, ref ___offset, {propName});";
-            }
+//            if (array.ElementType.Name == "Byte")
+//            {
+//                return isNullable
+//                    ? $@"
+//{indent}PrimitivesSpanSerializer.WriteBoolean(ref ___span, ref ___offset, {propName} != null);
+//{indent}if ({propName} != null)
+//{indent}{{
+//{indent}    PrimitivesSpanSerializer.WriteByteArray(ref ___span, ref ___offset, {propName});
+//{indent}}}"
+//                    : $@"
+//{indent}PrimitivesSpanSerializer.WriteByteArray(ref ___span, ref ___offset, {propName});";
+//            }
 
             var itemNumber = ++ItemNumber;
             return isNullable
@@ -392,9 +415,17 @@ public class GeneratePropertyHelper(
 
         var start = isNullable ? "PrimitivesSpanSerializer.ReadBoolean(___span, ref ___offset) == false ? null : " : "";
 
-        // Custom serializer
+        // Strip nullability van het type voordat je vergelijkt
+        var cleanUnderlyingType = underlyingType.WithNullableAnnotation(NullableAnnotation.None);
+
         var customSerializer = CustomSpanSerializers
-            .FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(a.Type, underlyingType));
+            .FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(
+                a.Type.WithNullableAnnotation(NullableAnnotation.None),
+                cleanUnderlyingType));
+
+        // Custom serializer
+        //var customSerializer = CustomSpanSerializers
+        //    .FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(a.Type, underlyingType));
         if (customSerializer != null)
         {
             Reg(customSerializer.Reader.StaticClass.ContainingNamespace.ToDisplayString());
@@ -410,24 +441,24 @@ public class GeneratePropertyHelper(
             return $"PrimitivesSpanSerializer.ReadBoolean(___span, ref ___offset)";
         switch (underlyingType.ToDisplayString())
         {
-            case "int": return SpanNullableRead("Int32", isNullable);
-            case "long": return SpanNullableRead("Int64", isNullable);
-            case "bool": return SpanNullableRead("Boolean", isNullable);
-            case "float": return SpanNullableRead("Single", isNullable);
-            case "double": return SpanNullableRead("Double", isNullable);
-            case "System.DateTime": return SpanNullableRead("DateTime", isNullable);
-            case "System.DateTimeOffset": return SpanNullableRead("DateTimeOffset", isNullable);
-            case "string": return $"PrimitivesSpanSerializer.ReadString(___span, ref ___offset)";
-            case "string?": return start + $"PrimitivesSpanSerializer.ReadString(___span, ref ___offset)";
-            case "System.ReadOnlyMemory<byte>": return start + "PrimitivesSpanSerializer.ReadByteReadOnlyMemory(___span, ref ___offset, ___maxBufferSize)";
+            case "int": return SpanPrimativeRead("Int32", isNullable);
+            case "long": return SpanPrimativeRead("Int64", isNullable);
+            case "bool": return SpanPrimativeRead("Boolean", isNullable);
+            case "float": return SpanPrimativeRead("Single", isNullable);
+            case "double": return SpanPrimativeRead("Double", isNullable);
+            //case "System.DateTime": return SpanPrimativeRead("DateTime", isNullable);
+            //case "System.DateTimeOffset": return SpanPrimativeRead("DateTimeOffset", isNullable);
+            //case "string": return $"PrimitivesSpanSerializer.ReadString(___span, ref ___offset, ___maxBufferSize)";
+            //case "string?": return start + $"PrimitivesSpanSerializer.ReadString(___span, ref ___offset, ___maxBufferSize)";
+            //case "System.ReadOnlyMemory<byte>": return start + "PrimitivesSpanSerializer.ReadByteReadOnlyMemory(___span, ref ___offset, ___maxBufferSize)";
         }
 
         // Array !!!!!
         if (underlyingType is IArrayTypeSymbol array)
         {
-            //var newOffset = $"____offset";
-            if (array.ElementType.Name == "Byte")
-                return start + $@"PrimitivesSpanSerializer.ReadByteArray(___span, ref ___offset, ___maxBufferSize)";
+            ////var newOffset = $"____offset";
+            //if (array.ElementType.Name == "Byte")
+            //    return start + $@"PrimitivesSpanSerializer.ReadByteArray(___span, ref ___offset, ___maxBufferSize)";
 
             Reg(array.ElementType.ContainingNamespace.ToDisplayString());
 
@@ -490,20 +521,28 @@ public class GeneratePropertyHelper(
         NeededSerializers.Add((underlyingType as INamedTypeSymbol)!);
         return start + $"{name}SpanSerializer.Read{name}(___span, ref ___offset, ___maxBufferSize)";
     }
-    private string SpanNullableRead(string method, bool nullable)
+    private string SpanPrimativeRead(string method, bool nullable)
     {
         return nullable
             ? $"PrimitivesSpanSerializer.ReadBoolean(___span, ref ___offset) == false ? null : PrimitivesSpanSerializer.Read{method}(___span, ref ___offset)"
             : $"PrimitivesSpanSerializer.Read{method}(___span, ref ___offset)";
     }
 
-    public string GenerateLengthCode(ITypeSymbol type, string propName, string indent, bool fromGeneric)
+    public string GenerateSpanLengthCode(ITypeSymbol type, string propName, string indent, bool fromGeneric)
     {
         (var underlyingType, var isNullable, var isNullableT) = Helper.GetUnderlayingAndNullable(type);
 
-        // Custom serializer
+        // Strip nullability van het type voordat je vergelijkt
+        var cleanUnderlyingType = underlyingType.WithNullableAnnotation(NullableAnnotation.None);
+
         var customSerializer = CustomSpanSerializers
-            .FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(a.Type, underlyingType));
+            .FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(
+                a.Type.WithNullableAnnotation(NullableAnnotation.None),
+                cleanUnderlyingType));
+
+        // Custom serializer
+        //var customSerializer = CustomSpanSerializers
+        //    .FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(a.Type, underlyingType));
         if (customSerializer != null)
         {
             Reg(customSerializer.Length.StaticClass.ContainingNamespace.ToDisplayString());
@@ -543,43 +582,43 @@ public class GeneratePropertyHelper(
                 return PrimitiveLength("Single", propName, indent, isNullable);
             case "double":
                 return PrimitiveLength("Double", propName, indent, isNullable);
-            case "System.DateTime":
-                return PrimitiveLength("DateTime", propName, indent, isNullable);
-            case "System.DateTimeOffset":
-                return PrimitiveLength("DateTimeOffset", propName, indent, isNullable);
-            case "string":
-                return $@"
-{indent}PrimitivesSpanSerializer.LengthString(ref ___offset, {propName});";
-            case "string?":
-                return $@"
-{indent}PrimitivesSpanSerializer.LengthBoolean(ref ___offset, {propName} != null);
-{indent}if ({propName} != null)
-{indent}    PrimitivesSpanSerializer.LengthString(ref ___offset, {propName});";
-            case "System.ReadOnlyMemory<byte>":
-                return isNullable
-                    ? $@"
-{indent}PrimitivesSpanSerializer.LengthBoolean(ref ___offset, {propName} != null);
-{indent}if ({propName} != null)
-{indent}    PrimitivesSpanSerializer.LengthByteReadOnlyMemory(ref ___offset, {propName}{(isNullableT ? ".Value" : "")});"
-                    : $@"
-{indent}PrimitivesSpanSerializer.LengthByteReadOnlyMemory(ref ___offset, {propName});";
+            //case "System.DateTime":
+            //    return PrimitiveLength("DateTime", propName, indent, isNullable);
+            //case "System.DateTimeOffset":
+            //    return PrimitiveLength("DateTimeOffset", propName, indent, isNullable);
+//            case "string":
+//                return $@"
+//{indent}PrimitivesSpanSerializer.LengthString(ref ___offset, {propName});";
+//            case "string?":
+//                return $@"
+//{indent}PrimitivesSpanSerializer.LengthBoolean(ref ___offset, {propName} != null);
+//{indent}if ({propName} != null)
+//{indent}    PrimitivesSpanSerializer.LengthString(ref ___offset, {propName});";
+//            case "System.ReadOnlyMemory<byte>":
+//                return isNullable
+//                    ? $@"
+//{indent}PrimitivesSpanSerializer.LengthBoolean(ref ___offset, {propName} != null);
+//{indent}if ({propName} != null)
+//{indent}    PrimitivesSpanSerializer.LengthByteReadOnlyMemory(ref ___offset, {propName}{(isNullableT ? ".Value" : "")});"
+//                    : $@"
+//{indent}PrimitivesSpanSerializer.LengthByteReadOnlyMemory(ref ___offset, {propName});";
         }
 
         // Array !!!!!
         if (underlyingType is IArrayTypeSymbol array)
         {
-            if (array.ElementType.Name == "Byte")
-            {
-                return isNullable
-                    ? $@"
-{indent}PrimitivesSpanSerializer.LengthBoolean(ref ___offset, {propName} != null);
-{indent}if ({propName} != null)
-{indent}{{
-{indent}    PrimitivesSpanSerializer.LengthByteArray(ref ___offset, {propName});
-{indent}}}"
-                    : $@"
-{indent}PrimitivesSpanSerializer.LengthByteArray(ref ___offset, {propName});";
-            }
+//            if (array.ElementType.Name == "Byte")
+//            {
+//                return isNullable
+//                    ? $@"
+//{indent}PrimitivesSpanSerializer.LengthBoolean(ref ___offset, {propName} != null);
+//{indent}if ({propName} != null)
+//{indent}{{
+//{indent}    PrimitivesSpanSerializer.LengthByteArray(ref ___offset, {propName});
+//{indent}}}"
+//                    : $@"
+//{indent}PrimitivesSpanSerializer.LengthByteArray(ref ___offset, {propName});";
+//            }
 
             var itemNumber = ++ItemNumber;
             return isNullable
@@ -589,13 +628,13 @@ public class GeneratePropertyHelper(
 {indent}{{
 {indent}    PrimitivesSpanSerializer.LengthInt32(ref ___offset, {propName}.Length);
 {indent}    foreach(var item{itemNumber} in {propName})
-{indent}    {{{GenerateLengthCode(array.ElementType, $"item{itemNumber}", $"{indent}        ", fromGeneric)}
+{indent}    {{{GenerateSpanLengthCode(array.ElementType, $"item{itemNumber}", $"{indent}        ", fromGeneric)}
 {indent}    }}
 {indent}}}"
                 : $@"
 {indent}PrimitivesSpanSerializer.LengthInt32(ref ___offset, {propName}.Length);
 {indent}foreach(var item{itemNumber} in {propName})
-{indent}{{{GenerateLengthCode(array.ElementType, $"item{itemNumber}", $"{indent}    ", fromGeneric)}
+{indent}{{{GenerateSpanLengthCode(array.ElementType, $"item{itemNumber}", $"{indent}    ", fromGeneric)}
 {indent}}}";
         }
 
@@ -610,13 +649,13 @@ public class GeneratePropertyHelper(
 {indent}{{
 {indent}    PrimitivesSpanSerializer.LengthInt32(ref ___offset, {propName}.Count);
 {indent}    foreach(var item{itemNumber} in {propName})
-{indent}    {{{GenerateLengthCode(listElement, $"item{itemNumber}", $"{indent}        ", fromGeneric)}
+{indent}    {{{GenerateSpanLengthCode(listElement, $"item{itemNumber}", $"{indent}        ", fromGeneric)}
 {indent}    }}
 {indent}}}"
                 : $@"
 {indent}PrimitivesSpanSerializer.LengthInt32(ref ___offset, {propName}.Count);
 {indent}foreach(var item{itemNumber} in {propName})
-{indent}{{{GenerateLengthCode(listElement, $"item{itemNumber}", $"{indent}    ", fromGeneric)}
+{indent}{{{GenerateSpanLengthCode(listElement, $"item{itemNumber}", $"{indent}    ", fromGeneric)}
 {indent}}}";
         }
 
@@ -653,9 +692,17 @@ public class GeneratePropertyHelper(
             ? $@"""{fieldName}"""
             : $@"$""{{___prefix}}{fieldName}""";
 
-        // CUSTOM SERIALIZER
+        // Strip nullability van het type voordat je vergelijkt
+        var cleanUnderlyingType = underlyingType.WithNullableAnnotation(NullableAnnotation.None);
+
         var customSerializer = CustomMultipartFormDataContentSerializers
-            .FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(a.Type, underlyingType));
+            .FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(
+                a.Type.WithNullableAnnotation(NullableAnnotation.None),
+                cleanUnderlyingType));
+
+        // CUSTOM SERIALIZER
+        //var customSerializer = CustomMultipartFormDataContentSerializers
+        //    .FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(a.Type, underlyingType));
         if (customSerializer != null)
         {
             Reg(customSerializer.StaticClass.ContainingNamespace.ToDisplayString());

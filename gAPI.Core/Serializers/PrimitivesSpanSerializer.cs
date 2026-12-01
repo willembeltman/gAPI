@@ -50,27 +50,6 @@ public static class PrimitivesSpanSerializer
         offset++;
     }
 
-    public static void WriteString(ref Span<byte> span, ref int offset, string value)
-    {
-        var byteCount = Encoding.UTF8.GetByteCount(value);
-        WriteInt32(ref span, ref offset, byteCount);
-        Encoding.UTF8.GetBytes(value, span.Slice(offset, byteCount));
-        offset += byteCount;
-    }
-    public static string ReadString(ReadOnlySpan<byte> span, ref int offset)
-    {
-        var len = ReadInt32(span, ref offset);
-        var s = Encoding.UTF8.GetString(span.Slice(offset, len));
-        offset += len;
-        return s;
-    }
-    public static void LengthString(ref int offset, string value)
-    {
-        var byteCount = Encoding.UTF8.GetByteCount(value);
-        LengthInt32(ref offset, byteCount);
-        offset += byteCount;
-    }
-
     public static void WriteUShort(ref Span<byte> span, ref int offset, ushort value)
     {
         span[offset++] = (byte)(value & 0xFF);       // low byte
@@ -144,74 +123,4 @@ public static class PrimitivesSpanSerializer
         offset += 8;
     }
 
-    public static byte[] ReadByteArray(ReadOnlySpan<byte> span, ref int offset, int maxBufferSize)
-    {
-        var byteCount = ReadInt32(span, ref offset);
-
-        // Harde cap op 1gb
-        if (byteCount > 1024 * 1024 * 1024 || byteCount > maxBufferSize)
-            throw new Exception("Array too big to send");
-
-        var res = span.Slice(offset, byteCount).ToArray();
-        offset += byteCount;
-        return res;
-    }
-    public static void WriteByteArray(ref Span<byte> span, ref int offset, byte[] value)
-    {
-        var byteCount = value.Length;
-
-        // Harde cap op 1gb
-        if (byteCount > 1024 * 1024 * 1024)
-            throw new Exception("Array too big to send");
-
-        WriteInt32(ref span, ref offset, byteCount);
-        value.CopyTo(span.Slice(offset, byteCount)); // deze regel
-        offset += byteCount;
-    }
-    public static void LengthByteArray(ref int offset, byte[] value)
-    {
-        var byteCount = value.Length;
-
-        // Harde cap op 1gb
-        if (byteCount > 1024 * 1024 * 1024)
-            throw new Exception("Array too big to send");
-
-        LengthInt32(ref offset, byteCount);
-        offset += byteCount;
-    }
-
-    public static ReadOnlyMemory<byte> ReadByteReadOnlyMemory(ReadOnlySpan<byte> span, ref int offset, int maxBufferSize)
-    {
-        var byteCount = ReadInt32(span, ref offset);
-
-        // Harde cap op 1gb
-        if (byteCount > 1024 * 1024 * 1024 || byteCount > maxBufferSize)
-            throw new Exception("Array too big to send");
-
-        var res = new ReadOnlyMemory<byte>(span.Slice(offset, byteCount).ToArray());
-        offset += byteCount;
-        return res;
-    }
-    public static void WriteByteReadOnlyMemory(ref Span<byte> span, ref int offset, ReadOnlyMemory<byte> value)
-    {
-        var byteCount = value.Length;
-
-        // Harde cap op 1gb
-        if (byteCount > 1024 * 1024 * 1024)
-            throw new Exception("Array too big to send");
-
-        WriteInt32(ref span, ref offset, byteCount);
-        value.Span.CopyTo(span.Slice(offset, byteCount));
-        offset += byteCount;
-    }
-    public static void LengthByteReadOnlyMemory(ref int offset, ReadOnlyMemory<byte> value)
-    {
-        // Harde cap op 1gb
-        if (value.Length > 1024 * 1024 * 1024)
-            throw new Exception("Array too big to send");
-
-        var byteCount = value.Length;
-        LengthInt32(ref offset, byteCount);
-        offset += byteCount;
-    }
 }

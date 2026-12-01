@@ -374,7 +374,7 @@ public class {Name} : {WssServerConnection}
     public byte[] {@interface}_{method}_Serializer({returnTypeInner} value)
     {{
         var ___offset = 0;
-        {PropertyHelper.GenerateLengthCode(returnTypeInner.Type, "value", "        ", false)}
+        {PropertyHelper.GenerateSpanLengthCode(returnTypeInner.Type, "value", "        ", false)}
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;

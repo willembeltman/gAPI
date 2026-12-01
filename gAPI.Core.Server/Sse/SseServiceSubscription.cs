@@ -53,7 +53,7 @@ public class SseServiceSubscription
         UserId = userId;
         SessionId = sessionId;
         ClientConnectionId = serverConnectionCollection.Add(this);
-        serviceSubscriptionCollection.Add(this, serviceId);
+        serviceSubscriptionCollection.Add(this);
         Stopwatch = Stopwatch.StartNew();
     }
 
@@ -93,7 +93,7 @@ public class SseServiceSubscription
             if (Interlocked.Exchange(ref closed, 1) == 0)
             {
                 await FabricClient.UnsubscribeAsync(this, ct);
-                ServiceSubscriptionCollection.Remove(Id, ServiceId);
+                ServiceSubscriptionCollection.Remove(this);
                 Cts.Dispose();
             }
         }
@@ -278,5 +278,10 @@ public class SseServiceSubscription
             count++;
         }
         return new((int)(count / interval), (int)(bytes / interval));
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        throw new NotImplementedException();
     }
 }

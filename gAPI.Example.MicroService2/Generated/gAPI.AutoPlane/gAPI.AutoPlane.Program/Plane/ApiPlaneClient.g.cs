@@ -94,12 +94,12 @@ public class ApiPlaneClient(
     private byte[] ___SendAndForget_Serializer(string message)
     {
         var ___offset = 0;
-        PrimitivesSpanSerializer.LengthString(ref ___offset, message);
+        StringSerializer.LengthString(ref ___offset, message);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         var ___length = ___offset;
         ___offset = 0;
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, message);
+        StringSerializer.WriteString(ref ___span, ref ___offset, message);
         if (___length != ___offset)
             throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
         return ___buffer;
@@ -148,12 +148,12 @@ public class ApiPlaneClient(
     private byte[] ___Send_Serializer(string message)
     {
         var ___offset = 0;
-        PrimitivesSpanSerializer.LengthString(ref ___offset, message);
+        StringSerializer.LengthString(ref ___offset, message);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         var ___length = ___offset;
         ___offset = 0;
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, message);
+        StringSerializer.WriteString(ref ___span, ref ___offset, message);
         if (___length != ___offset)
             throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
         return ___buffer;
@@ -208,12 +208,12 @@ public class ApiPlaneClient(
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -260,7 +260,7 @@ public class ApiPlaneClient(
 
                 var ___offset = 0;
                 var ___span = new Span<byte>(___response);
-                return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
             }
         }
         finally
@@ -274,12 +274,12 @@ public class ApiPlaneClient(
     private byte[] ___InvokeTask_Serializer(string name)
     {
         var ___offset = 0;
-        PrimitivesSpanSerializer.LengthString(ref ___offset, name);
+        StringSerializer.LengthString(ref ___offset, name);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         var ___length = ___offset;
         ___offset = 0;
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, name);
+        StringSerializer.WriteString(ref ___span, ref ___offset, name);
         if (___length != ___offset)
             throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
         return ___buffer;
@@ -328,7 +328,7 @@ public class ApiPlaneClient(
 
                 var ___offset = 0;
                 var ___span = new Span<byte>(___response);
-                return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
             }
         }
         finally
@@ -348,12 +348,12 @@ public class ApiPlaneClient(
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -400,19 +400,19 @@ public class ApiPlaneClient(
 
                 var ___offset = 0;
                 var ___span = new Span<byte>(___response);
-                yield return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                yield return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
             }
         }
     }
     private byte[] ___InvokeList_Serializer(string name)
     {
         var ___offset = 0;
-        PrimitivesSpanSerializer.LengthString(ref ___offset, name);
+        StringSerializer.LengthString(ref ___offset, name);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         var ___length = ___offset;
         ___offset = 0;
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, name);
+        StringSerializer.WriteString(ref ___span, ref ___offset, name);
         if (___length != ___offset)
             throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
         return ___buffer;
@@ -462,7 +462,7 @@ public class ApiPlaneClient(
 
                 var ___offset = 0;
                 var ___span = new Span<byte>(___response);
-                yield return PrimitivesSpanSerializer.ReadString(___span, ref ___offset);
+                yield return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
             }
         }
         finally
@@ -479,12 +479,12 @@ public class ApiPlaneClient(
     {
         var ___offset = 0;
         
-        PrimitivesSpanSerializer.LengthString(ref ___offset, value);
+        StringSerializer.LengthString(ref ___offset, value);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         ___offset = 0;
         
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, value);
+        StringSerializer.WriteString(ref ___span, ref ___offset, value);
         return ___span.Slice(0, ___offset).ToArray();
     }
 
@@ -602,12 +602,12 @@ public class ApiPlaneClient(
     private byte[] ___Pong_Serializer(string v)
     {
         var ___offset = 0;
-        PrimitivesSpanSerializer.LengthString(ref ___offset, v);
+        StringSerializer.LengthString(ref ___offset, v);
         var ___buffer = new byte[___offset];
         var ___span = new Span<byte>(___buffer);
         var ___length = ___offset;
         ___offset = 0;
-        PrimitivesSpanSerializer.WriteString(ref ___span, ref ___offset, v);
+        StringSerializer.WriteString(ref ___span, ref ___offset, v);
         if (___length != ___offset)
             throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
         return ___buffer;

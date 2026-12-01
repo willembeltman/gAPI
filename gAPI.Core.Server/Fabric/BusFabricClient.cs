@@ -80,6 +80,18 @@ public sealed class BusFabricClient
 
     readonly BusFabricClientSender Sender;
     readonly StreamingCache StreamingCache;
+    public readonly ConcurrentDictionary<RequestId, CancellationTokenSourceDispose> BusReceivedTimeouts = [];
+    public readonly ConcurrentDictionary<RequestId, CancellationTokenSourceDispose> BusSenderTimeouts = [];
+    public readonly ConcurrentDictionary<ServiceId, ConcurrentDictionary<object, ServiceSubscriptionId>> BusServiceSubscriptionIds = [];
+    public readonly ConcurrentDictionary<ServiceSubscriptionId, TaskCompletionSource<BusSubscribeAckDto>> BusSubscribeTcss = [];
+    public readonly ConcurrentDictionary<ServiceSubscriptionId, TaskCompletionSource<BusUnsubscribeAckDto>> BusUnsubscribeTcss = [];
+    public readonly ConcurrentDictionary<BusRoutingDto, TaskCompletionSource<BusSendRequestDoneDto>> PendingBusSendRequestDones = [];
+    public readonly ConcurrentDictionary<BusRoutingDto, TaskCompletionSource<BusInvokeRequestAckDto>> PendingBusInvokeRequestAcks = [];
+    public readonly ConcurrentDictionary<BusRoutingDto, TaskCompletionSource<BusInvokeRequestDoneDto>> PendingBusInvokeRequestDones = [];
+    public readonly ConcurrentDictionary<RequestArgumentIndexDto, IBusAsyncEnumerableRegistration> BusStreamingRequestHandlers = [];
+    public readonly ConcurrentDictionary<RequestArgumentIndexStreamDto, Action<BusStreamingResponseDto>> BusStreamingResponseHandlers = [];
+
+
 
     TcpClient? Tcp;
     NetworkStream? Stream;
@@ -276,13 +288,13 @@ public sealed class BusFabricClient
                 implementation,
                 serviceId);
 
-        var service = StreamingCache.BusServiceSubscriptionIds.GetOrAdd(serviceId, a => new ConcurrentDictionary<object, ServiceSubscriptionId>(ReferenceEqualityComparer.Instance));
+        var service = BusServiceSubscriptionIds.GetOrAdd(serviceId, a => new ConcurrentDictionary<object, ServiceSubscriptionId>(ReferenceEqualityComparer.Instance));
         var serviceSubscriptionId = service.GetOrAdd(implementation, a => ServiceSubscriptionId.New());
 
         var message = new BusSubscribeDto(serviceSubscriptionId, serviceId, busConnection.BusConnectionId);
 
         var completion = new TaskCompletionSource<BusSubscribeAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.BusSubscribeTcss.TryAdd(serviceSubscriptionId, completion) == false)
+        if (BusSubscribeTcss.TryAdd(serviceSubscriptionId, completion) == false)
         {
             Logger.LogError("Cannot add completion");
             throw new Exception("Cannot add to cache");
@@ -296,12 +308,22 @@ public sealed class BusFabricClient
 
             if (implementation is IBusServiceSubscription implementationSubscription)
             {
-                await implementationSubscription.OnSubscribedAsync(message.ServiceId, message.ServiceSubscriptionId, ct);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await implementationSubscription.OnSubscribedAsync(message.ServiceId, message.ServiceSubscriptionId, ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogError(ex, "OnSubscribedAsync");
+                    }
+                });
             }
         }
         finally
         {
-            StreamingCache.BusSubscribeTcss.TryRemove(message.ServiceSubscriptionId, out _);
+            BusSubscribeTcss.TryRemove(message.ServiceSubscriptionId, out _);
         }
     }
     public async Task BusUnsubscribeAsync(IFabricBaseBusConnection busConnection, object implementation, ServiceId serviceId, CancellationToken ct)
@@ -313,7 +335,7 @@ public sealed class BusFabricClient
                 implementation,
                 serviceId);
 
-        var service = StreamingCache.BusServiceSubscriptionIds.GetOrAdd(serviceId, a => new ConcurrentDictionary<object, ServiceSubscriptionId>(ReferenceEqualityComparer.Instance));
+        var service = BusServiceSubscriptionIds.GetOrAdd(serviceId, a => new ConcurrentDictionary<object, ServiceSubscriptionId>(ReferenceEqualityComparer.Instance));
         if (service.TryRemove(implementation, out var serviceSubscriptionId) == false)
         {
             Logger.LogError("Cannot remove subscription");
@@ -323,7 +345,7 @@ public sealed class BusFabricClient
         var message = new BusUnsubscribeDto(serviceSubscriptionId, serviceId, busConnection.BusConnectionId);
 
         var completion = new TaskCompletionSource<BusUnsubscribeAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.BusUnsubscribeTcss.TryAdd(message.ServiceSubscriptionId, completion) == false)
+        if (BusUnsubscribeTcss.TryAdd(message.ServiceSubscriptionId, completion) == false)
         {
             Logger.LogError("Cannot add completion");
             throw new Exception("Cannot add to cache");
@@ -337,12 +359,22 @@ public sealed class BusFabricClient
 
             if (implementation is IBusServiceSubscription implementationSubscription)
             {
-                await implementationSubscription.OnUnsubscribedAsync(message.ServiceId, message.ServiceSubscriptionId, ct);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await implementationSubscription.OnUnsubscribedAsync(message.ServiceId, message.ServiceSubscriptionId, ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogError(ex, "OnUnsubscribedAsync");
+                    }
+                });
             }
         }
         finally
         {
-            StreamingCache.BusUnsubscribeTcss.TryRemove(message.ServiceSubscriptionId, out _);
+            BusUnsubscribeTcss.TryRemove(message.ServiceSubscriptionId, out _);
         }
     }
 
@@ -508,7 +540,7 @@ public sealed class BusFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Received_SubscribeAck_FromFabric({ack})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
-        if (StreamingCache.BusSubscribeTcss.TryRemove(message.SubscribeDto.ServiceSubscriptionId, out var completion))
+        if (BusSubscribeTcss.TryRemove(message.SubscribeDto.ServiceSubscriptionId, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -523,7 +555,7 @@ public sealed class BusFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Received_UnsubscribeAck_FromFabric({ack})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
-        if (StreamingCache.BusUnsubscribeTcss.TryRemove(message.UnsubscribeDto.ServiceSubscriptionId, out var completion))
+        if (BusUnsubscribeTcss.TryRemove(message.UnsubscribeDto.ServiceSubscriptionId, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -554,7 +586,7 @@ public sealed class BusFabricClient
             throw new Exception("Not started");
 
         using var timeoutCts = new CancellationTokenSourceDispose(message.Routing.Timeout, connectionLifecycleCt);
-        if (StreamingCache.BusReceivedTimeouts.TryAdd(message.Routing.RequestId, timeoutCts) == false)
+        if (BusReceivedTimeouts.TryAdd(message.Routing.RequestId, timeoutCts) == false)
         {
             Logger.LogError("Cannot add key");
             throw new Exception("Cannot add to cache");
@@ -593,7 +625,7 @@ public sealed class BusFabricClient
         }
         finally
         {
-            StreamingCache.BusReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
+            BusReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
         }
     }
     private void Receive_BusSendRequestCancelled_FromFabricAsync(BusSendRequestCancelledDto message, CancellationToken connectionLifecycleCt)
@@ -601,7 +633,7 @@ public sealed class BusFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_BusSendRequestCancelled_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (StreamingCache.BusSenderTimeouts.TryRemove(message.Routing.RequestId, out var cts))
+        if (BusSenderTimeouts.TryRemove(message.Routing.RequestId, out var cts))
             cts.Cancel();
     }
     private void Receive_BusSendRequestDone_FromFabricAsync(BusSendRequestDoneDto message, CancellationToken connectionLifecycleCt)
@@ -609,7 +641,7 @@ public sealed class BusFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_BusSendRequestAck_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (StreamingCache.PendingBusSendRequestDones.TryRemove(message.Routing, out var completion))
+        if (PendingBusSendRequestDones.TryRemove(message.Routing, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -629,7 +661,7 @@ public sealed class BusFabricClient
             throw new Exception("Not started");
 
         var timeoutCts = new CancellationTokenSourceDispose(message.Routing.Timeout, connectionLifecycleCt);
-        StreamingCache.BusReceivedTimeouts[message.Routing.RequestId] = timeoutCts;
+        BusReceivedTimeouts[message.Routing.RequestId] = timeoutCts;
         var ct = timeoutCts.Token;
 
         try
@@ -642,7 +674,7 @@ public sealed class BusFabricClient
                 timeoutCts,
                 async () =>
                 {
-                    StreamingCache.BusReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
+                    BusReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
                     await UnRegisterBusAsyncEnumerableArgument(message.Routing, -1);
 
                     await Sender.Send_BusInvokeRequestDone_ToFabricAsync(
@@ -689,7 +721,7 @@ public sealed class BusFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_FabricInvokeRequestCancelled_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (StreamingCache.BusReceivedTimeouts.TryRemove(message.Routing.RequestId, out var cts))
+        if (BusReceivedTimeouts.TryRemove(message.Routing.RequestId, out var cts))
             cts.Cancel();
     }
     private void Receive_BusInvokeRequestAck_FromFabricAsync(BusInvokeRequestAckDto message, CancellationToken connectionLifecycleCt)
@@ -697,10 +729,10 @@ public sealed class BusFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_BusInvokeRequestAck_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (StreamingCache.BusReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
+        if (BusReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
             timeout.CancelAfter(message.Routing.Timeout);
 
-        if (StreamingCache.PendingBusInvokeRequestAcks.TryRemove(message.Routing, out var completion))
+        if (PendingBusInvokeRequestAcks.TryRemove(message.Routing, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -715,10 +747,10 @@ public sealed class BusFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_BusInvokeRequestDone_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (StreamingCache.BusReceivedTimeouts.TryRemove(message.Routing.RequestId, out var handler))
+        if (BusReceivedTimeouts.TryRemove(message.Routing.RequestId, out var handler))
             handler.Dispose();
 
-        if (StreamingCache.PendingBusInvokeRequestDones.TryRemove(message.Routing, out var completion))
+        if (PendingBusInvokeRequestDones.TryRemove(message.Routing, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -735,12 +767,12 @@ public sealed class BusFabricClient
             Logger.LogTrace("{now} Receive_BusStreamingRequest_FromFabricAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
         CancellationTokenSourceDispose? timeoutCts = null;
-        if (StreamingCache.BusReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
+        if (BusReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
         {
             timeout.CancelAfter(message.Routing.Timeout);
             timeoutCts = timeout;
         }
-        if (StreamingCache.BusSenderTimeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
+        if (BusSenderTimeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
         {
             timeout2.CancelAfter(message.Routing.Timeout);
             timeoutCts = timeout2;
@@ -750,7 +782,7 @@ public sealed class BusFabricClient
 
         var ct = timeoutCts?.Token ?? connectionLifecycleCt;
 
-        if (StreamingCache.BusStreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
+        if (BusStreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
         {
             try
             {
@@ -786,12 +818,12 @@ public sealed class BusFabricClient
             Logger.LogTrace("{now} Receive_BusStreamingResponse_FromFabricAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
         CancellationTokenSourceDispose? timeoutCts = null;
-        if (StreamingCache.BusReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
+        if (BusReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
         {
             timeout.CancelAfter(message.Routing.Timeout);
             timeoutCts = timeout;
         }
-        if (StreamingCache.BusSenderTimeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
+        if (BusSenderTimeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
         {
             timeout2.CancelAfter(message.Routing.Timeout);
             timeoutCts = timeout2;
@@ -802,7 +834,7 @@ public sealed class BusFabricClient
         var ct = timeoutCts?.Token ?? connectionLifecycleCt;
 
         var key = new RequestArgumentIndexStreamDto(message.Routing.RequestId, message.ArgumentIndex, message.StreamId);
-        if (StreamingCache.BusStreamingResponseHandlers.TryGetValue(key, out var responseHandler))
+        if (BusStreamingResponseHandlers.TryGetValue(key, out var responseHandler))
         {
             responseHandler.Invoke(message);
         }
@@ -814,14 +846,14 @@ public sealed class BusFabricClient
 
     public void RegisterTimeout(BusRoutingDto routing, CancellationTokenSourceDispose cts)
     {
-        if (StreamingCache.BusSenderTimeouts.TryAdd(routing.RequestId, cts) == false)
+        if (BusSenderTimeouts.TryAdd(routing.RequestId, cts) == false)
         {
             Logger.LogError("RegisterTimeout cannot all timeout");
         }
     }
     public void UnRegisterTimeout(BusRoutingDto routing, CancellationTokenSourceDispose cts)
     {
-        StreamingCache.BusSenderTimeouts.TryRemove(routing.RequestId, out _);
+        BusSenderTimeouts.TryRemove(routing.RequestId, out _);
     }
 
     public IAsyncEnumerable<T> RegisterBusRemoteAsyncEnumerableArgument<T>(BusRoutingDto routing, int argumentIndex, Func<byte[], T> deserializer, CancellationTokenSourceDispose timeoutCts)
@@ -831,7 +863,7 @@ public sealed class BusFabricClient
             construct: (StreamId streamId, IRemoteAsyncEnumerator<T> enumerator, CancellationToken ct) =>
             {
                 var key = new RequestArgumentIndexStreamDto(routing.RequestId, argumentIndex, streamId);
-                StreamingCache.BusStreamingResponseHandlers.TryAdd(key, message =>
+                BusStreamingResponseHandlers.TryAdd(key, message =>
                 {
                     if (message.IsCancelled)
                     {
@@ -886,12 +918,12 @@ public sealed class BusFabricClient
             dispose: (StreamId streamId) =>
             {
                 var key = new RequestArgumentIndexStreamDto(routing.RequestId, argumentIndex, streamId);
-                StreamingCache.BusStreamingResponseHandlers.TryRemove(key, out _);
+                BusStreamingResponseHandlers.TryRemove(key, out _);
             });
     }
     public void RegisterBusAsyncEnumerableArgumentByte(BusRoutingDto routing, int argumentIndex, IAsyncEnumerable<byte[]> source, CancellationTokenSourceDispose timeoutCts, Func<Task> onDone)
     {
-        StreamingCache.BusStreamingRequestHandlers.TryAdd(new(routing.RequestId, argumentIndex), new BusAsyncEnumerableRegistration<byte[]>(async (
+        BusStreamingRequestHandlers.TryAdd(new(routing.RequestId, argumentIndex), new BusAsyncEnumerableRegistration<byte[]>(async (
             ConcurrentDictionary<StreamId, BusAsyncEnumerableRegistrationInstance<byte[]>> activeStreams,
             StreamId streamId,
             bool cancelled,
@@ -979,7 +1011,7 @@ public sealed class BusFabricClient
     }
     public void RegisterBusAsyncEnumerableArgument<T>(BusRoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, byte[]> serializer, CancellationTokenSourceDispose timeoutCts)
     {
-        StreamingCache.BusStreamingRequestHandlers.TryAdd(new(routing.RequestId, argumentIndex), new BusAsyncEnumerableRegistration<T>(async (
+        BusStreamingRequestHandlers.TryAdd(new(routing.RequestId, argumentIndex), new BusAsyncEnumerableRegistration<T>(async (
             ConcurrentDictionary<StreamId, BusAsyncEnumerableRegistrationInstance<T>> activeStreams,
             StreamId streamId,
             bool cancelled,
@@ -1067,7 +1099,7 @@ public sealed class BusFabricClient
     }
     public async Task UnRegisterBusAsyncEnumerableArgument(BusRoutingDto routing, int argumentIndex)
     {
-        if (StreamingCache.BusStreamingRequestHandlers.TryRemove(new(routing.RequestId, argumentIndex), out var registration))
+        if (BusStreamingRequestHandlers.TryRemove(new(routing.RequestId, argumentIndex), out var registration))
         {
             await registration.DisposeAsync();
         }
@@ -1080,7 +1112,7 @@ public sealed class BusFabricClient
             construct: (streamId, enumerator, ct) =>
             {
                 var key = new RequestArgumentIndexStreamDto(routing.RequestId, argumentIndex, streamId);
-                StreamingCache.BusStreamingResponseHandlers.TryAdd(key, message =>
+                BusStreamingResponseHandlers.TryAdd(key, message =>
                 {
                     if (message.IsCancelled)
                     {
@@ -1130,7 +1162,7 @@ public sealed class BusFabricClient
             dispose: streamId =>
             {
                 var key = new RequestArgumentIndexStreamDto(routing.RequestId, argumentIndex, streamId);
-                StreamingCache.BusStreamingResponseHandlers.TryRemove(key, out _);
+                BusStreamingResponseHandlers.TryRemove(key, out _);
             });
     }
 
@@ -1146,7 +1178,7 @@ public sealed class BusFabricClient
         var ct = timeoutCts.Token;
 
         var completion = new TaskCompletionSource<BusSendRequestDoneDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.PendingBusSendRequestDones.TryAdd(request.Routing, completion) == false)
+        if (PendingBusSendRequestDones.TryAdd(request.Routing, completion) == false)
         {
             Logger.LogError("Cannot add completion");
             throw new Exception("Cannot add completion");
@@ -1154,7 +1186,7 @@ public sealed class BusFabricClient
 
         timeoutCts.RegisterDispose(async () =>
         {
-            StreamingCache.PendingBusSendRequestDones.TryRemove(request.Routing, out _);
+            PendingBusSendRequestDones.TryRemove(request.Routing, out _);
         });
 
         await Sender.Send_BusSendRequest_ToFabricAsync(request, ct);
@@ -1182,14 +1214,14 @@ public sealed class BusFabricClient
         var ct = timeoutCts.Token;
 
         var completion = new TaskCompletionSource<BusInvokeRequestAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.PendingBusInvokeRequestAcks.TryAdd(request.Routing, completion) == false)
+        if (PendingBusInvokeRequestAcks.TryAdd(request.Routing, completion) == false)
         {
             Logger.LogError("Cannot add completion");
             throw new Exception("Cannot add completion");
         }
 
         var completion2 = new TaskCompletionSource<BusInvokeRequestDoneDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.PendingBusInvokeRequestDones.TryAdd(request.Routing, completion2) == false)
+        if (PendingBusInvokeRequestDones.TryAdd(request.Routing, completion2) == false)
         {
             Logger.LogError("Cannot add completion");
             throw new Exception("Cannot add completion");
@@ -1228,8 +1260,8 @@ public sealed class BusFabricClient
         }
         finally
         {
-            StreamingCache.PendingBusInvokeRequestAcks.TryRemove(request.Routing, out _);
-            StreamingCache.PendingBusInvokeRequestDones.TryRemove(request.Routing, out _);
+            PendingBusInvokeRequestAcks.TryRemove(request.Routing, out _);
+            PendingBusInvokeRequestDones.TryRemove(request.Routing, out _);
         }
     }
 

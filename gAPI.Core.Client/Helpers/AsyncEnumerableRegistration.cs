@@ -1,10 +1,8 @@
 ﻿using gAPI.Core.Dtos;
-using gAPI.Core.Helpers;
 using gAPI.Core.Ids;
 using System.Collections.Concurrent;
 
 namespace gAPI.Core.Client.Helpers;
-
 
 public record AsyncEnumerableRegistrationInstance<T>(
     IAsyncEnumerator<T> enumerator,
@@ -62,7 +60,7 @@ public interface IAsyncEnumerableRegistration : IAsyncDisposable
     Task<AsyncEnumerableRegistrationResponse> Invoke(StreamId streamId, bool cancelled, CancellationToken ct);
 }
 
-public record AsyncEnumerableRegistrationResponse(StreamingResponseClientDto response, Func<Task>? action);
+public record AsyncEnumerableRegistrationResponse(StreamingResponseClientDto Response, Func<Task>? Action);
 
 public sealed class AsyncEnumerableRegistration<T> : IAsyncEnumerableRegistration
 {

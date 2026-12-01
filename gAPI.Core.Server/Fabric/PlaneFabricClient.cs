@@ -99,6 +99,94 @@ public sealed class PlaneFabricClient
     bool RunningRequested;
     SemaphoreSlim ConnectingGate = new SemaphoreSlim(1);
 
+    public readonly ConcurrentDictionary<RequestId, CancellationTokenSourceDispose> PlaneReceivedTimeouts = [];
+    public readonly ConcurrentDictionary<RequestId, CancellationTokenSourceDispose> PlaneSenderTimeouts = [];
+
+    public readonly ConcurrentDictionary<ServiceSubscriptionId, TaskCompletionSource<PlaneSubscribeAckDto>> PlaneSubscribeTcss = [];
+    public readonly ConcurrentDictionary<ServiceSubscriptionId, TaskCompletionSource<PlaneUnsubscribeAckDto>> PlaneUnsubscribeTcss = [];
+
+    public readonly ConcurrentDictionary<PlaneRoutingDto, TaskCompletionSource<PlaneSendRequestDoneDto>> PendingPlaneSendRequestDones = [];
+    public readonly ConcurrentDictionary<PlaneRoutingDto, TaskCompletionSource<PlaneInvokeRequestAckDto>> PendingPlaneInvokeRequestAcks = [];
+    public readonly ConcurrentDictionary<PlaneRoutingDto, TaskCompletionSource<PlaneInvokeRequestDoneDto>> PendingPlaneInvokeRequestDones = [];
+
+    public readonly ConcurrentDictionary<RequestArgumentIndexDto, IPlaneAsyncEnumerableRegistration> PlaneStreamingRequestHandlers = [];
+    public readonly ConcurrentDictionary<RequestArgumentIndexStreamDto, Action<StreamingHandler>> PlaneStreamingResponseHandlers = [];
+
+
+    private async Task ResetActivityAsync()
+    {
+        // Eerst de timeouts laten throwen
+        foreach (var key in PlaneReceivedTimeouts.Keys)
+        {
+            if (PlaneReceivedTimeouts.TryRemove(key, out var timeout))
+            {
+                timeout.Cancel();
+                timeout.Dispose();
+            }
+        }
+        foreach (var key in PlaneSenderTimeouts.Keys)
+        {
+            if (PlaneSenderTimeouts.TryRemove(key, out var timeout))
+            {
+                timeout.Cancel();
+                timeout.Dispose();
+            }
+        }
+
+        // Dan de activiteiten alsnog stoppen.
+        foreach (var key in PlaneSubscribeTcss.Keys)
+        {
+            if (PlaneSubscribeTcss.TryRemove(key, out var handler))
+            {
+                handler.TrySetCanceled();
+            }
+        }
+        foreach (var key in PlaneUnsubscribeTcss.Keys)
+        {
+            if (PlaneUnsubscribeTcss.TryRemove(key, out var handler))
+            {
+                handler.TrySetCanceled();
+            }
+        }
+
+        foreach (var key in PendingPlaneSendRequestDones.Keys)
+        {
+            if (PendingPlaneSendRequestDones.TryRemove(key, out var handler))
+            {
+                handler.TrySetCanceled();
+            }
+        }
+        foreach (var key in PendingPlaneInvokeRequestAcks.Keys)
+        {
+            if (PendingPlaneInvokeRequestAcks.TryRemove(key, out var handler))
+            {
+                handler.TrySetCanceled();
+            }
+        }
+        foreach (var key in PendingPlaneInvokeRequestDones.Keys)
+        {
+            if (PendingPlaneInvokeRequestDones.TryRemove(key, out var handler))
+            {
+                handler.TrySetCanceled();
+            }
+        }
+
+        foreach (var key in PlaneStreamingRequestHandlers.Keys)
+        {
+            if (PlaneStreamingRequestHandlers.TryRemove(key, out var handler))
+            {
+                await handler.DisposeAsync();
+            }
+        }
+        foreach (var key in PlaneStreamingResponseHandlers.Keys)
+        {
+            if (PlaneStreamingResponseHandlers.TryRemove(key, out var handler))
+            {
+                handler.Invoke(new StreamingHandler(true, true, new ExceptionDto("Connection failed"), []));
+            }
+        }
+    }
+
     #region Connection
 
     public void Start(IFabricBasePlaneConnection planeConnection, CancellationToken ct)
@@ -244,31 +332,12 @@ public sealed class PlaneFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Reconnecting PlaneFabricClient DONE", DateTime.Now.ToString("HH:mm:ss.fff"));
     }
-
-    private async Task DisconnectAsync()
-    {
-        if (Logger.IsEnabled(LogLevel.Error))
-            Logger.LogError(
-                "Disconnecting PlaneFabricClient {Id}",
-                FabricConnectionId);
-
-        await ConnectingGate.WaitAsync();
-        try
-        {
-            RunningRequested = false;
-            await Gated_DisconnectAsync();
-        }
-        finally
-        {
-            ConnectingGate.Release();
-        }
-    }
     private async Task Gated_DisconnectAsync()
     {
         if (ConnectedCts == null)
             return;
 
-        await ResetActivity(ConnectedCts.Token);
+        await ResetActivityAsync();
 
         await ConnectedCts.CancelAsync();
 
@@ -282,11 +351,6 @@ public sealed class PlaneFabricClient
         ConnectedCts = null;
     }
 
-    private async Task ResetActivity(CancellationToken token)
-    {
-        // TODO
-    }
-
     public async Task<ServiceSubscriptionId> PlaneSubscribeAsync(IFabricBasePlaneConnection planeConnection, object implementation, ServiceId serviceId, ServiceSubscriptionId serviceSubscriptionId, CancellationToken ct)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
@@ -298,13 +362,13 @@ public sealed class PlaneFabricClient
 
         await WaitForConnectionAsync(ct);
 
-        //var service = StreamingCache.PlaneServiceSubscriptionIds.GetOrAdd(serviceId, a => new ConcurrentDictionary<object, ServiceSubscriptionId>(ReferenceEqualityComparer.Instance));
+        //var service = PlaneServiceSubscriptionIds.GetOrAdd(serviceId, a => new ConcurrentDictionary<object, ServiceSubscriptionId>(ReferenceEqualityComparer.Instance));
         //var serviceSubscriptionId = service.GetOrAdd(implementation, a => ServiceSubscriptionId.New());
 
         var message = new PlaneSubscribeDto(serviceSubscriptionId, serviceId, planeConnection.PlaneConnectionId);
 
         var completion = new TaskCompletionSource<PlaneSubscribeAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.PlaneSubscribeTcss.TryAdd(serviceSubscriptionId, completion) == false)
+        if (PlaneSubscribeTcss.TryAdd(serviceSubscriptionId, completion) == false)
         {
             Logger.LogError("Cannot add completion");
             throw new Exception("Cannot add to cache");
@@ -323,7 +387,7 @@ public sealed class PlaneFabricClient
         }
         finally
         {
-            StreamingCache.PlaneSubscribeTcss.TryRemove(message.ServiceSubscriptionId, out _);
+            PlaneSubscribeTcss.TryRemove(message.ServiceSubscriptionId, out _);
         }
 
         return serviceSubscriptionId;
@@ -339,7 +403,7 @@ public sealed class PlaneFabricClient
 
         await WaitForConnectionAsync(ct);
 
-        //var service = StreamingCache.PlaneServiceSubscriptionIds.GetOrAdd(serviceId, a => new ConcurrentDictionary<object, ServiceSubscriptionId>(ReferenceEqualityComparer.Instance));
+        //var service = PlaneServiceSubscriptionIds.GetOrAdd(serviceId, a => new ConcurrentDictionary<object, ServiceSubscriptionId>(ReferenceEqualityComparer.Instance));
         //if (service.TryRemove(implementation, out var serviceSubscriptionId) == false)
         //{
         //    Logger.LogError("Cannot remove subscription");
@@ -349,7 +413,7 @@ public sealed class PlaneFabricClient
         var message = new PlaneUnsubscribeDto(serviceSubscriptionId, serviceId, planeConnection.PlaneConnectionId);
 
         var completion = new TaskCompletionSource<PlaneUnsubscribeAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.PlaneUnsubscribeTcss.TryAdd(message.ServiceSubscriptionId, completion) == false)
+        if (PlaneUnsubscribeTcss.TryAdd(message.ServiceSubscriptionId, completion) == false)
         {
             Logger.LogError("Cannot add completion");
             throw new Exception("Cannot add to cache");
@@ -363,12 +427,22 @@ public sealed class PlaneFabricClient
 
             if (implementation is IPlaneServiceSubscription implementationSubscription)
             {
-                await implementationSubscription.OnUnsubscribedAsync(message.ServiceId, message.ServiceSubscriptionId, ct);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await implementationSubscription.OnUnsubscribedAsync(message.ServiceId, message.ServiceSubscriptionId, ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogError(ex, "OnSubscribedAsync");
+                    }
+                });
             }
         }
         finally
         {
-            StreamingCache.PlaneUnsubscribeTcss.TryRemove(message.ServiceSubscriptionId, out _);
+            PlaneUnsubscribeTcss.TryRemove(message.ServiceSubscriptionId, out _);
         }
     }
 
@@ -593,7 +667,7 @@ public sealed class PlaneFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Received_SubscribeAck_FromFabric({ack})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
-        if (StreamingCache.PlaneSubscribeTcss.TryRemove(message.SubscribeDto.ServiceSubscriptionId, out var completion))
+        if (PlaneSubscribeTcss.TryRemove(message.SubscribeDto.ServiceSubscriptionId, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -608,7 +682,7 @@ public sealed class PlaneFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Received_UnsubscribeAck_FromFabric({ack})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
-        if (StreamingCache.PlaneUnsubscribeTcss.TryRemove(message.UnsubscribeDto.ServiceSubscriptionId, out var completion))
+        if (PlaneUnsubscribeTcss.TryRemove(message.UnsubscribeDto.ServiceSubscriptionId, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -639,7 +713,7 @@ public sealed class PlaneFabricClient
             throw new Exception("Not started");
 
         using var timeoutCts = new CancellationTokenSourceDispose(message.Routing.Timeout, connectionLifecycleCt);
-        if (StreamingCache.PlaneReceivedTimeouts.TryAdd(message.Routing.RequestId, timeoutCts) == false)
+        if (PlaneReceivedTimeouts.TryAdd(message.Routing.RequestId, timeoutCts) == false)
         {
             Logger.LogError("Cannot add key");
             throw new Exception("Cannot add to cache");
@@ -678,7 +752,7 @@ public sealed class PlaneFabricClient
         }
         finally
         {
-            StreamingCache.PlaneReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
+            PlaneReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
         }
     }
     private void Receive_PlaneSendRequestCancelled_FromFabricAsync(PlaneSendRequestCancelledDto message, CancellationToken connectionLifecycleCt)
@@ -686,7 +760,7 @@ public sealed class PlaneFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_PlaneSendRequestCancelled_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (StreamingCache.PlaneSenderTimeouts.TryRemove(message.Routing.RequestId, out var cts))
+        if (PlaneSenderTimeouts.TryRemove(message.Routing.RequestId, out var cts))
             cts.Cancel();
     }
     private void Receive_PlaneSendRequestAck_FromFabricAsync(PlaneSendRequestDoneDto message, CancellationToken connectionLifecycleCt)
@@ -694,7 +768,7 @@ public sealed class PlaneFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_PlaneSendRequestAck_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (StreamingCache.PendingPlaneSendRequestDones.TryRemove(message.Routing, out var completion))
+        if (PendingPlaneSendRequestDones.TryRemove(message.Routing, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -714,7 +788,7 @@ public sealed class PlaneFabricClient
             throw new Exception("Not started");
 
         var timeoutCts = new CancellationTokenSourceDispose(message.Routing.Timeout, connectionLifecycleCt);
-        StreamingCache.PlaneReceivedTimeouts[message.Routing.RequestId] = timeoutCts;
+        PlaneReceivedTimeouts[message.Routing.RequestId] = timeoutCts;
         var ct = timeoutCts.Token;
 
         try
@@ -727,7 +801,7 @@ public sealed class PlaneFabricClient
                 timeoutCts,
                 onDone: async () =>
                 {
-                    StreamingCache.PlaneReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
+                    PlaneReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
                     await UnRegisterPlaneAsyncEnumerableArgument(message.Routing, -1);
 
                     await Sender.Send_PlaneInvokeRequestDone_ToFabricAsync(
@@ -774,7 +848,7 @@ public sealed class PlaneFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_FabricInvokeRequestCancelled_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (StreamingCache.PlaneReceivedTimeouts.TryRemove(message.Routing.RequestId, out var cts))
+        if (PlaneReceivedTimeouts.TryRemove(message.Routing.RequestId, out var cts))
             cts.Cancel();
     }
     private void Receive_PlaneInvokeRequestAck_FromFabricAsync(PlaneInvokeRequestAckDto message, CancellationToken connectionLifecycleCt)
@@ -782,10 +856,10 @@ public sealed class PlaneFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_PlaneInvokeRequestAck_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (StreamingCache.PlaneReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
+        if (PlaneReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
             timeout.CancelAfter(message.Routing.Timeout);
 
-        if (StreamingCache.PendingPlaneInvokeRequestAcks.TryRemove(message.Routing, out var completion))
+        if (PendingPlaneInvokeRequestAcks.TryRemove(message.Routing, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -800,10 +874,10 @@ public sealed class PlaneFabricClient
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_PlaneInvokeRequestDone_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (StreamingCache.PlaneReceivedTimeouts.TryRemove(message.Routing.RequestId, out var handler))
+        if (PlaneReceivedTimeouts.TryRemove(message.Routing.RequestId, out var handler))
             handler.Dispose();
 
-        if (StreamingCache.PendingPlaneInvokeRequestDones.TryRemove(message.Routing, out var completion))
+        if (PendingPlaneInvokeRequestDones.TryRemove(message.Routing, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -820,12 +894,12 @@ public sealed class PlaneFabricClient
             Logger.LogTrace("{now} Receive_PlaneStreamingRequest_FromFabricAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
         CancellationTokenSourceDispose? timeoutCts = null;
-        if (StreamingCache.PlaneReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
+        if (PlaneReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
         {
             timeout.CancelAfter(message.Routing.Timeout);
             timeoutCts = timeout;
         }
-        if (StreamingCache.PlaneSenderTimeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
+        if (PlaneSenderTimeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
         {
             timeout2.CancelAfter(message.Routing.Timeout);
             timeoutCts = timeout2;
@@ -834,15 +908,25 @@ public sealed class PlaneFabricClient
             Logger.LogError("cannot find timeout");
 
         var ct = timeoutCts?.Token ?? connectionLifecycleCt;
-        if (!ct.IsCancellationRequested && StreamingCache.PlaneStreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
+        if (!ct.IsCancellationRequested && PlaneStreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
         {
             try
             {
                 var response = await handler.Invoke(message.StreamId, message.Cancelled, ct);
-                await Sender.Send_PlaneStreamingResponse_ToFabricAsync(response.response, ct);
-                if (response.action != null)
+                await Sender.Send_PlaneStreamingResponse_ToFabricAsync(response.Response, ct);
+                if (response.Action != null)
                 {
-                    await response.action.Invoke();
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await response.Action.Invoke();
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.LogError(ex, "Received_StreamingRequest_FromServerAsync");
+                        }
+                    });
                 }
             }
             catch (Exception ex)
@@ -870,12 +954,12 @@ public sealed class PlaneFabricClient
             Logger.LogTrace("{now} Receive_PlaneStreamingResponse_FromFabricAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
         CancellationTokenSourceDispose? timeoutCts = null;
-        if (StreamingCache.PlaneReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
+        if (PlaneReceivedTimeouts.TryGetValue(message.Routing.RequestId, out var timeout))
         {
             timeout.CancelAfter(message.Routing.Timeout);
             timeoutCts = timeout;
         }
-        if (StreamingCache.PlaneSenderTimeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
+        if (PlaneSenderTimeouts.TryGetValue(message.Routing.RequestId, out var timeout2))
         {
             timeout2.CancelAfter(message.Routing.Timeout);
             timeoutCts = timeout2;
@@ -886,9 +970,9 @@ public sealed class PlaneFabricClient
         var ct = timeoutCts?.Token ?? connectionLifecycleCt;
 
         var key = new RequestArgumentIndexStreamDto(message.Routing.RequestId, message.ArgumentIndex, message.StreamId);
-        if (StreamingCache.PlaneStreamingResponseHandlers.TryGetValue(key, out var responseHandler))
+        if (PlaneStreamingResponseHandlers.TryGetValue(key, out var responseHandler))
         {
-            responseHandler.Invoke(message);
+            responseHandler.Invoke(new StreamingHandler(message.IsCompleted, message.IsCancelled, message.Exception, message.BinaryData));
         }
     }
 
@@ -898,14 +982,14 @@ public sealed class PlaneFabricClient
 
     public void RegisterTimeout(PlaneRoutingDto routing, CancellationTokenSourceDispose cts)
     {
-        if (StreamingCache.PlaneSenderTimeouts.TryAdd(routing.RequestId, cts) == false)
+        if (PlaneSenderTimeouts.TryAdd(routing.RequestId, cts) == false)
         {
             Logger.LogError("RegisterTimeout cannot all timeout");
         }
     }
     public void UnRegisterTimeout(PlaneRoutingDto routing, CancellationTokenSourceDispose cts)
     {
-        StreamingCache.PlaneSenderTimeouts.TryRemove(routing.RequestId, out _);
+        PlaneSenderTimeouts.TryRemove(routing.RequestId, out _);
     }
 
     public IAsyncEnumerable<T> RegisterPlaneRemoteAsyncEnumerableArgument<T>(PlaneRoutingDto routing, int argumentIndex, Func<byte[], T> deserializer, CancellationTokenSourceDispose timeoutCts)
@@ -915,7 +999,7 @@ public sealed class PlaneFabricClient
             construct: (StreamId streamId, IRemoteAsyncEnumerator<T> enumerator, CancellationToken ct) =>
             {
                 var key = new RequestArgumentIndexStreamDto(routing.RequestId, argumentIndex, streamId);
-                StreamingCache.PlaneStreamingResponseHandlers.TryAdd(key, message =>
+                PlaneStreamingResponseHandlers.TryAdd(key, message =>
                 {
                     if (message.IsCancelled)
                     {
@@ -970,13 +1054,13 @@ public sealed class PlaneFabricClient
             dispose: (StreamId streamId) =>
             {
                 var key = new RequestArgumentIndexStreamDto(routing.RequestId, argumentIndex, streamId);
-                StreamingCache.PlaneStreamingResponseHandlers.TryRemove(key, out _);
+                PlaneStreamingResponseHandlers.TryRemove(key, out _);
             });
     }
 
     private void RegisterPlaneAsyncEnumerableArgumentByte(PlaneRoutingDto routing, int argumentIndex, IAsyncEnumerable<byte[]> source, CancellationTokenSourceDispose timeoutCts, Func<Task> onDone)
     {
-        StreamingCache.PlaneStreamingRequestHandlers.TryAdd(new(routing.RequestId, argumentIndex), new PlaneAsyncEnumerableRegistration<byte[]>(async (
+        PlaneStreamingRequestHandlers.TryAdd(new(routing.RequestId, argumentIndex), new PlaneAsyncEnumerableRegistration<byte[]>(async (
             ConcurrentDictionary<StreamId, PlaneAsyncEnumerableRegistrationInstance<byte[]>> activeStreams,
             StreamId streamId,
             bool cancelled,
@@ -1068,7 +1152,7 @@ public sealed class PlaneFabricClient
     }
     public void RegisterPlaneAsyncEnumerableArgument<T>(PlaneRoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, byte[]> serializer, CancellationTokenSourceDispose timeoutCts)
     {
-        StreamingCache.PlaneStreamingRequestHandlers.TryAdd(new(routing.RequestId, argumentIndex), new PlaneAsyncEnumerableRegistration<T>(async (
+        PlaneStreamingRequestHandlers.TryAdd(new(routing.RequestId, argumentIndex), new PlaneAsyncEnumerableRegistration<T>(async (
             ConcurrentDictionary<StreamId, PlaneAsyncEnumerableRegistrationInstance<T>> activeStreams,
             StreamId streamId,
             bool cancelled,
@@ -1156,7 +1240,7 @@ public sealed class PlaneFabricClient
     }
     public async Task UnRegisterPlaneAsyncEnumerableArgument(PlaneRoutingDto routing, int argumentIndex)
     {
-        if (StreamingCache.PlaneStreamingRequestHandlers.TryRemove(new(routing.RequestId, argumentIndex), out var registration))
+        if (PlaneStreamingRequestHandlers.TryRemove(new(routing.RequestId, argumentIndex), out var registration))
         {
             await registration.DisposeAsync();
         }
@@ -1169,7 +1253,7 @@ public sealed class PlaneFabricClient
             construct: (streamId, enumerator, ct) =>
             {
                 var key = new RequestArgumentIndexStreamDto(routing.RequestId, argumentIndex, streamId);
-                StreamingCache.PlaneStreamingResponseHandlers.TryAdd(key, message =>
+                PlaneStreamingResponseHandlers.TryAdd(key, message =>
                 {
                     if (message.IsCancelled)
                     {
@@ -1218,7 +1302,7 @@ public sealed class PlaneFabricClient
             dispose: streamId =>
             {
                 var key = new RequestArgumentIndexStreamDto(routing.RequestId, argumentIndex, streamId);
-                StreamingCache.PlaneStreamingResponseHandlers.TryRemove(key, out _);
+                PlaneStreamingResponseHandlers.TryRemove(key, out _);
             });
     }
 
@@ -1234,7 +1318,7 @@ public sealed class PlaneFabricClient
         var ct = timeoutCts.Token;
 
         var completion = new TaskCompletionSource<PlaneSendRequestDoneDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.PendingPlaneSendRequestDones.TryAdd(request.Routing, completion) == false)
+        if (PendingPlaneSendRequestDones.TryAdd(request.Routing, completion) == false)
         {
             Logger.LogError("Cannot add completion");
             throw new Exception("Cannot add completion");
@@ -1242,7 +1326,7 @@ public sealed class PlaneFabricClient
 
         timeoutCts.RegisterDispose(async () =>
         {
-            StreamingCache.PendingPlaneSendRequestDones.TryRemove(request.Routing, out _);
+            PendingPlaneSendRequestDones.TryRemove(request.Routing, out _);
         });
 
         await Sender.Send_PlaneSendRequest_ToFabricAsync(request, ct);
@@ -1268,14 +1352,14 @@ public sealed class PlaneFabricClient
     public async IAsyncEnumerable<byte[]> InvokeAsync(IBasePlaneConnection basePlaneConnection, PlaneInvokeRequestDto request, CancellationTokenSourceDispose timeoutCts, [EnumeratorCancellation] CancellationToken ct)
     {
         var completion = new TaskCompletionSource<PlaneInvokeRequestAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.PendingPlaneInvokeRequestAcks.TryAdd(request.Routing, completion) == false)
+        if (PendingPlaneInvokeRequestAcks.TryAdd(request.Routing, completion) == false)
         {
             Logger.LogError("Cannot add completion");
             throw new Exception("Cannot add completion");
         }
 
         var completion2 = new TaskCompletionSource<PlaneInvokeRequestDoneDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (StreamingCache.PendingPlaneInvokeRequestDones.TryAdd(request.Routing, completion2) == false)
+        if (PendingPlaneInvokeRequestDones.TryAdd(request.Routing, completion2) == false)
         {
             Logger.LogError("Cannot add completion");
             throw new Exception("Cannot add completion");
@@ -1314,8 +1398,8 @@ public sealed class PlaneFabricClient
         }
         finally
         {
-            StreamingCache.PendingPlaneInvokeRequestAcks.TryRemove(request.Routing, out _);
-            StreamingCache.PendingPlaneInvokeRequestDones.TryRemove(request.Routing, out _);
+            PendingPlaneInvokeRequestAcks.TryRemove(request.Routing, out _);
+            PendingPlaneInvokeRequestDones.TryRemove(request.Routing, out _);
         }
     }
 
@@ -1329,7 +1413,14 @@ public sealed class PlaneFabricClient
                 "Closing PlaneFabricClient {Id}",
                 FabricConnectionId);
         }
-        await DisconnectAsync();
+        try
+        {
+            await Gated_DisconnectAsync();
+        }
+        catch
+        {
+
+        }
         if (ConnectedCts != null)
         {
             await ConnectedCts.CancelAsync();

@@ -2,5 +2,5 @@
 
 public class Cache
 {
-    public TaskCompletionSource<string>? PontResult { get; set; }
+    public TaskCompletionSource<string>? PongResult { get; set; }
 }

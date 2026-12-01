@@ -1,6 +1,7 @@
 ﻿using gAPI.Core.Attributes;
 using gAPI.Core.Dtos;
 using gAPI.Core.Extensions;
+using gAPI.Core.Serializers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using System.Globalization;
@@ -29,10 +30,10 @@ public class AccountServiceApi(
         CancellationToken ct)
     {
         var ___content = new MultipartFormDataContent();
-        ___content.Add(new StringContent(userName), $"userName");
-        ___content.Add(new StringContent(email), $"email");
-        ___content.Add(new StringContent(password), $"password");
-        ___content.Add(new StringContent(passwordRepeat), $"passwordRepeat");
+        StringSerializer.WriteString(___content, $"userName", userName);
+        StringSerializer.WriteString(___content, $"email", email);
+        StringSerializer.WriteString(___content, $"password", password);
+        StringSerializer.WriteString(___content, $"passwordRepeat", passwordRepeat);
 
         using var response = await clientAuthenticationService.PostAsync("/AccountServiceApi/RegisterAsync", ___content, ct);
         response.EnsureSuccessStatusCode();
@@ -48,8 +49,8 @@ public class AccountServiceApi(
         CancellationToken ct)
     {
         var ___content = new MultipartFormDataContent();
-        ___content.Add(new StringContent(email), $"email");
-        ___content.Add(new StringContent(password), $"password");
+        StringSerializer.WriteString(___content, $"email", email);
+        StringSerializer.WriteString(___content, $"password", password);
 
         using var response = await clientAuthenticationService.PostAsync("/AccountServiceApi/LoginAsync", ___content, ct);
         response.EnsureSuccessStatusCode();
@@ -66,9 +67,9 @@ public class AccountServiceApi(
         CancellationToken ct)
     {
         var ___content = new MultipartFormDataContent();
-        ___content.Add(new StringContent(oldPassword), $"oldPassword");
-        ___content.Add(new StringContent(password), $"password");
-        ___content.Add(new StringContent(passwordRepeat), $"passwordRepeat");
+        StringSerializer.WriteString(___content, $"oldPassword", oldPassword);
+        StringSerializer.WriteString(___content, $"password", password);
+        StringSerializer.WriteString(___content, $"passwordRepeat", passwordRepeat);
 
         using var response = await clientAuthenticationService.PostAsync("/AccountServiceApi/ChangePasswordAsync", ___content, ct);
         response.EnsureSuccessStatusCode();

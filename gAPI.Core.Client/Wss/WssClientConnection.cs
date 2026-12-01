@@ -15,12 +15,6 @@ using System.Runtime.CompilerServices;
 
 namespace gAPI.Core.Client.Wss;
 
-public record StreamingHandler(
-    bool IsCompleted,
-    bool IsCancelled,
-    ExceptionDto? Exception,
-    byte[] BinaryData);
-
 public abstract class WssClientConnection : IWssClientConnection
 {
     public WssClientConnection(
@@ -358,7 +352,14 @@ public abstract class WssClientConnection : IWssClientConnection
     {
         await foreach (var item in clientLogQueue.ReadAllAsync(ct))
         {
-            await Sender.Send_Log_ToServerAsync(item, ct);
+            try
+            {
+                await Sender.Send_Log_ToServerAsync(item, ct);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "LoggerKernel");
+            }
         }
     }
 
@@ -462,8 +463,8 @@ public abstract class WssClientConnection : IWssClientConnection
 
     #region Sender
 
-    readonly ConcurrentDictionary<SubscribeDto, TaskCompletionSource<SubscribeAckDto>> SubscribeTcss = [];
-    readonly ConcurrentDictionary<UnsubscribeDto, TaskCompletionSource<UnsubscribeAckDto>> UnsubscribeTcss = [];
+    readonly ConcurrentDictionary<ServiceSubscriptionId, TaskCompletionSource<SubscribeAckDto>> SubscribeTcss = [];
+    readonly ConcurrentDictionary<ServiceSubscriptionId, TaskCompletionSource<UnsubscribeAckDto>> UnsubscribeTcss = [];
 
     public async Task<ServiceSubscriptionId> Send_Subscribe_ToServerAsync(
         object implementation,
@@ -481,7 +482,12 @@ public abstract class WssClientConnection : IWssClientConnection
             sessionId);
 
         var completion = new TaskCompletionSource<SubscribeAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (SubscribeTcss.TryAdd(message, completion) == false)
+        //if (SubscribeTcss.TryRemove(serviceSubscriptionId, out var completion2))
+        //{
+        //    completion2.TrySetCanceled();
+        //    Logger.LogError("Cannot add completion");
+        //}
+        if (SubscribeTcss.TryAdd(serviceSubscriptionId, completion) == false)
         {
             Logger.LogError("Cannot add completion");
             throw new Exception("Cannot add completion");
@@ -495,7 +501,17 @@ public abstract class WssClientConnection : IWssClientConnection
 
             if (implementation is IHubServiceSubscription implementationSubscription)
             {
-                await implementationSubscription.OnSubscribedAsync(message.ServiceId, message.ServiceSubscriptionId, ct);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await implementationSubscription.OnSubscribedAsync(message.ServiceId, message.ServiceSubscriptionId, ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogError(ex, "OnSubscribedAsync");
+                    }
+                });
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -512,7 +528,7 @@ public abstract class WssClientConnection : IWssClientConnection
         }
         finally
         {
-            SubscribeTcss.TryRemove(message, out _);
+            SubscribeTcss.TryRemove(message.ServiceSubscriptionId, out _);
         }
 
         return serviceSubscriptionId;
@@ -532,11 +548,16 @@ public abstract class WssClientConnection : IWssClientConnection
             userId,
             sessionId);
 
+        //if (UnsubscribeTcss.TryRemove(serviceSubscriptionId, out var completion2))
+        //{
+        //    completion2.TrySetCanceled();
+        //    Logger.LogError("Cannot add completion");
+        //}
         var completion = new TaskCompletionSource<UnsubscribeAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (UnsubscribeTcss.TryAdd(message, completion) == false)
+        if (UnsubscribeTcss.TryAdd(serviceSubscriptionId, completion) == false)
         {
             Logger.LogError("Cannot add completion");
-            return;
+            throw new Exception("Cannot add completion");
         }
 
         try
@@ -547,12 +568,22 @@ public abstract class WssClientConnection : IWssClientConnection
 
             if (implementation is IHubServiceSubscription implementationSubscription)
             {
-                await implementationSubscription.OnUnsubscribedAsync(message.ServiceId, message.ServiceSubscriptionId, ct);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await implementationSubscription.OnUnsubscribedAsync(message.ServiceId, message.ServiceSubscriptionId, ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogError(ex, "OnUnsubscribedAsync");
+                    }
+                });
             }
         }
         finally
         {
-            UnsubscribeTcss.TryRemove(message, out _);
+            UnsubscribeTcss.TryRemove(serviceSubscriptionId, out _);
         }
     }
 
@@ -920,7 +951,7 @@ public abstract class WssClientConnection : IWssClientConnection
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Received_SubscribeAck_FromServer({ack})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
-        if (SubscribeTcss.TryRemove(message.SubscribeDto, out var completion))
+        if (SubscribeTcss.TryRemove(message.SubscribeDto.ServiceSubscriptionId, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -935,7 +966,7 @@ public abstract class WssClientConnection : IWssClientConnection
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Received_UnsubscribeAck_FromServer({ack})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
-        if (UnsubscribeTcss.TryRemove(message.UnsubscribeDto, out var completion))
+        if (UnsubscribeTcss.TryRemove(message.UnsubscribeDto.ServiceSubscriptionId, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(connectionLifecycleCt);
@@ -1246,10 +1277,20 @@ public abstract class WssClientConnection : IWssClientConnection
         if (StreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
         {
             var response = await handler.Invoke(message.StreamId, message.Cancelled, ct);
-            await Sender.Send_StreamingResponse_ToServerAsync(response.response, ct);
-            if (response.action != null)
+            await Sender.Send_StreamingResponse_ToServerAsync(response.Response, ct);
+            if (response.Action != null)
             {
-                await response.action.Invoke();
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await response.Action.Invoke();
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogError(ex, "Received_StreamingRequest_FromServerAsync");
+                    }
+                });
             }
         }
     }
@@ -1285,10 +1326,20 @@ public abstract class WssClientConnection : IWssClientConnection
         if (StreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
         {
             var response = await handler.Invoke(message.StreamId, message.Cancelled, ct);
-            await Sender.Send_FabricStreamingResponse_ToServerAsync(response.response, ct);
-            if (response.action != null)
+            await Sender.Send_FabricStreamingResponse_ToServerAsync(response.Response, ct);
+            if (response.Action != null)
             {
-                await response.action.Invoke();
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await response.Action.Invoke();
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogError(ex, "Received_StreamingRequest_FromServerAsync");
+                    }
+                });
             }
         }
     }

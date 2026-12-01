@@ -82,19 +82,20 @@ public class {Name}(
             .Select(service => $@"
             {service.FullName.Replace(".", "_")}"))});
 
-        _ = Task.Run(async () =>
-        {{
-            try
-            {{{string.Join("", Context.ServiceContext.PlaneInterfaces
+        {string.Join("", Context.ServiceContext.PlaneInterfaces
                 .Select(@interface => string.Join("", @interface.Services
                     .Where(a => a.IsHostedPlaneService)
                     .Select(service => $@"
-                await planeConnection.SubscribeAsync({service.FullName.Replace(".", "_")}, ct);"))))}
+        _ = Task.Run(async () =>
+        {{
+            try
+            {{
+                await planeConnection.SubscribeAsync({service.FullName.Replace(".", "_")}, ct);
             }}
-            catch (OperationCanceledException)
+            catch
             {{
             }}
-        }}, ct);
+        }}, ct);"))))}
     }}
     public async Task StopAsync(CancellationToken ct)
     {{
@@ -102,13 +103,6 @@ public class {Name}(
             return;
 
         var cts = Cts;
-
-        if (cts != null)
-        {{
-            await cts.CancelAsync();
-            cts.Dispose();
-        }}
-
         Cts = null;
 
         var services = planeConnection.HostedPlaneServices;
@@ -120,13 +114,47 @@ public class {Name}(
             .Select(service => $@"
             if (services.{service.FullName.Replace(".", "_")} != null)
             {{
-                await planeConnection.UnsubscribeAsync(services.{service.FullName.Replace(".", "_")}, ct);
-                await services.{service.FullName.Replace(".", "_")}.OnStoppedAsync(new {ServiceId}(""{@interface}""), ct);
+                _ = Task.Run(async () =>
+                {{
+                    try
+                    {{
+                        await planeConnection.UnsubscribeAsync(services.{service.FullName.Replace(".", "_")}, ct);
+                    }}
+                    catch
+                    {{
+                    }}
+                }}, ct);
+            }}"))))}
+        }}
+
+        if (cts != null)
+        {{
+            await cts.CancelAsync();
+        }}
+
+        if (services != null)
+        {{{string.Join("", Context.ServiceContext.PlaneInterfaces
+        .Select(@interface => string.Join("\r\n", @interface.Services
+            .Where(a => a.IsHostedPlaneService)
+            .Select(service => $@"
+            if (services.{service.FullName.Replace(".", "_")} != null)
+            {{
+                _ = Task.Run(async () =>
+                {{
+                    try
+                    {{
+                        await services.{service.FullName.Replace(".", "_")}.OnStoppedAsync(new {ServiceId}(""{@interface}""), ct);
+                    }}
+                    catch
+                    {{
+                    }}
+                }}, ct);
             }}"))))}
         }}
 
         planeConnection.HostedPlaneServices = null;
 
+        cts?.Dispose();
         await Scope.Value.DisposeAsync();
         Scope = null;
     }}

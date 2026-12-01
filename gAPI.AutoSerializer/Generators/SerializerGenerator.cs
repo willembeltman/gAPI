@@ -102,7 +102,12 @@ public static class {Name}
     {
         return string.Join(
             "",
-            Properties.Select(prop => PropertyHelper.GenerateBinaryWriterWriteCode(prop.Property.Type, $"value.{prop.Property.Name}", "        ", prop.IsFromGenericParent)));
+            Properties.Select(prop => 
+                PropertyHelper.GenerateBinaryWriterWriteCode(
+                    prop.Property.Type, 
+                    $"value.{prop.Property.Name}",
+                    "        ", 
+                    prop.IsFromGenericParent)));
     }
     public string CreateReadProps()
     {

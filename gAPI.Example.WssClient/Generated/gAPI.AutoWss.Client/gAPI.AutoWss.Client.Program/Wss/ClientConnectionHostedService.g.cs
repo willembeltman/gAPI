@@ -27,11 +27,30 @@ public class ClientConnectionHostedService(
         Scope = serviceProvider.CreateAsyncScope();
 
         var gAPI_Example_ApiServer_Client_WssHub = Scope.Value.ServiceProvider.GetRequiredService<gAPI.Example.ApiServer.Client.WssHub>();
-        await gAPI_Example_ApiServer_Client_WssHub.OnStartedAsync(new ServiceId("IWssHub"), ct);
-        await clientConnection.SubscribeAsync(gAPI_Example_ApiServer_Client_WssHub, ct);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await gAPI_Example_ApiServer_Client_WssHub.OnStartedAsync(new ServiceId("IWssHub"), ct);
+            }
+            catch
+            {
+            }
+        }, ct);
 
         clientConnection.HostedHubServices = new HostedHubServices(
             gAPI_Example_ApiServer_Client_WssHub);
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await clientConnection.SubscribeAsync(gAPI_Example_ApiServer_Client_WssHub, ct);
+            }
+            catch
+            {
+            }
+        }, ct);
     }
     public async Task StopAsync(CancellationToken ct)
     {
@@ -39,13 +58,6 @@ public class ClientConnectionHostedService(
             return;
 
         var cts = Cts;
-
-        if (cts != null)
-        {
-            await cts.CancelAsync();
-            cts.Dispose();
-        }
-
         Cts = null;
 
         var services = clientConnection.HostedHubServices;
@@ -54,13 +66,44 @@ public class ClientConnectionHostedService(
         {
             if (services.gAPI_Example_ApiServer_Client_WssHub != null)
             {
-                await clientConnection.UnsubscribeAsync(services.gAPI_Example_ApiServer_Client_WssHub, ct);
-                await services.gAPI_Example_ApiServer_Client_WssHub.OnStoppedAsync(new ServiceId("IWssHub"), ct);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await clientConnection.UnsubscribeAsync(services.gAPI_Example_ApiServer_Client_WssHub, ct);
+                    }
+                    catch
+                    {
+                    }
+                }, ct);
+            }
+        }
+
+        if (cts != null)
+        {
+            await cts.CancelAsync();
+        }
+
+        if (services != null)
+        {
+            if (services.gAPI_Example_ApiServer_Client_WssHub != null)
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await services.gAPI_Example_ApiServer_Client_WssHub.OnStoppedAsync(new ServiceId("IWssHub"), ct);
+                    }
+                    catch
+                    {
+                    }
+                }, ct);
             }
         }
 
         clientConnection.HostedHubServices = null;
 
+        cts?.Dispose();
         await Scope.Value.DisposeAsync();
         Scope = null;
     }
