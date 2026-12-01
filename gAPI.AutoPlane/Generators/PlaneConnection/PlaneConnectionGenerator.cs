@@ -200,20 +200,17 @@ public class {Name}
         {{
             if ({@interface.CleanName.ToCamelCase()}.Key is {IPlaneServiceSubscription} planeServiceSubscription)
             {{
-                _ = Task.Run(async () =>
+                try
                 {{
-                    try
-                    {{
-                        await planeServiceSubscription.OnUnsubscribedAsync(
-                            {@interface.CleanName.ToCamelCase()}.Value.ServiceId, 
-                            {@interface.CleanName.ToCamelCase()}.Value.ServiceSubscriptionId, 
-                            ___ct);
-                    }}
-                    catch (Exception ex)
-                    {{
-                        ___Logger.LogError(ex, ""OnSubscribedAsync"");
-                    }}
-                }});
+                    await planeServiceSubscription.OnUnsubscribedAsync(
+                        {@interface.CleanName.ToCamelCase()}.Value.ServiceId,
+                        {@interface.CleanName.ToCamelCase()}.Value.ServiceSubscriptionId,
+                        ___ct);
+                }}
+                catch (Exception ex)
+                {{
+                    ___Logger.LogError(ex, ""OnUnsubscribedAsync"");
+                }}
             }}
         }}"))}
     }}";
