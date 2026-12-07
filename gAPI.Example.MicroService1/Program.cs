@@ -18,7 +18,7 @@ if (File.Exists("appsettings.Development.json"))
 }
 #endif
 
-builder.Services.AddAutoPlane(builder.Configuration);
+builder.Services.AddAutoBus(builder.Configuration);
 
 var app = builder.Build();
 app.Run();

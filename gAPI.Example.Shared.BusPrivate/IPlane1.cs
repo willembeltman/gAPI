@@ -3,8 +3,8 @@ using gAPI.Core.Ids;
 
 namespace gAPI.Example.Shared.Private;
 
-[GeneratePlane]
-public interface IPlane1
+[GenerateBus]
+public interface IBus1
 {
     Task StartServiceTests(SessionId sessionId, string to, CancellationToken ct);
 

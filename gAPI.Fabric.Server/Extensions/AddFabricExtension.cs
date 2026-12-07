@@ -26,7 +26,7 @@ public static class AddFabricExtension
 
         // Hosted services starten
         builder.Services.AddHostedService<FabricServer>();
-        builder.Services.AddHostedService<FabricPlaneServer>();
+        builder.Services.AddHostedService<FabricBusServer>();
 
         //if (useConsoleDashboard && CanRenderConsole())
         //    builder.Services.AddHostedService<DashboardConsoleOutput>();

@@ -10,11 +10,11 @@ using Xunit;
 
 namespace gAPI.Test.Integration;
 
-public sealed class AutoPlaneNoReceiverTests : IClassFixture<AutoPlaneFabricFixture>
+public sealed class AutoBusNoReceiverTests : IClassFixture<AutoBusFabricFixture>
 {
-    private readonly AutoPlaneFabricFixture fixture;
+    private readonly AutoBusFabricFixture fixture;
 
-    public AutoPlaneNoReceiverTests(AutoPlaneFabricFixture fixture)
+    public AutoBusNoReceiverTests(AutoBusFabricFixture fixture)
     {
         this.fixture = fixture;
     }
@@ -25,7 +25,7 @@ public sealed class AutoPlaneNoReceiverTests : IClassFixture<AutoPlaneFabricFixt
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var results = new List<string>();
 
-        await foreach (var result in fixture.PlaneContext.ApiPlane
+        await foreach (var result in fixture.BusContext.ApiBus
             .ToAll(TimeSpan.FromSeconds(10), throwIfNoReceiver: false)
             .InvokeList("no receiver", cts.Token))
         {
@@ -42,7 +42,7 @@ public sealed class AutoPlaneNoReceiverTests : IClassFixture<AutoPlaneFabricFixt
 
         await Assert.ThrowsAsync<RemoteException>(async () =>
         {
-            await foreach (var _ in fixture.PlaneContext.ApiPlane
+            await foreach (var _ in fixture.BusContext.ApiBus
                 .ToAll(TimeSpan.FromSeconds(10))
                 .InvokeList("no receiver", cts.Token))
             {
@@ -51,12 +51,12 @@ public sealed class AutoPlaneNoReceiverTests : IClassFixture<AutoPlaneFabricFixt
     }
 }
 
-public sealed class AutoPlaneFabricFixture : IAsyncLifetime
+public sealed class AutoBusFabricFixture : IAsyncLifetime
 {
     private DistributedApplication? application;
     private IHost? clientHost;
 
-    public IPlaneContext PlaneContext { get; private set; } = null!;
+    public IBusContext BusContext { get; private set; } = null!;
 
     public async Task InitializeAsync()
     {
@@ -69,21 +69,21 @@ public sealed class AutoPlaneFabricFixture : IAsyncLifetime
         hostBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["QueueName"] = "Standard",
-            ["ConnectionStrings:BackPlane"] = "Server=localhost;Port=30696"
+            ["ConnectionStrings:ServiceBus"] = "Server=localhost;Port=30696"
         });
-        hostBuilder.Services.AddAutoPlane(hostBuilder.Configuration);
+        hostBuilder.Services.AddAutoBus(hostBuilder.Configuration);
         clientHost = hostBuilder.Build();
 
         await clientHost.StartAsync();
 
-        var fabricClient = clientHost.Services.GetRequiredService<PlaneFabricClient>();
+        var fabricClient = clientHost.Services.GetRequiredService<BusFabricClient>();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         while (fabricClient.FabricConnectionId.Value < 0)
         {
             await Task.Delay(TimeSpan.FromMilliseconds(50), timeout.Token);
         }
 
-        PlaneContext = clientHost.Services.GetRequiredService<IPlaneContext>();
+        BusContext = clientHost.Services.GetRequiredService<IBusContext>();
     }
 
     public async Task DisposeAsync()

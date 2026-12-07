@@ -7,14 +7,14 @@ using System.Runtime.CompilerServices;
 
 namespace gAPI.Example.ApiServer.Server;
 
-public class ApiPlane(
+public class ApiBus(
     ILoggerFactory loggerFactory,
     IClientContext clientContext,
-    IPlaneContext busContext)
-    : IApiPlane
-    , IHostedPlaneService
+    IBusContext busContext)
+    : IApiBus
+    , IHostedBusService
 {
-    private readonly ILogger Logger = loggerFactory.CreateLogger<ApiPlane>();
+    private readonly ILogger Logger = loggerFactory.CreateLogger<ApiBus>();
     private TaskCompletionSource<string>? PongResult;
 
     public async Task OnStartedAsync(ServiceId serviceId, CancellationToken ct)
@@ -42,11 +42,11 @@ public class ApiPlane(
 
             PongResult = new TaskCompletionSource<string>();
 
-            busContext.Plane2.ToAny().Ping("hoi, dit is een lange zin. of zo.");
+            busContext.Bus2.ToAny().Ping("hoi, dit is een lange zin. of zo.");
 
             var str = await PongResult.Task.WaitAsync(CancellationToken.None);
 
-            Logger.LogInformation($"apiPlane => Plane2 - PINGPONG: {sw2.Elapsed.TotalMilliseconds:F3}ms");
+            Logger.LogInformation($"apiBus => Bus2 - PINGPONG: {sw2.Elapsed.TotalMilliseconds:F3}ms");
         }
     }
     public void Pong(string v)

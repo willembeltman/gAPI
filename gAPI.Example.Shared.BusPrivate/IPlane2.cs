@@ -3,8 +3,8 @@ using gAPI.Core.Ids;
 
 namespace gAPI.Example.Shared.Private;
 
-[GeneratePlane]
-public interface IPlane2
+[GenerateBus]
+public interface IBus2
 {
     void SendAndForget(string message, CancellationToken ct);
     Task Send(string message, CancellationToken ct);

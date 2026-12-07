@@ -7,14 +7,14 @@ using System.Runtime.CompilerServices;
 
 namespace gAPI.Example.WssServer.Server;
 
-public class WssPlane(
+public class WssBus(
     ILoggerFactory loggerFactory,
     IClientContext clientContext,
-    IPlaneContext busContext)
-    : IWssPlane
-    , IHostedPlaneService
+    IBusContext busContext)
+    : IWssBus
+    , IHostedBusService
 {
-    private readonly ILogger Logger = loggerFactory.CreateLogger<WssPlane>();
+    private readonly ILogger Logger = loggerFactory.CreateLogger<WssBus>();
     private TaskCompletionSource<string>? PongResult;
 
     public async Task OnStartedAsync(ServiceId serviceId, CancellationToken ct)
@@ -55,11 +55,11 @@ public class WssPlane(
 
             PongResult = new TaskCompletionSource<string>();
 
-            busContext.Plane1.ToAny().Ping("hoi, dit is een lange zin. of zo.");
+            busContext.Bus1.ToAny().Ping("hoi, dit is een lange zin. of zo.");
 
             var str = await PongResult.Task.WaitAsync(CancellationToken.None);
 
-            Logger.LogInformation($"mainPlane => Plane1 - PINGPONG: {sw2.Elapsed.TotalMilliseconds:F3}ms");
+            Logger.LogInformation($"mainBus => Bus1 - PINGPONG: {sw2.Elapsed.TotalMilliseconds:F3}ms");
         }
     }
     public void Pong(string v)

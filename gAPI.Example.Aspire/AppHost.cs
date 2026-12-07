@@ -1,18 +1,18 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
 // OPTIE 1: Fabric (gAPI Fabric Server)
-var backplane = builder.AddProject<Projects.gAPI_Example_Fabric>("backplane")
+var backbus = builder.AddProject<Projects.gAPI_Example_Fabric>("backbus")
     .WithEnvironment("Port", "30494")
-    .WithEnvironment("PlanePort", "30696");
+    .WithEnvironment("BusPort", "30696");
 
 var storage = builder.AddProject<Projects.gAPI_Example_Storage>("storage")
     .WithEnvironment("BaseUrl", "https://localhost:7275")
-    .WithEnvironment("ConnectionStrings__BackPlane", "Server=localhost;Port=30696");
+    .WithEnvironment("ConnectionStrings__ServiceBus", "Server=localhost;Port=30696");
 
 var apiServer = builder.AddProject<Projects.gAPI_Example_ApiServer>("apiserver")
-    .WithReference(backplane)
+    .WithReference(backbus)
     .WithReference(storage)
-    .WaitFor(backplane)
+    .WaitFor(backbus)
     .WaitFor(storage)
     .WithEnvironment("FrontendUrl", "IsApp_SoNoCors")
     .WithEnvironment("UseMemoryDatabase", "true")
@@ -20,7 +20,7 @@ var apiServer = builder.AddProject<Projects.gAPI_Example_ApiServer>("apiserver")
     .WithEnvironment("ConnectionStrings__DefaultConnection", "UsingMemoryDatabase_SoNoConnectionstring")
     .WithEnvironment("ConnectionStrings__StorageConnection", "Provider=StorageServer;UrlTimeout=1;AuthenticateTimeout=15")
     .WithEnvironment("ConnectionStrings__FabricConnection", "Server=localhost;Port=30494")
-    .WithEnvironment("ConnectionStrings__BackPlane", "Server=localhost;Port=30696");
+    .WithEnvironment("ConnectionStrings__ServiceBus", "Server=localhost;Port=30696");
 
 var apiClient = builder.AddProject<Projects.gAPI_Example_ApiClient>("apiclient")
     .WithReference(apiServer)
@@ -29,9 +29,9 @@ var apiClient = builder.AddProject<Projects.gAPI_Example_ApiClient>("apiclient")
     .WithEnvironment("WssBackendUrl", "wss://127.0.0.1:7048");
 
 var wssServer = builder.AddProject<Projects.gAPI_Example_WssServer>("wssserver")
-    .WithReference(backplane)
+    .WithReference(backbus)
     .WithReference(storage)
-    .WaitFor(backplane)
+    .WaitFor(backbus)
     .WaitFor(storage)
     .WithEnvironment("FrontendUrl", "IsApp_SoNoCors")
     .WithEnvironment("UseMemoryDatabase", "true")
@@ -39,7 +39,7 @@ var wssServer = builder.AddProject<Projects.gAPI_Example_WssServer>("wssserver")
     .WithEnvironment("ConnectionStrings__DefaultConnection", "UsingMemoryDatabase_SoNoConnectionstring")
     .WithEnvironment("ConnectionStrings__StorageConnection", "Provider=StorageServer;UrlTimeout=1;AuthenticateTimeout=15")
     .WithEnvironment("ConnectionStrings__FabricConnection", "Server=localhost;Port=30494")
-    .WithEnvironment("ConnectionStrings__BackPlane", "Server=localhost;Port=30696");
+    .WithEnvironment("ConnectionStrings__ServiceBus", "Server=localhost;Port=30696");
 
 var wssClient = builder.AddProject<Projects.gAPI_Example_WssClient>("wssclient")
     .WithReference(wssServer)
@@ -48,15 +48,15 @@ var wssClient = builder.AddProject<Projects.gAPI_Example_WssClient>("wssclient")
     .WithEnvironment("WssBackendUrl", "wss://127.0.0.1:7049");
 
 var microService1 = builder.AddProject<Projects.gAPI_Example_MicroService1>("microservice1")
-    .WithReference(backplane)
-    .WaitFor(backplane)
-    .WithEnvironment("ConnectionStrings__BackPlane", "Server=localhost;Port=30696")
+    .WithReference(backbus)
+    .WaitFor(backbus)
+    .WithEnvironment("ConnectionStrings__ServiceBus", "Server=localhost;Port=30696")
     .WithEnvironment("QueueName", "Standard");
 
 var microService2 = builder.AddProject<Projects.gAPI_Example_Microservice2>("microservice2")
-    .WithReference(backplane)
-    .WaitFor(backplane)
-    .WithEnvironment("ConnectionStrings__BackPlane", "Server=localhost;Port=30696")
+    .WithReference(backbus)
+    .WaitFor(backbus)
+    .WithEnvironment("ConnectionStrings__ServiceBus", "Server=localhost;Port=30696")
     .WithEnvironment("QueueName", "Standard");
 
 builder.AddProject<Projects.gAPI_Example_Storage>("gapi-test-storage");
@@ -64,7 +64,7 @@ builder.AddProject<Projects.gAPI_Example_Storage>("gapi-test-storage");
 builder.Build().Run();
 
 //// OPTIE 2: RabbitMQ
-//var rabbitMq = builder.AddRabbitMQ("BackPlane")
+//var rabbitMq = builder.AddRabbitMQ("ServiceBusConnection")
 //                      .WithManagementPlugin();
 //var mainApp = builder.AddProject<Projects.gAPI_Example_MainApp>("mainapp")
 //    .WithReference(rabbitMq)
@@ -81,26 +81,26 @@ builder.Build().Run();
 //builder.Build().Run();
 
 
-//// OPTIE 3: Azure Service Plane
-//// 1. Voeg Azure Service Plane toe én dwing hem om lokaal als emulator te draaien.
+//// OPTIE 3: Azure Service Bus
+//// 1. Voeg Azure Service Bus toe én dwing hem om lokaal als emulator te draaien.
 //// Dit regelt de juiste Microsoft-images, poorten en SQL Server volledig automatisch!
-//var AzureServicePlane = builder.AddAzureServicePlane("BackPlane")
+//var AzureServiceBus = builder.AddAzureServiceBus("ServiceBusConnection")
 //                             .RunAsEmulator();
 
 //// 2. Koppel de applicaties. Aspire injecteert nu AUTOMATISCH de juiste lokale connectiestring.
 //var mainApp = builder.AddProject<Projects.gAPI_Example_MainApp>("mainapp")
-//    .WithReference(AzureServicePlane)
-//    .WaitFor(AzureServicePlane)
+//    .WithReference(AzureServiceBus)
+//    .WaitFor(AzureServiceBus)
 //    .WithEnvironment("QueueName", "Standard");
 
 //var microService1 = builder.AddProject<Projects.gAPI_Example_MicroService1>("microservice1")
-//    .WithReference(AzureServicePlane)
-//    .WaitFor(AzureServicePlane)
+//    .WithReference(AzureServiceBus)
+//    .WaitFor(AzureServiceBus)
 //    .WithEnvironment("QueueName", "Standard");
 
 //var microService2 = builder.AddProject<Projects.gAPI_Example_MicroService2>("microservice2")
-//    .WithReference(AzureServicePlane)
-//    .WaitFor(AzureServicePlane)
+//    .WithReference(AzureServiceBus)
+//    .WaitFor(AzureServiceBus)
 //    .WithEnvironment("QueueName", "Standard");
 
 //builder.Build().Run();

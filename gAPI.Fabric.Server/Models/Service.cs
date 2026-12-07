@@ -13,8 +13,8 @@ public class Service(ServiceId Id, FabricManager FabricManager) : PerformanceCou
     public ConcurrentDictionary<UserId, UserSubsciption> Users { get; } = new();
     public ConcurrentDictionary<SessionId, SessionSubscription> Sessions { get; } = new();
     public ConcurrentDictionary<FabricConnectionId, FabricHost> Connections { get; } = new();
-    public ConcurrentDictionary<PlaneConnectionId, PlaneConnection> PlaneConnections { get; } = new();
-    public ConcurrentDictionary<ServiceSubscriptionId, PlaneServiceSubscription> PlaneServiceSubscriptions { get; } = new();
+    public ConcurrentDictionary<BusConnectionId, BusConnection> BusConnections { get; } = new();
+    public ConcurrentDictionary<ServiceSubscriptionId, BusServiceSubscription> BusServiceSubscriptions { get; } = new();
 
     public async Task Subscribe(FabricHost connection, UserId? userId, SessionId sessionId, long receiveSize)
     {
@@ -56,20 +56,20 @@ public class Service(ServiceId Id, FabricManager FabricManager) : PerformanceCou
         Connections.TryRemove(connection.FabricConnectionId, out _);
         EnqueueReceive(receiveSize);
     }
-    public async Task PlaneSubscribe(FabricPlaneHost connection, PlaneConnectionId planeConnectionId, ServiceSubscriptionId serviceSubscriptionId, long receiveSize)
+    public async Task BusSubscribe(FabricBusHost connection, BusConnectionId busConnectionId, ServiceSubscriptionId serviceSubscriptionId, long receiveSize)
     {
-        PlaneConnections.AddOrUpdate(planeConnectionId,
-            (planeConnectionId) => new PlaneConnection(planeConnectionId, connection),
-            (planeConnectionId, planeConnection) => planeConnection);
-        PlaneServiceSubscriptions.AddOrUpdate(serviceSubscriptionId,
-            (serviceSubscriptionId) => new PlaneServiceSubscription(serviceSubscriptionId, connection),
-            (serviceSubscriptionId, planeConnection) => planeConnection);
+        BusConnections.AddOrUpdate(busConnectionId,
+            (busConnectionId) => new BusConnection(busConnectionId, connection),
+            (busConnectionId, busConnection) => busConnection);
+        BusServiceSubscriptions.AddOrUpdate(serviceSubscriptionId,
+            (serviceSubscriptionId) => new BusServiceSubscription(serviceSubscriptionId, connection),
+            (serviceSubscriptionId, busConnection) => busConnection);
         EnqueueReceive(receiveSize);
     }
-    public async Task PlaneUnsubscribe(FabricPlaneHost connection, PlaneConnectionId planeConnectionId, ServiceSubscriptionId serviceSubscriptionId, long receiveSize)
+    public async Task BusUnsubscribe(FabricBusHost connection, BusConnectionId busConnectionId, ServiceSubscriptionId serviceSubscriptionId, long receiveSize)
     {
-        PlaneConnections.TryRemove(planeConnectionId, out _);
-        PlaneServiceSubscriptions.TryRemove(serviceSubscriptionId, out _);
+        BusConnections.TryRemove(busConnectionId, out _);
+        BusServiceSubscriptions.TryRemove(serviceSubscriptionId, out _);
         EnqueueReceive(receiveSize);
     }
 
@@ -86,15 +86,15 @@ public class Service(ServiceId Id, FabricManager FabricManager) : PerformanceCou
         Connections.TryRemove(host.FabricConnectionId, out _);
     }
 
-    internal void RemovePlaneConnection(FabricPlaneHost host)
+    internal void RemoveBusConnection(FabricBusHost host)
     {
-        var planeConnection = PlaneConnections.Values
-            .FirstOrDefault(a => a.Connection.FabricPlaneConnectionId == host.FabricPlaneConnectionId);
-        if (planeConnection == null)
+        var busConnection = BusConnections.Values
+            .FirstOrDefault(a => a.Connection.FabricBusConnectionId == host.FabricBusConnectionId);
+        if (busConnection == null)
         {
             return;
         }
-        PlaneConnections.TryRemove(planeConnection.PlaneConnectionId, out _);
+        BusConnections.TryRemove(busConnection.BusConnectionId, out _);
     }
 
     public (IEnumerable<FabricHost>, IActor) GetFabricHosts(UserId? userId, SessionId? sessionId)

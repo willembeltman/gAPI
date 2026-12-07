@@ -27,14 +27,14 @@ public class FabricManager : IDashboardSnapshotGetter
     public ILoggerFactory LoggerFactory { get; }
 
     public readonly FabricHostCollection AllConnections;
-    public readonly FabricPlaneHostCollection AllPlaneConnections;
+    public readonly FabricBusHostCollection AllBusConnections;
     public readonly ServiceCollection Services;
 
     public readonly ConcurrentDictionary<RequestId, SendRequestState> OpenSendRequests = [];
-    public readonly ConcurrentDictionary<RequestId, PlaneSendRequestState> OpenPlaneSendRequests = [];
+    public readonly ConcurrentDictionary<RequestId, BusSendRequestState> OpenBusSendRequests = [];
 
     public readonly ConcurrentDictionary<RequestId, InvokeRequestState> OpenInvokeRequests = [];
-    public readonly ConcurrentDictionary<RequestId, PlaneInvokeRequestState> OpenPlaneInvokeRequests = [];
+    public readonly ConcurrentDictionary<RequestId, BusInvokeRequestState> OpenBusInvokeRequests = [];
 
     private readonly ILogger<FabricManager> Logger;
     private int _roundRobinIndex = 0;
@@ -53,7 +53,7 @@ public class FabricManager : IDashboardSnapshotGetter
 
         SessionCache = new();
         AllConnections = new();
-        AllPlaneConnections = new();
+        AllBusConnections = new();
         Services = new(this);
         Logger = loggerFactory.CreateLogger<FabricManager>();
 
@@ -85,26 +85,26 @@ public class FabricManager : IDashboardSnapshotGetter
         }
     }
 
-    public void StartNewPlaneFabricHost(TcpClient tcpClient)
+    public void StartNewBusFabricHost(TcpClient tcpClient)
     {
         // FabricHost abonneert zichzelf op connections
-        var fabricPlaneHost = new FabricPlaneHost(LoggerFactory, this, tcpClient);
-        fabricPlaneHost.Start();
+        var fabricBusHost = new FabricBusHost(LoggerFactory, this, tcpClient);
+        fabricBusHost.Start();
     }
-    public void Disconnected(FabricPlaneHost host)
+    public void Disconnected(FabricBusHost host)
     {
-        var connectionId = host.FabricPlaneConnectionId;
+        var connectionId = host.FabricBusConnectionId;
 
-        AllPlaneConnections.RemoveConnection(connectionId);
-        Services.RemovePlaneConnection(host);
+        AllBusConnections.RemoveConnection(connectionId);
+        Services.RemoveBusConnection(host);
 
-        foreach (var item in OpenPlaneSendRequests)
+        foreach (var item in OpenBusSendRequests)
         {
-            if (item.Value.Caller.FabricPlaneConnectionId == connectionId)
+            if (item.Value.Caller.FabricBusConnectionId == connectionId)
             {
-                OpenPlaneSendRequests.TryRemove(item);
+                OpenBusSendRequests.TryRemove(item);
             }
-            item.Value.RemovePlaneHost(host);
+            item.Value.RemoveBusHost(host);
         }
     }
     public async Task DisconnectAllAsync()
@@ -645,9 +645,9 @@ public class FabricManager : IDashboardSnapshotGetter
 
     #endregion
 
-    #region Plane
+    #region Bus
 
-    public async Task Receive_PlaneSubscribe_FromApiAsync(FabricPlaneHost caller, PlaneSubscribeDto subscribe, long receiveSize, CancellationToken ct)
+    public async Task Receive_BusSubscribe_FromApiAsync(FabricBusHost caller, BusSubscribeDto subscribe, long receiveSize, CancellationToken ct)
     {
         //_ = Task.Run(async () =>
         {
@@ -656,16 +656,16 @@ public class FabricManager : IDashboardSnapshotGetter
 
             var actor = Services[subscribe.ServiceId];
             await actor
-                .PlaneSubscribe(caller, subscribe.PlaneConnectionId, subscribe.ServiceSubscriptionId, receiveSize);
+                .BusSubscribe(caller, subscribe.BusConnectionId, subscribe.ServiceSubscriptionId, receiveSize);
 
-            var ack = new PlaneSubscribeAckDto(
+            var ack = new BusSubscribeAckDto(
                 subscribe,
                 false,
                 null);
-            await caller.Send_PlaneSubscribeAck_ToApiAsync(ack, actor);
+            await caller.Send_BusSubscribeAck_ToApiAsync(ack, actor);
         }//, ct);
     }
-    public async Task Receive_PlaneUnsubscribe_FromApiAsync(FabricPlaneHost caller, PlaneUnsubscribeDto unsubscribe, long receiveSize, CancellationToken ct)
+    public async Task Receive_BusUnsubscribe_FromApiAsync(FabricBusHost caller, BusUnsubscribeDto unsubscribe, long receiveSize, CancellationToken ct)
     {
         //_ = Task.Run(async () =>
         {
@@ -674,78 +674,78 @@ public class FabricManager : IDashboardSnapshotGetter
 
             var actor = Services[unsubscribe.ServiceId];
             await actor
-                .PlaneUnsubscribe(caller, unsubscribe.PlaneConnectionId, unsubscribe.ServiceSubscriptionId, receiveSize);
+                .BusUnsubscribe(caller, unsubscribe.BusConnectionId, unsubscribe.ServiceSubscriptionId, receiveSize);
 
-            var ack = new PlaneUnsubscribeAckDto(
+            var ack = new BusUnsubscribeAckDto(
                 unsubscribe,
                 false,
                 null);
-            await caller.Send_PlaneUnsubscribeAck_ToApiAsync(ack, actor);
+            await caller.Send_BusUnsubscribeAck_ToApiAsync(ack, actor);
         }//, ct);
     }
 
-    public async Task Receive_PlaneSendFireAndForget_FromApiAsync(FabricPlaneHost caller, PlaneSendRequestDto request, long receiveSize, CancellationToken ct)
+    public async Task Receive_BusSendFireAndForget_FromApiAsync(FabricBusHost caller, BusSendRequestDto request, long receiveSize, CancellationToken ct)
     {
         //_ = Task.Run(async () =>
         {
-            (var targets, var actor) = ResolvePlaneTargets(request.Routing, receiveSize);
+            (var targets, var actor) = ResolveBusTargets(request.Routing, receiveSize);
             foreach (var target in targets)
             {
                 ct.ThrowIfCancellationRequested();
-                await target.Send_PlaneFireAndForget_ToApiAsync(request, actor);
+                await target.Send_BusFireAndForget_ToApiAsync(request, actor);
             }
         }//, ct);
     }
 
-    public async Task Receive_PlaneSendRequest_FromApiAsync(FabricPlaneHost caller, PlaneSendRequestDto request, long receiveSize, CancellationToken ct)
+    public async Task Receive_BusSendRequest_FromApiAsync(FabricBusHost caller, BusSendRequestDto request, long receiveSize, CancellationToken ct)
     {
         //_ = Task.Run(async () =>
         {
-            (var fabricHosts, var actor) = ResolvePlaneTargets(request.Routing, receiveSize);
+            (var fabricHosts, var actor) = ResolveBusTargets(request.Routing, receiveSize);
 
             if (fabricHosts.Length == 0)
             {
-                var ack = new PlaneSendRequestDoneDto(
+                var ack = new BusSendRequestDoneDto(
                     request.Routing,
                     false,
                     new ExceptionDto($"No active service bus subscribers found for service '{request.Routing.ServiceId}', service: {request.Routing.ServiceId} method: {request.Routing.MethodId}", null, Environment.StackTrace));
-                await caller.Send_PlaneSendRequestDone_ToApiAsync(ack, actor);
+                await caller.Send_BusSendRequestDone_ToApiAsync(ack, actor);
                 return;
             }
 
-            var state = new PlaneSendRequestState
+            var state = new BusSendRequestState
             {
                 Routing = request.Routing,
                 Actor = actor,
                 Caller = caller,
-                Targets = new ConcurrentDictionary<FabricPlaneConnectionId, FabricPlaneHost>(
-                    fabricHosts.ToDictionary(a => a.FabricPlaneConnectionId))
+                Targets = new ConcurrentDictionary<FabricBusConnectionId, FabricBusHost>(
+                    fabricHosts.ToDictionary(a => a.FabricBusConnectionId))
             };
 
-            if (!OpenPlaneSendRequests.TryAdd(request.Routing.RequestId, state))
+            if (!OpenBusSendRequests.TryAdd(request.Routing.RequestId, state))
                 return;
 
             state.StartTimeout(request.Routing.Timeout, () =>
             {
-                state.CompletedTargets[state.Caller.FabricPlaneConnectionId] = new PlaneSendRequestDoneDto(request.Routing, false, new ExceptionDto("Invoke request timed out.", null, Environment.StackTrace));
-                _ = CompletePlaneRequestAsync(state);
+                state.CompletedTargets[state.Caller.FabricBusConnectionId] = new BusSendRequestDoneDto(request.Routing, false, new ExceptionDto("Invoke request timed out.", null, Environment.StackTrace));
+                _ = CompleteBusRequestAsync(state);
             });
 
             foreach (var host in fabricHosts)
             {
                 ct.ThrowIfCancellationRequested();
-                await host.Send_PlaneSendRequest_ToApiAsync(request, actor);
+                await host.Send_BusSendRequest_ToApiAsync(request, actor);
             }
         }//, ct);
     }
-    public async Task Receive_PlaneSendRequestCancelled_FromApiAsync(FabricPlaneHost caller, PlaneSendRequestCancelledDto message, long receiveSize, CancellationToken ct)
+    public async Task Receive_BusSendRequestCancelled_FromApiAsync(FabricBusHost caller, BusSendRequestCancelledDto message, long receiveSize, CancellationToken ct)
     {
         //_ = Task.Run(async () =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now}: Receive_SendRequestCancelled_FromApiAsync({cancel}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), message, receiveSize);
 
-            if (!OpenPlaneSendRequests.TryGetValue(message.Routing.RequestId, out var state))
+            if (!OpenBusSendRequests.TryGetValue(message.Routing.RequestId, out var state))
                 return;
 
             state.ResetTimeout();
@@ -754,33 +754,33 @@ public class FabricManager : IDashboardSnapshotGetter
             foreach (var host in state.Targets.Values)
             {
                 ct.ThrowIfCancellationRequested();
-                await host.Send_PlaneSendRequestCancelled_ToApiAsync(message, state.Actor);
+                await host.Send_BusSendRequestCancelled_ToApiAsync(message, state.Actor);
             }
 
             state.Cancel();
         }//, ct);
     }
-    public async Task Receive_PlaneSendRequestDone_FromApiAsync(FabricPlaneHost caller, PlaneSendRequestDoneDto message, long receiveSize, CancellationToken ct)
+    public async Task Receive_BusSendRequestDone_FromApiAsync(FabricBusHost caller, BusSendRequestDoneDto message, long receiveSize, CancellationToken ct)
     {
         //_ = Task.Run(async () =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now}: Receive_SendRequestDone_FromApiAsync({done}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), message, receiveSize);
 
-            if (!OpenPlaneSendRequests.TryGetValue(message.Routing.RequestId, out var state))
+            if (!OpenBusSendRequests.TryGetValue(message.Routing.RequestId, out var state))
                 return;
 
             state.ResetTimeout();
             state.Actor.EnqueueReceive(receiveSize);
 
-            state.CompletedTargets[caller.FabricPlaneConnectionId] = message;
+            state.CompletedTargets[caller.FabricBusConnectionId] = message;
             if (state.CompletedTargets.Count == state.Targets.Count)
             {
-                await CompletePlaneRequestAsync(state);
+                await CompleteBusRequestAsync(state);
             }
         }//, ct);
     }
-    private async Task CompletePlaneRequestAsync(PlaneSendRequestState state)
+    private async Task CompleteBusRequestAsync(BusSendRequestState state)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: CompleteRequestAsync({state})", DateTime.Now.ToString("HH:mm:ss.fff"), state);
@@ -788,7 +788,7 @@ public class FabricManager : IDashboardSnapshotGetter
         if (!state.TryComplete())
             return;
 
-        OpenPlaneSendRequests.TryRemove(state.Routing.RequestId, out _);
+        OpenBusSendRequests.TryRemove(state.Routing.RequestId, out _);
 
         var exceptions = state.CompletedTargets.Values.Where(a => a.Exception != null).Select(a => a.Exception!).ToArray();
         var exceptionMessage =
@@ -806,8 +806,8 @@ public class FabricManager : IDashboardSnapshotGetter
                 ? null
                 : string.Join("\r\n\r\n===\r\n\r\n", exceptions.Where(a => a.StackTrace != null).Select(a => a.StackTrace));
 
-        await state.Caller.Send_PlaneSendRequestDone_ToApiAsync(
-            new PlaneSendRequestDoneDto(
+        await state.Caller.Send_BusSendRequestDone_ToApiAsync(
+            new BusSendRequestDoneDto(
                 state.Routing,
                 state.Cancelled,
                 exceptionMessage == null
@@ -816,28 +816,28 @@ public class FabricManager : IDashboardSnapshotGetter
             ), state.Actor);
     }
 
-    public async Task Receive_PlaneInvokeRequest_FromApiAsync(FabricPlaneHost caller, PlaneInvokeRequestDto request, long receiveSize, CancellationToken ct)
+    public async Task Receive_BusInvokeRequest_FromApiAsync(FabricBusHost caller, BusInvokeRequestDto request, long receiveSize, CancellationToken ct)
     {
         //_ = Task.Run(async () =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
-                Logger.LogTrace("{now}: Receive_PlaneInvokeRequest_FromApiAsync({request}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), request, receiveSize);
+                Logger.LogTrace("{now}: Receive_BusInvokeRequest_FromApiAsync({request}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), request, receiveSize);
 
-            (var fabricHosts, var actor) = ResolvePlaneTargets(request.Routing, receiveSize);
+            (var fabricHosts, var actor) = ResolveBusTargets(request.Routing, receiveSize);
 
             if (fabricHosts.Length == 0)
             {
                 if (request.Routing.ThrowIfNoReceiver)
-                    await caller.Send_PlaneInvokeRequestAck_ToApiAsync(
-                        new PlaneInvokeRequestAckDto(
+                    await caller.Send_BusInvokeRequestAck_ToApiAsync(
+                        new BusInvokeRequestAckDto(
                             request.Routing,
                             false,
                             false,
                             new ExceptionDto($"No fabric connections found with ToServiceSubscriptionId {request.Routing.ToServiceSubscriptionId}, service: {request.Routing.ServiceId} method: {request.Routing.MethodId}", null, Environment.StackTrace)),
                         actor);
                 else
-                    await caller.Send_PlaneInvokeRequestAck_ToApiAsync(
-                        new PlaneInvokeRequestAckDto(
+                    await caller.Send_BusInvokeRequestAck_ToApiAsync(
+                        new BusInvokeRequestAckDto(
                             request.Routing,
                             false,
                             false,
@@ -846,49 +846,49 @@ public class FabricManager : IDashboardSnapshotGetter
                 return;
             }
 
-            var state = new PlaneInvokeRequestState
+            var state = new BusInvokeRequestState
             {
                 Routing = request.Routing,
                 Actor = actor,
                 Caller = caller,
-                Targets = new ConcurrentDictionary<FabricPlaneConnectionId, FabricPlaneHost>(
-                    fabricHosts.ToDictionary(a => a.FabricPlaneConnectionId))
+                Targets = new ConcurrentDictionary<FabricBusConnectionId, FabricBusHost>(
+                    fabricHosts.ToDictionary(a => a.FabricBusConnectionId))
             };
 
-            if (!OpenPlaneInvokeRequests.TryAdd(request.Routing.RequestId, state))
+            if (!OpenBusInvokeRequests.TryAdd(request.Routing.RequestId, state))
                 return;
 
             state.StartTimeout(request.Routing.Timeout, async () =>
             {
-                state.ReadyTargets[state.Caller.FabricPlaneConnectionId] = new PlaneInvokeRequestAckDto(
+                state.ReadyTargets[state.Caller.FabricBusConnectionId] = new BusInvokeRequestAckDto(
                     request.Routing,
                     false,
                     false,
                     new ExceptionDto("Invoke request timed out.", null, Environment.StackTrace));
-                await ReadyPlaneInvokeAsync(state);
+                await ReadyBusInvokeAsync(state);
             });
 
             if (fabricHosts.Length == 0)
             {
-                await ReadyPlaneInvokeAsync(state);
+                await ReadyBusInvokeAsync(state);
                 return;
             }
 
             foreach (var host in fabricHosts)
             {
                 ct.ThrowIfCancellationRequested();
-                await host.Send_PlaneInvokeRequest_ToApiAsync(request, actor);
+                await host.Send_BusInvokeRequest_ToApiAsync(request, actor);
             }
         }//, ct);
     }
-    public async Task Receive_PlaneInvokeRequestCancelled_FromApiAsync(FabricPlaneHost caller, PlaneInvokeRequestCancelledDto message, long receiveSize, CancellationToken ct)
+    public async Task Receive_BusInvokeRequestCancelled_FromApiAsync(FabricBusHost caller, BusInvokeRequestCancelledDto message, long receiveSize, CancellationToken ct)
     {
         //_ = Task.Run(async () =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
-                Logger.LogTrace("{now}: Receive_PlaneInvokeRequestCancelled_FromApiAsync({cancel}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), message, receiveSize);
+                Logger.LogTrace("{now}: Receive_BusInvokeRequestCancelled_FromApiAsync({cancel}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), message, receiveSize);
 
-            if (!OpenPlaneInvokeRequests.TryGetValue(message.Routing.RequestId, out var state))
+            if (!OpenBusInvokeRequests.TryGetValue(message.Routing.RequestId, out var state))
                 return;
 
             state.ResetTimeout();
@@ -897,58 +897,58 @@ public class FabricManager : IDashboardSnapshotGetter
             foreach (var host in state.Targets.Values)
             {
                 ct.ThrowIfCancellationRequested();
-                await host.Send_PlaneInvokeRequestCancelled_ToApiAsync(message, state.Actor);
+                await host.Send_BusInvokeRequestCancelled_ToApiAsync(message, state.Actor);
             }
 
             state.Cancel();
             if (state.Targets.Count == 0)
             {
-                OpenPlaneInvokeRequests.TryRemove(message.Routing.RequestId, out _);
+                OpenBusInvokeRequests.TryRemove(message.Routing.RequestId, out _);
                 state.TryComplete();
             }
         }//, ct);
     }
-    public async Task Receive_PlaneInvokeRequestAck_FromApiAsync(FabricPlaneHost caller, PlaneInvokeRequestAckDto message, long receiveSize, CancellationToken ct)
+    public async Task Receive_BusInvokeRequestAck_FromApiAsync(FabricBusHost caller, BusInvokeRequestAckDto message, long receiveSize, CancellationToken ct)
     {
         //_ = Task.Run(async () =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
-                Logger.LogTrace("{now}: Receive_PlaneInvokeRequestAckAsync({done}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), message, receiveSize);
+                Logger.LogTrace("{now}: Receive_BusInvokeRequestAckAsync({done}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), message, receiveSize);
 
-            if (!OpenPlaneInvokeRequests.TryGetValue(message.Routing.RequestId, out var state))
+            if (!OpenBusInvokeRequests.TryGetValue(message.Routing.RequestId, out var state))
                 return;
 
             state.ResetTimeout();
             state.Actor?.EnqueueReceive(receiveSize);
 
-            state.ReadyTargets[caller.FabricPlaneConnectionId] = message;
+            state.ReadyTargets[caller.FabricBusConnectionId] = message;
             if (state.ReadyTargets.Count == state.Targets.Count)
             {
-                await ReadyPlaneInvokeAsync(state);
+                await ReadyBusInvokeAsync(state);
             }
         }//, ct);
     }
-    public async Task Receive_PlaneInvokeRequestDone_FromApiAsync(FabricPlaneHost caller, PlaneInvokeRequestDoneDto message, long receiveSize, CancellationToken ct)
+    public async Task Receive_BusInvokeRequestDone_FromApiAsync(FabricBusHost caller, BusInvokeRequestDoneDto message, long receiveSize, CancellationToken ct)
     {
         //_ = Task.Run(async () =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
-                Logger.LogTrace("{now}: Receive_PlaneInvokeRequestDoneAsync({done}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), message, receiveSize);
+                Logger.LogTrace("{now}: Receive_BusInvokeRequestDoneAsync({done}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), message, receiveSize);
 
-            if (!OpenPlaneInvokeRequests.TryGetValue(message.Routing.RequestId, out var state))
+            if (!OpenBusInvokeRequests.TryGetValue(message.Routing.RequestId, out var state))
                 return;
 
             state.ResetTimeout();
             state.Actor?.EnqueueReceive(receiveSize);
 
-            state.CompletedTargets[caller.FabricPlaneConnectionId] = message;
+            state.CompletedTargets[caller.FabricBusConnectionId] = message;
             if (state.CompletedTargets.Count == state.Targets.Count)
             {
-                await CompletePlaneInvokeAsync(state);
+                await CompleteBusInvokeAsync(state);
             }
         }//, ct);
     }
-    private async Task ReadyPlaneInvokeAsync(PlaneInvokeRequestState state)
+    private async Task ReadyBusInvokeAsync(BusInvokeRequestState state)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: ReadyInvokeAsync({state})", DateTime.Now.ToString("HH:mm:ss.fff"), state);
@@ -960,16 +960,16 @@ public class FabricManager : IDashboardSnapshotGetter
         if (state.ReadyTargets.Values.All(a => a.EnumeratorCreated == false))
         {
             if (state.Routing.ThrowIfNoReceiver)
-                await state.Caller.Send_PlaneInvokeRequestAck_ToApiAsync(
-                    new PlaneInvokeRequestAckDto(
+                await state.Caller.Send_BusInvokeRequestAck_ToApiAsync(
+                    new BusInvokeRequestAckDto(
                         state.Routing,
                         false,
                         false,
-                        new ExceptionDto($"No fabric connections found with userId {state.Routing.ToPlaneConnectionId} or sessionId {state.Routing.ToServiceSubscriptionId}, service: {state.Routing.ServiceId} method: {state.Routing.MethodId}", null, Environment.StackTrace)),
+                        new ExceptionDto($"No fabric connections found with userId {state.Routing.ToBusConnectionId} or sessionId {state.Routing.ToServiceSubscriptionId}, service: {state.Routing.ServiceId} method: {state.Routing.MethodId}", null, Environment.StackTrace)),
                     state.Actor);
             else
-                await state.Caller.Send_PlaneInvokeRequestAck_ToApiAsync(
-                    new PlaneInvokeRequestAckDto(
+                await state.Caller.Send_BusInvokeRequestAck_ToApiAsync(
+                    new BusInvokeRequestAckDto(
                         state.Routing,
                         false,
                         false,
@@ -995,8 +995,8 @@ public class FabricManager : IDashboardSnapshotGetter
                 ? null
                 : string.Join("\r\n\r\n===\r\n\r\n", exceptions.Where(a => a.StackTrace != null).Select(a => a.StackTrace));
 
-        await state.Caller.Send_PlaneInvokeRequestAck_ToApiAsync(
-            new PlaneInvokeRequestAckDto(
+        await state.Caller.Send_BusInvokeRequestAck_ToApiAsync(
+            new BusInvokeRequestAckDto(
                 state.Routing,
                 true,
                 false,
@@ -1005,7 +1005,7 @@ public class FabricManager : IDashboardSnapshotGetter
                 : new ExceptionDto(exceptionMessage, exceptionInnerMessage, exceptionStackTrace)
             ), state.Actor);
     }
-    private async Task CompletePlaneInvokeAsync(PlaneInvokeRequestState state)
+    private async Task CompleteBusInvokeAsync(BusInvokeRequestState state)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: ReadyInvokeAsync({state})", DateTime.Now.ToString("HH:mm:ss.fff"), state);
@@ -1013,7 +1013,7 @@ public class FabricManager : IDashboardSnapshotGetter
         if (!state.TryComplete())
             return;
 
-        OpenPlaneInvokeRequests.TryRemove(state.Routing.RequestId, out _);
+        OpenBusInvokeRequests.TryRemove(state.Routing.RequestId, out _);
 
         var exceptions = state.CompletedTargets.Values.Where(a => a.Exception != null).Select(a => a.Exception!).ToArray();
         var exceptionMessage =
@@ -1031,8 +1031,8 @@ public class FabricManager : IDashboardSnapshotGetter
                 ? null
                 : string.Join("\r\n\r\n===\r\n\r\n", exceptions.Where(a => a.StackTrace != null).Select(a => a.StackTrace));
 
-        await state.Caller.Send_PlaneInvokeRequestDone_ToApiAsync(
-            new PlaneInvokeRequestDoneDto(
+        await state.Caller.Send_BusInvokeRequestDone_ToApiAsync(
+            new BusInvokeRequestDoneDto(
                 state.Routing,
                 state.Cancelled,
                 exceptionMessage == null
@@ -1041,14 +1041,14 @@ public class FabricManager : IDashboardSnapshotGetter
             ), state.Actor);
     }
 
-    public async Task Receive_PlaneStreamingRequest_FromApiAsync(FabricPlaneHost caller, PlaneStreamingRequestDto request, long receiveSize, CancellationToken ct)
+    public async Task Receive_BusStreamingRequest_FromApiAsync(FabricBusHost caller, BusStreamingRequestDto request, long receiveSize, CancellationToken ct)
     {
         //_ = Task.Run(async () =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
-                Logger.LogTrace("{now}: Receive_PlaneStreamingRequest_FromApiAsync({request}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), request, receiveSize);
+                Logger.LogTrace("{now}: Receive_BusStreamingRequest_FromApiAsync({request}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), request, receiveSize);
 
-            if (OpenPlaneSendRequests.TryGetValue(request.Routing.RequestId, out var state))
+            if (OpenBusSendRequests.TryGetValue(request.Routing.RequestId, out var state))
             {
                 state.ResetTimeout();
                 state.Actor.EnqueueReceive(receiveSize);
@@ -1060,16 +1060,16 @@ public class FabricManager : IDashboardSnapshotGetter
                         foreach (var target in state.Targets.Values)
                         {
                             ct.ThrowIfCancellationRequested();
-                            await target.Send_PlaneStreamingRequest_ToApiAsync(request, state.Actor);
+                            await target.Send_BusStreamingRequest_ToApiAsync(request, state.Actor);
                         }
                     }
                     else
                     {
-                        await state.Caller.Send_PlaneStreamingRequest_ToApiAsync(request, state.Actor);
+                        await state.Caller.Send_BusStreamingRequest_ToApiAsync(request, state.Actor);
                     }
                 }
             }
-            if (OpenPlaneInvokeRequests.TryGetValue(request.Routing.RequestId, out var state2))
+            if (OpenBusInvokeRequests.TryGetValue(request.Routing.RequestId, out var state2))
             {
                 state2.ResetTimeout();
                 state2.Actor.EnqueueReceive(receiveSize);
@@ -1081,72 +1081,72 @@ public class FabricManager : IDashboardSnapshotGetter
                         foreach (var target in state2.Targets.Values)
                         {
                             ct.ThrowIfCancellationRequested();
-                            await target.Send_PlaneStreamingRequest_ToApiAsync(request, state2.Actor);
+                            await target.Send_BusStreamingRequest_ToApiAsync(request, state2.Actor);
                         }
                     }
                     else
                     {
-                        await state2.Caller.Send_PlaneStreamingRequest_ToApiAsync(request, state2.Actor);
+                        await state2.Caller.Send_BusStreamingRequest_ToApiAsync(request, state2.Actor);
                     }
                 }
             }
         }//, ct);
     }
-    public async Task Receive_PlaneStreamingResponse_FromApiAsync(FabricPlaneHost caller, PlaneStreamingResponseDto response, long receiveSize, CancellationToken ct)
+    public async Task Receive_BusStreamingResponse_FromApiAsync(FabricBusHost caller, BusStreamingResponseDto response, long receiveSize, CancellationToken ct)
     {
         //_ = Task.Run(async () =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
-                Logger.LogTrace("{now}: Receive_PlaneStreamingResponse_FromApiAsync({response}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), response, receiveSize);
+                Logger.LogTrace("{now}: Receive_BusStreamingResponse_FromApiAsync({response}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), response, receiveSize);
 
-            if (OpenPlaneSendRequests.TryGetValue(response.Routing.RequestId, out var state))
+            if (OpenBusSendRequests.TryGetValue(response.Routing.RequestId, out var state))
             {
                 state.ResetTimeout();
                 state.Actor.EnqueueReceive(receiveSize);
 
                 if (state.StreamRoutes.TryRemove(response.StreamId, out var sender))
                 {
-                    await sender.Send_PlaneStreamingResponse_ToApiAsync(response, state.Actor);
+                    await sender.Send_BusStreamingResponse_ToApiAsync(response, state.Actor);
                 }
             }
 
-            if (OpenPlaneInvokeRequests.TryGetValue(response.Routing.RequestId, out var state2))
+            if (OpenBusInvokeRequests.TryGetValue(response.Routing.RequestId, out var state2))
             {
                 state2.ResetTimeout();
                 state2.Actor.EnqueueReceive(receiveSize);
 
                 if (state2.StreamRoutes.TryRemove(response.StreamId, out var sender))
                 {
-                    await sender.Send_PlaneStreamingResponse_ToApiAsync(response, state2.Actor);
+                    await sender.Send_BusStreamingResponse_ToApiAsync(response, state2.Actor);
                 }
             }
 
         }//, ct);
     }
 
-    private (FabricPlaneHost[], IActor) ResolvePlaneTargets(PlaneRoutingDto routing, long receiveSize)
+    private (FabricBusHost[], IActor) ResolveBusTargets(BusRoutingDto routing, long receiveSize)
     {
         var service = Services[routing.ServiceId];
         service.EnqueueReceive(receiveSize);
 
-        if (routing.To == PlaneToChoice.ToPlaneConnection && routing.ToPlaneConnectionId != null)
+        if (routing.To == BusToChoice.ToBusConnection && routing.ToBusConnectionId != null)
         {
-            if (service.PlaneConnections.TryGetValue(routing.ToPlaneConnectionId, out var target) == false)
+            if (service.BusConnections.TryGetValue(routing.ToBusConnectionId, out var target) == false)
                 return ([], service);
             return ([target.Connection], target);
         }
-        if (routing.To == PlaneToChoice.ToServiceSubscription && routing.ToServiceSubscriptionId != null)
+        if (routing.To == BusToChoice.ToServiceSubscription && routing.ToServiceSubscriptionId != null)
         {
-            if (service.PlaneServiceSubscriptions.TryGetValue(routing.ToServiceSubscriptionId, out var target) == false)
+            if (service.BusServiceSubscriptions.TryGetValue(routing.ToServiceSubscriptionId, out var target) == false)
                 return ([], service);
             return ([target.Connection], target);
         }
-        var subscribers = service.PlaneConnections.Values.Select(a => a.Connection);
+        var subscribers = service.BusConnections.Values.Select(a => a.Connection);
         var hosts = subscribers.Distinct().ToArray();
         if (hosts.Length == 0)
             return ([], service);
 
-        if (routing.To == PlaneToChoice.ToAll)
+        if (routing.To == BusToChoice.ToAll)
         {
             return (hosts, service);
         }
@@ -1172,13 +1172,13 @@ public class FabricManager : IDashboardSnapshotGetter
                     send.count,
                     receive.count);
             });
-        var connections2 = AllPlaneConnections
+        var connections2 = AllBusConnections
             .Select(connection =>
             {
                 var send = connection.GetSendBytesPerSecond();
                 var receive = connection.GetReceiveBytesPerSecond();
                 return new FabricConnectionSnapshot(
-                    "Plane #" + connection.FabricPlaneConnectionId.Value.ToString(),
+                    "Bus #" + connection.FabricBusConnectionId.Value.ToString(),
                     send.bytes,
                     receive.bytes,
                     send.count,
@@ -1212,7 +1212,7 @@ public class FabricManager : IDashboardSnapshotGetter
                     sendSpeed += sendUser.bytes;
                     sendCount += sendUser.count;
                 }
-                foreach (var busconnection in service.PlaneConnections.Values)
+                foreach (var busconnection in service.BusConnections.Values)
                 {
                     var sendUser = busconnection.GetSendSpeed();
                     sendSpeed += sendUser.bytes;

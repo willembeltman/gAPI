@@ -19,16 +19,16 @@ public static class CreateFabricConfigExtention
         {
             port = p;
         }
-        var planePortStr = m["PlanePort"];
-        int planePort = 30696;
-        if (int.TryParse(planePortStr, out var pp) && pp > 0)
+        var busPortStr = m["BusPort"];
+        int busPort = 30696;
+        if (int.TryParse(busPortStr, out var pp) && pp > 0)
         {
-            planePort = pp;
+            busPort = pp;
         }
         var config = new FabricConfig()
         {
             Port = port,
-            PlanePort = planePort,
+            BusPort = busPort,
             LogLevel = logLevel
         };
         return config;

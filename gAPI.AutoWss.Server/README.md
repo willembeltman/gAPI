@@ -318,7 +318,7 @@ Methods can also accept `CancellationToken` parameters.
 
 Client-to-server communication is always one-to-one.
 
-No Fabric backplane is required for client-to-server communication when multiple API instances run behind a load balancer.
+No Fabric servicebus is required for client-to-server communication when multiple API instances run behind a load balancer.
 
 ### Server → Client
 
