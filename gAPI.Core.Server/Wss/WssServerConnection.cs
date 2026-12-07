@@ -31,6 +31,7 @@ public abstract class WssServerConnection : IServerConnection
     readonly ServiceSubscriptionCollection ServiceSubscriptions; // Voor alle service subscriptions
 
     readonly ConcurrentDictionary<RequestId, CancellationTokenSourceDispose> WssReceivedTimeouts = [];
+    readonly ConcurrentDictionary<RequestArgumentIndexStreamDto, RoutingDto> PendingFabricStreams = [];
 
     readonly StreamingCache StreamingCache;
     readonly byte[] ReceiveBuffer;
@@ -871,6 +872,13 @@ public abstract class WssServerConnection : IServerConnection
         var ct = timeout?.Token ?? connectionLifecycleCt;
 
         await FabricClient.Handle_FabricStreamingResponse_FromClientAsync(message, ct);
+
+        if (message.IsCompleted || message.IsCancelled)
+        {
+            PendingFabricStreams.TryRemove(
+                new RequestArgumentIndexStreamDto(message.Routing.RequestId, message.ArgumentIndex, message.StreamId),
+                out _);
+        }
     }
     private async Task Receive_Log_FromClientAsync(LogDto log, CancellationToken connectionLifecycleCt)
     {
@@ -994,6 +1002,20 @@ public abstract class WssServerConnection : IServerConnection
     }
     public async Task Send_FabricStreamingRequest_ToClientAsync(StreamingRequestDto request, CancellationToken ct)
     {
+        var streamKey = new RequestArgumentIndexStreamDto(
+            request.Routing.RequestId,
+            request.ArgumentIndex,
+            request.StreamId);
+
+        if (request.Cancelled)
+        {
+            PendingFabricStreams.TryRemove(streamKey, out _);
+        }
+        else
+        {
+            PendingFabricStreams[streamKey] = request.Routing;
+        }
+
         var stateIsChanged = AuthenticationService.IsStateDataChanged();
         var stateData = stateIsChanged ? AuthenticationService.GetStateData() : null;
         var streamingRequestClient = new StreamingRequestClientDto(
@@ -1003,6 +1025,7 @@ public abstract class WssServerConnection : IServerConnection
             request.Cancelled,
             stateIsChanged,
             stateData);
+
         await Sender.Send_FabricStreamingRequest_ToClientAsync(streamingRequestClient, ct);
     }
     public async Task Send_FabricStreamingResponse_ToClientAsync(StreamingResponseDto streamingResponse, CancellationToken ct)
@@ -1314,7 +1337,39 @@ public abstract class WssServerConnection : IServerConnection
 
         Connections.RemoveConnection(ClientConnectionId);
 
-        foreach (var serviceSubscription in ServiceSubscriptions.All)
+        foreach (var (streamKey, routing) in PendingFabricStreams.ToArray())
+        {
+            if (!PendingFabricStreams.TryRemove(streamKey, out _))
+                continue;
+
+            var cancellation = new StreamingResponseDto(
+                routing,
+                streamKey.ArgumentIndex,
+                streamKey.StreamId,
+                true,
+                true,
+                new ExceptionDto("The WSS client disconnected while a stream response was pending.", null, null),
+                []);
+
+            try
+            {
+                await FabricClient.Handle_FabricStreamingResponse_FromClientAsync(
+                    cancellation,
+                    CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(
+                    ex,
+                    "Failed to cancel pending Fabric stream {RequestId}/{StreamId} after WSS client disconnect.",
+                    streamKey.RequestId,
+                    streamKey.StreamId);
+            }
+        }
+
+        foreach (var serviceSubscription in ServiceSubscriptions.All
+            .Where(subscription => subscription.ClientConnectionId == ClientConnectionId)
+            .ToArray())
         {
             try
             {
