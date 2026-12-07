@@ -194,6 +194,7 @@ public abstract class WssClientConnection : IWssClientConnection
             Task? receiverTask = null;
             Task? loggerTask = null;
             Task? keepAliveTask = null;
+            Task? restoreTask = null;
             bool wasConnected = false;
 
             try
@@ -232,7 +233,7 @@ public abstract class WssClientConnection : IWssClientConnection
                 }
 
                 // Restore subscriptions without holding any gate; bound by connectedCts.Token
-                _ = RestoreSubscriptionsSafeAsync(token);
+                restoreTask = RestoreSubscriptionsSafeAsync(token);
 
                 await Task.WhenAny(senderTask, receiverTask, loggerTask, keepAliveTask);
             }
@@ -246,14 +247,6 @@ public abstract class WssClientConnection : IWssClientConnection
             }
             finally
             {
-                lock (LifecycleLock)
-                {
-                    if (RunningRequested && !lifecycleCt.IsCancellationRequested)
-                        ConnectedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                    else
-                        ConnectedTcs.TrySetCanceled();
-                }
-
                 if (connectedCts != null)
                 {
                     try { await connectedCts.CancelAsync(); } catch { }
@@ -272,10 +265,25 @@ public abstract class WssClientConnection : IWssClientConnection
 
                 if (kernelTasks.Count > 0)
                 {
-                    try { await Task.WhenAll(kernelTasks); } catch { }
+                    try { await Task.WhenAll(kernelTasks); }
+                    catch (OperationCanceledException) { }
+                    catch (Exception ex) { Logger.LogWarning(ex, "A WSS connection kernel failed during teardown"); }
                 }
 
-                await ResetActivityAsync();
+                if (restoreTask != null)
+                {
+                    try { await restoreTask; }
+                    catch (Exception ex) { Logger.LogWarning(ex, "WSS subscription restore did not finish cleanly"); }
+                }
+
+                try
+                {
+                    await ResetActivityAsync();
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError(ex, "WSS activity cleanup failed; reconnect will continue");
+                }
 
                 try { socket?.Dispose(); } catch { }
                 if (ReferenceEquals(Ws, socket))
@@ -284,6 +292,20 @@ public abstract class WssClientConnection : IWssClientConnection
                 if (ReferenceEquals(ConnectedCts, connectedCts))
                     ConnectedCts = null;
                 connectedCts?.Dispose();
+
+                lock (LifecycleLock)
+                {
+                    if (RunningRequested && !lifecycleCt.IsCancellationRequested)
+                    {
+                        var previousConnectionSignal = ConnectedTcs;
+                        ConnectedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        previousConnectionSignal.TrySetResult();
+                    }
+                    else
+                    {
+                        ConnectedTcs.TrySetCanceled();
+                    }
+                }
 
                 if (wasConnected)
                     await OnDisconnectedSafeAsync(lifecycleCt);
@@ -372,7 +394,8 @@ public abstract class WssClientConnection : IWssClientConnection
         {
             if (IncomingTimeouts.TryRemove(key, out var timeout))
             {
-                timeout.Cancel();
+                try { timeout.Cancel(); }
+                catch (Exception ex) { Logger.LogWarning(ex, "Failed to cancel incoming WSS timeout {TimeoutKey}", key); }
                 timeout.Dispose();
             }
         }
@@ -380,7 +403,8 @@ public abstract class WssClientConnection : IWssClientConnection
         {
             if (OutgoingTimeouts.TryRemove(key, out var timeout))
             {
-                timeout.Cancel();
+                try { timeout.Cancel(); }
+                catch (Exception ex) { Logger.LogWarning(ex, "Failed to cancel outgoing WSS timeout {TimeoutKey}", key); }
                 timeout.Dispose();
             }
         }
@@ -390,14 +414,16 @@ public abstract class WssClientConnection : IWssClientConnection
         {
             if (StreamingRequestHandlers.TryRemove(key, out var handler))
             {
-                await handler.DisposeAsync();
+                try { await handler.DisposeAsync(); }
+                catch (Exception ex) { Logger.LogWarning(ex, "Failed to dispose WSS streaming request {RequestKey}", key); }
             }
         }
         foreach (var key in StreamingResponseHandlers.Keys)
         {
             if (StreamingResponseHandlers.TryRemove(key, out var handler))
             {
-                handler.Invoke(new StreamingHandler(true, true, new ExceptionDto("Connection failed"), []));
+                try { handler.Invoke(new StreamingHandler(true, true, new ExceptionDto("Connection failed"), [])); }
+                catch (Exception ex) { Logger.LogWarning(ex, "Failed to notify WSS streaming response {RequestKey} of disconnect", key); }
             }
         }
         foreach (var key in PendingSendRequests.Keys)

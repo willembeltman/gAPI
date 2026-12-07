@@ -62,6 +62,8 @@ public class PlaneConnectionGenerator : _BaseGenerator
         Reg("Microsoft.Extensions.Logging");
         Reg("Microsoft.Extensions.Options");
         Reg("System");
+        Reg("System.Linq");
+        Reg("System.Collections.Generic");
         Reg("System.Text");
         Reg("System.Buffers.Binary");
         Reg("gAPI.Core.Attributes");
@@ -134,11 +136,12 @@ public class {Name}
     
     public {HostedPlaneServices}? HostedPlaneServices {{ get; set; }}
 
-    {GenerateHubProperties()}
-    {GenerateSubscribe()}{GenerateUnsubscibe()}
-    {GenerateOnDisconnected()}{GenerateOnRestoreSubscriptions()}
+{GenerateHubProperties()}
+{(OverloadFabricClient ? GenerateFabricSubscriptionRegistry() : string.Empty)}
+{GenerateSubscribe()}{GenerateUnsubscibe()}
+{(OverloadFabricClient ? string.Empty : GenerateOnDisconnected())}{(OverloadFabricClient ? string.Empty : GenerateOnRestoreSubscriptions())}
 
-    {GenerateFireAndForgetRequest(ref functions, functionNames)}{GenerateSendRequest(ref functions, functionNames)}{GenerateInvokeRequest(ref functions, functionNames)}
+{GenerateFireAndForgetRequest(ref functions, functionNames)}{GenerateSendRequest(ref functions, functionNames)}{GenerateInvokeRequest(ref functions, functionNames)}
     {string.Join("", Context.ServiceContext.PlaneInterfaces.Select(Interface => GenerateMethodSerializers(ref functions, functionNames, Interface)))}
     {functions}
 }}";
@@ -149,6 +152,33 @@ public class {Name}
     {
         return string.Join("", Context.ServiceContext.PlaneInterfaces.Select(@interface => $@"
     readonly ConcurrentDictionary<{@interface}, {ServiceSubscriptionKeyDto}> {@interface.CleanName.ToMultiple()} = [];"));
+    }
+
+    private string GenerateFabricSubscriptionRegistry()
+    {
+        var entries = string.Join(",\r\n", Context.ServiceContext.PlaneInterfaces.Select(@interface =>
+            $"        .. { @interface.CleanName.ToMultiple() }.Select(entry => new KeyValuePair<object, {ServiceSubscriptionKeyDto}>(entry.Key, entry.Value))"));
+        var currentChecks = string.Join("\r\n", Context.ServiceContext.PlaneInterfaces.Select(@interface =>
+        {
+            var implementationName = @interface.CleanName.ToCamelCase();
+            var subscriptionName = $"current{@interface.CleanName}";
+            return $@"        if (implementation is {@interface} {implementationName})
+        {{
+            return {@interface.CleanName.ToMultiple()}.TryGetValue({implementationName}, out var {subscriptionName}) && {subscriptionName} == subscription;
+        }}";
+        }));
+
+        return $@"
+    protected override IEnumerable<KeyValuePair<object, {ServiceSubscriptionKeyDto}>> ServiceSubscriptions =>
+    [
+{entries}
+    ];
+
+    protected override bool IsCurrentSubscription(object implementation, {ServiceSubscriptionKeyDto} subscription)
+    {{
+{currentChecks}
+        return false;
+    }}";
     }
 
     private string GenerateSubscribe()
@@ -222,6 +252,12 @@ public class {Name}
     {{{string.Join("\r\n", Context.ServiceContext.PlaneInterfaces.Select(@interface => $@"
         foreach (var {@interface.CleanName.ToCamelCase()} in {@interface.CleanName.ToMultiple()})
         {{
+            if (!{@interface.CleanName.ToMultiple()}.TryGetValue(
+                {@interface.CleanName.ToCamelCase()}.Key,
+                out var currentSubscription) ||
+                currentSubscription != {@interface.CleanName.ToCamelCase()}.Value)
+                continue;
+
             var ___serviceId = new {ServiceId}(""{@interface}"");
             await SendSubscribeAsync(
                 {@interface.CleanName.ToCamelCase()}.Key, 

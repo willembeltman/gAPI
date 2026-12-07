@@ -1,3 +1,4 @@
+using gAPI.Core.Dtos;
 using gAPI.Core.Helpers;
 using gAPI.Core.Ids;
 using gAPI.Core.Server.Config;
@@ -6,6 +7,7 @@ using gAPI.Core.Server.Fabric;
 using gAPI.Core.Server.Interfaces;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using System.Collections.Generic;
 
 namespace gAPI.Core.BackPlane.Fabric;
 
@@ -18,8 +20,12 @@ public abstract class FabricBasePlaneConnection(
     BackPlaneConfig config)
     : IFabricBasePlaneConnection
 {
+    private readonly ILogger Logger = loggerFactory.CreateLogger<FabricBasePlaneConnection>();
+
     public PlaneConnectionId PlaneConnectionId { get; private set; } = PlaneConnectionId.New();
     public BackPlaneConfig Config { get; } = config;
+    protected virtual IEnumerable<KeyValuePair<object, ServiceSubscriptionKeyDto>> ServiceSubscriptions => [];
+    protected virtual bool IsCurrentSubscription(object implementation, ServiceSubscriptionKeyDto subscription) => true;
 
     public void Start(CancellationToken ct)
     {
@@ -61,8 +67,44 @@ public abstract class FabricBasePlaneConnection(
         => await fabricClient.UnRegisterPlaneAsyncEnumerableArgument(routing, argumentIndex);
 
     // Callbacks from fabric (to the actual services)
-    public abstract Task OnDisconnectedAsync(CancellationToken lifeCycleCt);
-    public abstract Task OnRestoreSubscriptionsAsync(CancellationToken lifeCycleCt);
+    public virtual async Task OnDisconnectedAsync(CancellationToken lifeCycleCt)
+    {
+        foreach (var (implementation, subscription) in ServiceSubscriptions)
+        {
+            if (!IsCurrentSubscription(implementation, subscription))
+                continue;
+
+            if (implementation is not IPlaneServiceSubscription serviceSubscription)
+                continue;
+
+            try
+            {
+                await serviceSubscription.OnUnsubscribedAsync(
+                    subscription.ServiceId,
+                    subscription.ServiceSubscriptionId,
+                    lifeCycleCt);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Plane service unsubscribe callback failed for {ServiceId}", subscription.ServiceId);
+            }
+        }
+    }
+
+    public virtual async Task OnRestoreSubscriptionsAsync(CancellationToken lifeCycleCt)
+    {
+        foreach (var (implementation, subscription) in ServiceSubscriptions)
+        {
+            if (!IsCurrentSubscription(implementation, subscription))
+                continue;
+
+            await SendSubscribeAsync(
+                implementation,
+                subscription.ServiceId,
+                subscription.ServiceSubscriptionId,
+                lifeCycleCt);
+        }
+    }
 
     // Calling this will route the request to service
     public abstract Task Send_FireAndForgetRequest_ToServiceAsync(PlaneSendRequestDto requestDto, CancellationToken ct);

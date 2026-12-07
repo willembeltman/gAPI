@@ -22,10 +22,11 @@ public class WssClientConnectionSender(
 
     public async Task SendKernel(WebSocket socket, InitializeDto initialize, CancellationToken ct)
     {
+        Channel<SendQueueItem>? sendQueue = null;
         try
         {
-            var sendQueue = Channel.CreateUnbounded<SendQueueItem>();
-            SendQueue = sendQueue;
+            sendQueue = Channel.CreateUnbounded<SendQueueItem>();
+            Volatile.Write(ref SendQueue, sendQueue);
 
             var span = SendBuffer.AsSpan();
             var offset = 0;
@@ -66,8 +67,7 @@ public class WssClientConnectionSender(
         }
         catch (OperationCanceledException ex)
         {
-            // Hier komt de cancel vanuit cts.Cancel() bij disconnect, gewoon negeren
-            var sendQueue = SendQueue;
+            // Here cancellation comes from the connection teardown.
             if (sendQueue != null)
                 CompleteQueue(sendQueue, ex);
         }
@@ -77,14 +77,13 @@ public class WssClientConnectionSender(
             // Do not hide it: the connection owner must cancel the receiver and
             // dispose its subscriptions instead of accepting messages forever.
             Logger.LogError(ex, "WSS sender stopped for client {ClientConnectionId}", wssClientConnection.ClientConnectionId);
-            var sendQueue = SendQueue;
-            if (sendQueue != null) 
+            if (sendQueue != null)
                 CompleteQueue(sendQueue, ex);
         }
     }
     private void CompleteQueue(Channel<SendQueueItem> sendQueue, Exception error)
     {
-        SendQueue = null;
+        Interlocked.CompareExchange(ref SendQueue, null, sendQueue);
 
         sendQueue.Writer.TryComplete(error);
 

@@ -223,20 +223,17 @@ public class {Name}
         {{
             if ({@interface.CleanName.ToCamelCase()}.Key is {IHubServiceSubscription} serviceSubscription)
             {{
-                _ = Task.Run(async () =>
+                try
                 {{
-                    try
-                    {{
-                        await serviceSubscription.OnUnsubscribedAsync(
-                            {@interface.CleanName.ToCamelCase()}.Value.ServiceId, 
-                            {@interface.CleanName.ToCamelCase()}.Value.ServiceSubscriptionId, 
-                            ___ct);
-                    }}
-                    catch (Exception ex)
-                    {{
-                        ___Logger.LogError(ex, ""OnSubscribedAsync"");
-                    }}
-                }});
+                    await serviceSubscription.OnUnsubscribedAsync(
+                        {@interface.CleanName.ToCamelCase()}.Value.ServiceId,
+                        {@interface.CleanName.ToCamelCase()}.Value.ServiceSubscriptionId,
+                        ___ct);
+                }}
+                catch (Exception ex)
+                {{
+                    ___Logger.LogError(ex, ""OnUnsubscribedAsync"");
+                }}
             }}
         }}"))}
     }}";
@@ -248,11 +245,17 @@ public class {Name}
     {{{string.Join("\r\n", Context.ServiceContext.HubInterfaces.Select(@interface => $@"
         foreach (var {@interface.CleanName.ToCamelCase()} in {@interface.CleanName.ToMultiple()})
         {{
+            if (!{@interface.CleanName.ToMultiple()}.TryGetValue(
+                {@interface.CleanName.ToCamelCase()}.Key,
+                out var currentSubscription) ||
+                currentSubscription != {@interface.CleanName.ToCamelCase()}.Value)
+                continue;
+
             await Send_Subscribe_ToServerAsync(
-                {@interface.CleanName.ToCamelCase()}.Key, 
-                {@interface.CleanName.ToCamelCase()}.Value.ServiceId,
-                {@interface.CleanName.ToCamelCase()}.Value.ServiceSubscriptionId, 
-                ___ct);// This causes the reconnect event to be called
+                {@interface.CleanName.ToCamelCase()}.Key,
+                currentSubscription.ServiceId,
+                currentSubscription.ServiceSubscriptionId,
+                ___ct);
         }}"))}
     }}";
     }

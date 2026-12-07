@@ -423,16 +423,16 @@ public sealed class PlaneFabricClient
                 implementation,
                 serviceId);
 
-        await WaitForConnectionAsync(ct);
-
-        //var service = PlaneServiceSubscriptionIds.GetOrAdd(serviceId, a => new ConcurrentDictionary<object, ServiceSubscriptionId>(ReferenceEqualityComparer.Instance));
-        //if (service.TryRemove(implementation, out var serviceSubscriptionId) == false)
-        //{
-        //    Logger.LogError("Cannot remove subscription");
-        //    throw new Exception("Cannot add to cache");
-        //}
-
         var message = new PlaneUnsubscribeDto(serviceSubscriptionId, serviceId, planeConnection.PlaneConnectionId);
+
+        if (!IsConnected)
+        {
+            Logger.LogDebug(
+                "Removing plane subscription {ServiceSubscriptionId} locally because Fabric is disconnected.",
+                serviceSubscriptionId);
+            await NotifyUnsubscribedAsync(implementation, message, ct).ConfigureAwait(false);
+            return;
+        }
 
         var completion = new TaskCompletionSource<PlaneUnsubscribeAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (PlaneUnsubscribeTcss.TryAdd(message.ServiceSubscriptionId, completion) == false)
@@ -445,26 +445,50 @@ public sealed class PlaneFabricClient
         {
             await Sender.Send_PlaneUnsubscribe_ToFabricAsync(message, ct);
 
-            var ack = await completion.Task.WaitAsync(ct);
-
-            if (implementation is IPlaneServiceSubscription implementationSubscription)
-            {
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await implementationSubscription.OnUnsubscribedAsync(message.ServiceId, message.ServiceSubscriptionId, ct);
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.LogError(ex, "OnSubscribedAsync");
-                    }
-                });
-            }
+            await completion.Task.WaitAsync(SubscriptionAckTimeout, ct);
+            await NotifyUnsubscribedAsync(implementation, message, ct).ConfigureAwait(false);
+        }
+        catch (TimeoutException ex) when (IsConnected)
+        {
+            Logger.LogWarning(
+                ex,
+                "Fabric did not acknowledge removal of plane subscription {ServiceSubscriptionId} within {TimeoutSeconds}s.",
+                serviceSubscriptionId,
+                SubscriptionAckTimeout.TotalSeconds);
+            await NotifyUnsubscribedAsync(implementation, message, ct).ConfigureAwait(false);
+            throw;
+        }
+        catch when (!IsConnected)
+        {
+            Logger.LogDebug(
+                "Fabric disconnected while removing plane subscription {ServiceSubscriptionId}; keeping the local removal.",
+                serviceSubscriptionId);
+            await NotifyUnsubscribedAsync(implementation, message, ct).ConfigureAwait(false);
         }
         finally
         {
             PlaneUnsubscribeTcss.TryRemove(message.ServiceSubscriptionId, out _);
+        }
+    }
+
+    private async Task NotifyUnsubscribedAsync(
+        object implementation,
+        PlaneUnsubscribeDto message,
+        CancellationToken ct)
+    {
+        if (implementation is not IPlaneServiceSubscription subscription)
+            return;
+
+        try
+        {
+            await subscription.OnUnsubscribedAsync(
+                message.ServiceId,
+                message.ServiceSubscriptionId,
+                ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "OnUnsubscribedAsync");
         }
     }
 
