@@ -15,19 +15,6 @@ public class FabricConverter
         => w.Write((byte)type);
 }
 
-public class BusFabricConverter
-{
-    public static BusFabricClientToHostMessageEnum ReadClientToHostMessageType(BinaryReader Reader)
-        => (BusFabricClientToHostMessageEnum)Reader.ReadByte();
-    public static BusFabricHostToClientMessageEnum ReadHostToClientMessageType(BinaryReader Reader)
-        => (BusFabricHostToClientMessageEnum)Reader.ReadByte();
-
-    public static void WriteClientToHostMessageType(BinaryWriter w, BusFabricClientToHostMessageEnum type)
-        => w.Write((byte)type);
-    public static void WriteHostToClientMessageType(BinaryWriter w, BusFabricHostToClientMessageEnum type)
-        => w.Write((byte)type);
-}
-
 public class PlaneFabricConverter
 {
     public static PlaneFabricClientToHostMessageEnum ReadClientToHostMessageType(BinaryReader Reader)

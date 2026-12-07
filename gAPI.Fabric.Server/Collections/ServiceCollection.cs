@@ -34,13 +34,6 @@ public class ServiceCollection : IEnumerable<Service>
             service.RemoveConnection(host);
         }
     }
-    public void RemoveBusConnection(FabricBusHost host)
-    {
-        foreach (var service in Services.Values)
-        {
-            service.RemoveBusConnection(host);
-        }
-    }
     public void RemovePlaneConnection(FabricPlaneHost host)
     {
         foreach (var service in Services.Values)

@@ -17,6 +17,7 @@ using Microsoft.Extensions.Options;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
@@ -47,12 +48,41 @@ public class PlaneConnection
     
     public HostedPlaneServices? HostedPlaneServices { get; set; }
 
-    
+
     readonly ConcurrentDictionary<IApiPlane, ServiceSubscriptionKeyDto> ApiPlanes = [];
     readonly ConcurrentDictionary<IPlane1, ServiceSubscriptionKeyDto> Plane1s = [];
     readonly ConcurrentDictionary<IPlane2, ServiceSubscriptionKeyDto> Plane2s = [];
     readonly ConcurrentDictionary<IWssPlane, ServiceSubscriptionKeyDto> WssPlanes = [];
-    
+
+    protected override IEnumerable<KeyValuePair<object, ServiceSubscriptionKeyDto>> ServiceSubscriptions =>
+    [
+        .. ApiPlanes.Select(entry => new KeyValuePair<object, ServiceSubscriptionKeyDto>(entry.Key, entry.Value)),
+        .. Plane1s.Select(entry => new KeyValuePair<object, ServiceSubscriptionKeyDto>(entry.Key, entry.Value)),
+        .. Plane2s.Select(entry => new KeyValuePair<object, ServiceSubscriptionKeyDto>(entry.Key, entry.Value)),
+        .. WssPlanes.Select(entry => new KeyValuePair<object, ServiceSubscriptionKeyDto>(entry.Key, entry.Value))
+    ];
+
+    protected override bool IsCurrentSubscription(object implementation, ServiceSubscriptionKeyDto subscription)
+    {
+        if (implementation is IApiPlane apiPlane)
+        {
+            return ApiPlanes.TryGetValue(apiPlane, out var currentApiPlane) && currentApiPlane == subscription;
+        }
+        if (implementation is IPlane1 plane1)
+        {
+            return Plane1s.TryGetValue(plane1, out var currentPlane1) && currentPlane1 == subscription;
+        }
+        if (implementation is IPlane2 plane2)
+        {
+            return Plane2s.TryGetValue(plane2, out var currentPlane2) && currentPlane2 == subscription;
+        }
+        if (implementation is IWssPlane wssPlane)
+        {
+            return WssPlanes.TryGetValue(wssPlane, out var currentWssPlane) && currentWssPlane == subscription;
+        }
+        return false;
+    }
+
     public async Task<List<ServiceSubscriptionKeyDto>> SubscribeAsync(object implementation, CancellationToken ct = default)
     {
         var subscriptionIds = new List<ServiceSubscriptionKeyDto>();
@@ -142,137 +172,9 @@ public class PlaneConnection
         }
         return subscriptionIds;
     }
-    
-    public override async Task OnDisconnectedAsync(CancellationToken ___ct)
-    {
-        foreach (var apiPlane in ApiPlanes)
-        {
-            if (apiPlane.Key is IPlaneServiceSubscription planeServiceSubscription)
-            {
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await planeServiceSubscription.OnUnsubscribedAsync(
-                            apiPlane.Value.ServiceId, 
-                            apiPlane.Value.ServiceSubscriptionId, 
-                            ___ct);
-                    }
-                    catch (Exception ex)
-                    {
-                        ___Logger.LogError(ex, "OnSubscribedAsync");
-                    }
-                });
-            }
-        }
 
-        foreach (var plane1 in Plane1s)
-        {
-            if (plane1.Key is IPlaneServiceSubscription planeServiceSubscription)
-            {
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await planeServiceSubscription.OnUnsubscribedAsync(
-                            plane1.Value.ServiceId, 
-                            plane1.Value.ServiceSubscriptionId, 
-                            ___ct);
-                    }
-                    catch (Exception ex)
-                    {
-                        ___Logger.LogError(ex, "OnSubscribedAsync");
-                    }
-                });
-            }
-        }
 
-        foreach (var plane2 in Plane2s)
-        {
-            if (plane2.Key is IPlaneServiceSubscription planeServiceSubscription)
-            {
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await planeServiceSubscription.OnUnsubscribedAsync(
-                            plane2.Value.ServiceId, 
-                            plane2.Value.ServiceSubscriptionId, 
-                            ___ct);
-                    }
-                    catch (Exception ex)
-                    {
-                        ___Logger.LogError(ex, "OnSubscribedAsync");
-                    }
-                });
-            }
-        }
 
-        foreach (var wssPlane in WssPlanes)
-        {
-            if (wssPlane.Key is IPlaneServiceSubscription planeServiceSubscription)
-            {
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await planeServiceSubscription.OnUnsubscribedAsync(
-                            wssPlane.Value.ServiceId, 
-                            wssPlane.Value.ServiceSubscriptionId, 
-                            ___ct);
-                    }
-                    catch (Exception ex)
-                    {
-                        ___Logger.LogError(ex, "OnSubscribedAsync");
-                    }
-                });
-            }
-        }
-    }
-    public override async Task OnRestoreSubscriptionsAsync(CancellationToken ___ct)
-    {
-        foreach (var apiPlane in ApiPlanes)
-        {
-            var ___serviceId = new ServiceId("IApiPlane");
-            await SendSubscribeAsync(
-                apiPlane.Key, 
-                apiPlane.Value.ServiceId,
-                apiPlane.Value.ServiceSubscriptionId, 
-                ___ct); // This causes the reconnect event to be called, which will trigger onsubscribed to client
-        }
-
-        foreach (var plane1 in Plane1s)
-        {
-            var ___serviceId = new ServiceId("IPlane1");
-            await SendSubscribeAsync(
-                plane1.Key, 
-                plane1.Value.ServiceId,
-                plane1.Value.ServiceSubscriptionId, 
-                ___ct); // This causes the reconnect event to be called, which will trigger onsubscribed to client
-        }
-
-        foreach (var plane2 in Plane2s)
-        {
-            var ___serviceId = new ServiceId("IPlane2");
-            await SendSubscribeAsync(
-                plane2.Key, 
-                plane2.Value.ServiceId,
-                plane2.Value.ServiceSubscriptionId, 
-                ___ct); // This causes the reconnect event to be called, which will trigger onsubscribed to client
-        }
-
-        foreach (var wssPlane in WssPlanes)
-        {
-            var ___serviceId = new ServiceId("IWssPlane");
-            await SendSubscribeAsync(
-                wssPlane.Key, 
-                wssPlane.Value.ServiceId,
-                wssPlane.Value.ServiceSubscriptionId, 
-                ___ct); // This causes the reconnect event to be called, which will trigger onsubscribed to client
-        }
-    }
-
-    
     public override async Task Send_FireAndForgetRequest_ToServiceAsync(PlaneSendRequestDto ___sendRequest, CancellationToken ___ct)
     {
         switch (___sendRequest.Routing.ServiceId.Value)

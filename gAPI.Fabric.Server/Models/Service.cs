@@ -13,7 +13,6 @@ public class Service(ServiceId Id, FabricManager FabricManager) : PerformanceCou
     public ConcurrentDictionary<UserId, UserSubsciption> Users { get; } = new();
     public ConcurrentDictionary<SessionId, SessionSubscription> Sessions { get; } = new();
     public ConcurrentDictionary<FabricConnectionId, FabricHost> Connections { get; } = new();
-    public ConcurrentDictionary<BusConnectionId, BusConnection> BusConnections { get; } = new();
     public ConcurrentDictionary<PlaneConnectionId, PlaneConnection> PlaneConnections { get; } = new();
     public ConcurrentDictionary<ServiceSubscriptionId, PlaneServiceSubscription> PlaneServiceSubscriptions { get; } = new();
 
@@ -57,18 +56,6 @@ public class Service(ServiceId Id, FabricManager FabricManager) : PerformanceCou
         Connections.TryRemove(connection.FabricConnectionId, out _);
         EnqueueReceive(receiveSize);
     }
-    public async Task BusSubscribe(FabricBusHost connection, BusConnectionId busConnectionId, long receiveSize)
-    {
-        BusConnections.AddOrUpdate(busConnectionId,
-            (busConnectionId) => new BusConnection(busConnectionId, connection),
-            (busConnectionId, busConnection) => busConnection);
-        EnqueueReceive(receiveSize);
-    }
-    public async Task BusUnsubscribe(FabricBusHost connection, BusConnectionId busConnectionId, long receiveSize)
-    {
-        BusConnections.TryRemove(busConnectionId, out _);
-        EnqueueReceive(receiveSize);
-    }
     public async Task PlaneSubscribe(FabricPlaneHost connection, PlaneConnectionId planeConnectionId, ServiceSubscriptionId serviceSubscriptionId, long receiveSize)
     {
         PlaneConnections.AddOrUpdate(planeConnectionId,
@@ -97,17 +84,6 @@ public class Service(ServiceId Id, FabricManager FabricManager) : PerformanceCou
             session.RemoveHost(host);
         }
         Connections.TryRemove(host.FabricConnectionId, out _);
-    }
-
-    internal void RemoveBusConnection(FabricBusHost host)
-    {
-        var busConnection = BusConnections.Values
-            .FirstOrDefault(a => a.Connection.FabricBusConnectionId == host.FabricBusConnectionId);
-        if (busConnection == null)
-        {
-            return;
-        }
-        BusConnections.TryRemove(busConnection.BusConnectionId, out _);
     }
 
     internal void RemovePlaneConnection(FabricPlaneHost host)

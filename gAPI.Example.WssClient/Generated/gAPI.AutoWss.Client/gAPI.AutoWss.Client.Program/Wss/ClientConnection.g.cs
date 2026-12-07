@@ -94,20 +94,17 @@ public class ClientConnection
         {
             if (wssHub.Key is IHubServiceSubscription serviceSubscription)
             {
-                _ = Task.Run(async () =>
+                try
                 {
-                    try
-                    {
-                        await serviceSubscription.OnUnsubscribedAsync(
-                            wssHub.Value.ServiceId, 
-                            wssHub.Value.ServiceSubscriptionId, 
-                            ___ct);
-                    }
-                    catch (Exception ex)
-                    {
-                        ___Logger.LogError(ex, "OnSubscribedAsync");
-                    }
-                });
+                    await serviceSubscription.OnUnsubscribedAsync(
+                        wssHub.Value.ServiceId,
+                        wssHub.Value.ServiceSubscriptionId,
+                        ___ct);
+                }
+                catch (Exception ex)
+                {
+                    ___Logger.LogError(ex, "OnUnsubscribedAsync");
+                }
             }
         }
     }
@@ -115,11 +112,17 @@ public class ClientConnection
     {
         foreach (var wssHub in WssHubs)
         {
+            if (!WssHubs.TryGetValue(
+                wssHub.Key,
+                out var currentSubscription) ||
+                currentSubscription != wssHub.Value)
+                continue;
+
             await Send_Subscribe_ToServerAsync(
-                wssHub.Key, 
-                wssHub.Value.ServiceId,
-                wssHub.Value.ServiceSubscriptionId, 
-                ___ct);// This causes the reconnect event to be called
+                wssHub.Key,
+                currentSubscription.ServiceId,
+                currentSubscription.ServiceSubscriptionId,
+                ___ct);
         }
     }
 
