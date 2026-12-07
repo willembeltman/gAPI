@@ -1258,49 +1258,49 @@ public class FabricManager : IDashboardSnapshotGetter
         await DisconnectAllAsync();
     }
 
-    public async Task Receive_Log_FromApiAsync(FabricHost fabricHost, LogDto log, long receiveSize, CancellationToken ct)
-    {
-        try
-        {
-            if (log.Category == null)
-                return;
+    //public async Task Receive_Log_FromApiAsync(FabricHost fabricHost, LogDto log, long receiveSize, CancellationToken ct)
+    //{
+    //    try
+    //    {
+    //        if (log.Category == null)
+    //            return;
 
-            var logger = LoggerFactory.CreateLogger(log.Category);
+    //        var logger = LoggerFactory.CreateLogger(log.Category);
 
-            var originalFormat = $"{(log.Source ?? "").ToUpper()}{(log.Source == null ? "" : " ")}{(log.MessageTemplate ?? log.Message)}";
-            // Reconstruct structured logging state
-            var state = new List<KeyValuePair<string, object?>>
-            {
-                new("{OriginalFormat}", originalFormat)
-            };
+    //        var originalFormat = $"{(log.Source ?? "").ToUpper()}{(log.Source == null ? "" : " ")}{(log.MessageTemplate ?? log.Message)}";
+    //        // Reconstruct structured logging state
+    //        var state = new List<KeyValuePair<string, object?>>
+    //        {
+    //            new("{OriginalFormat}", originalFormat)
+    //        };
 
-            foreach (var property in log.Properties)
-                state.Add(new(property.Key, property.Value));
+    //        foreach (var property in log.Properties)
+    //            state.Add(new(property.Key, property.Value));
 
-            // Reconstruct exception (if available)
-            Exception? exception = log.ExceptionDetails != null
-                ? new RemoteException(
-                    log.ExceptionDetails,
-                    null, // inner exception?
-                    null) // stacktrace?
-                : null;
+    //        // Reconstruct exception (if available)
+    //        Exception? exception = log.ExceptionDetails != null
+    //            ? new RemoteException(
+    //                log.ExceptionDetails,
+    //                null, // inner exception?
+    //                null) // stacktrace?
+    //            : null;
 
-            // Log locally on the server
-            logger.Log(
-                log.Level,
-                new EventId(log.EventId, log.EventName),
-                state,
-                exception,
-                (_, _) => log.Message);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Receive_Log_FromClientAsync failed");
-        }
-    }
+    //        // Log locally on the server
+    //        logger.Log(
+    //            log.Level,
+    //            new EventId(log.EventId, log.EventName),
+    //            state,
+    //            exception,
+    //            (_, _) => log.Message);
+    //    }
+    //    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+    //    {
+    //        throw;
+    //    }
+    //    catch (Exception ex)
+    //    {
+    //        Logger.LogError(ex, "Receive_Log_FromClientAsync failed");
+    //    }
+    //}
 
 }

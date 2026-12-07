@@ -238,7 +238,7 @@ public sealed class FabricClient
         {
             try
             {
-                await Sender.Send_Log_ToFabricAsync(item, ct);
+                //await Sender.Send_Log_ToFabricAsync(item, ct);
             }
             catch (Exception ex)
             {
@@ -1174,10 +1174,10 @@ public sealed class FabricClient
             responseHandler.Invoke(new StreamingHandler(message.IsCompleted, message.IsCancelled, message.Exception, message.BinaryData));
     }
 
-    public async Task Handle_Log(LogDto log, CancellationToken connectionLifecycleCt)
-    {
-        await Sender.Send_Log_ToFabricAsync(log, connectionLifecycleCt);
-    }
+    //public async Task Handle_Log(LogDto log, CancellationToken connectionLifecycleCt)
+    //{
+    //    await Sender.Send_Log_ToFabricAsync(log, connectionLifecycleCt);
+    //}
 
     public RemoteAsyncEnumerable<byte[]> RegisterRemoteAsyncEnumerableArgumentByte_ToClient(IServiceSubscription sseServiceSubscription, RoutingDto routing, int argumentIndex, CancellationTokenSourceDispose timeoutCts)
     {

@@ -351,17 +351,17 @@ public class WssClientConnectionSender(
         }, ct);
     }
 
-    public async Task Send_Log_ToServerAsync(LogDto log, CancellationToken ct)
-    {
-        // NIET LOGGEN :)
-        await EnqueueAsync(writer =>
-        {
-            var offset = 0;
-            writer.WriteWssClientToServerMessageEnum(ref offset, WssClientToServerMessageEnum.Log);
-            writer.Write(ref offset, log);
-            return offset;
-        }, ct);
-    }
+    //public async Task Send_Log_ToServerAsync(LogDto log, CancellationToken ct)
+    //{
+    //    // NIET LOGGEN :)
+    //    await EnqueueAsync(writer =>
+    //    {
+    //        var offset = 0;
+    //        writer.WriteWssClientToServerMessageEnum(ref offset, WssClientToServerMessageEnum.Log);
+    //        writer.Write(ref offset, log);
+    //        return offset;
+    //    }, ct);
+    //}
 
     public async Task Send_Ping_ToServerAsync(CancellationToken ct)
     {

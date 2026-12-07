@@ -376,13 +376,13 @@ public sealed class FabricHost : IActor
                             await Manager.Receive_GetSessionCookieData_FromApiAsync(this, getSessionCookieData, receiveSize, Cts.Token);
                         }
                         break;
-                    case FabricClientToHostMessageEnum.Log:
-                        {
-                            var log = reader.ReadLogDto(Manager.Config.MaxPackageSize ?? 512 * 1024);
-                            var receiveSize = counter.BytesRead - previousBytesRead;
-                            await Manager.Receive_Log_FromApiAsync(this, log, receiveSize, Cts.Token);
-                        }
-                        break;
+                    //case FabricClientToHostMessageEnum.Log:
+                    //    {
+                    //        var log = reader.ReadLogDto(Manager.Config.MaxPackageSize ?? 512 * 1024);
+                    //        var receiveSize = counter.BytesRead - previousBytesRead;
+                    //        await Manager.Receive_Log_FromApiAsync(this, log, receiveSize, Cts.Token);
+                    //    }
+                    //    break;
 
                 }
 

@@ -376,7 +376,7 @@ public abstract class WssClientConnection : IWssClientConnection
         {
             try
             {
-                await Sender.Send_Log_ToServerAsync(item, ct);
+                //await Sender.Send_Log_ToServerAsync(item, ct);
             }
             catch (Exception ex)
             {

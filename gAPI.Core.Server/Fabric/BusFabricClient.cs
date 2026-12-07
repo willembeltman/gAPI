@@ -1013,7 +1013,7 @@ public sealed class BusFabricClient
         if (timeoutCts == null)
             Logger.LogError("cannot find timeout");
 
-        var ct = timeoutCts?.Token ?? connectionLifecycleCt;
+        var ct = timeoutCts?.Token ?? connectionLifecycleCt; // 1016
 
         var key = new RequestArgumentIndexStreamDto(message.Routing.RequestId, message.ArgumentIndex, message.StreamId);
         if (BusStreamingResponseHandlers.TryGetValue(key, out var responseHandler))
