@@ -81,9 +81,8 @@ public sealed class RemoteAsyncEnumerable<T> : IAsyncEnumerable<T>
                         Complete(new TaskCanceledException("Remote async enumerable was cancelled."));
                     }
                 }
-                catch (Exception ex)
+                catch
                 {
-                    
                 }
             });
 

@@ -52,7 +52,7 @@ public sealed class FabricLoggerProvider(ServerLogQueue queue)
 
             try
             {
-                var properties = new Dictionary<string, string?>();
+                var properties = new Dictionary<string, string>();
                 string? messageTemplate = null;
 
                 // Structured logging properties
@@ -66,7 +66,7 @@ public sealed class FabricLoggerProvider(ServerLogQueue queue)
                             continue;
                         }
 
-                        properties[pair.Key] = pair.Value?.ToString();
+                        properties[pair.Key] = pair.Value == null ? "null" : pair.Value?.ToString() ?? "null";
                     }
                 }
 

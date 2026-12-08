@@ -52,7 +52,7 @@ public sealed class WssLoggerProvider(ClientLogQueue queue)
 
             try
             {
-                var properties = new Dictionary<string, string?>();
+                var properties = new Dictionary<string, string>();
                 string? messageTemplate = null;
 
                 // Structured logging properties
@@ -66,7 +66,8 @@ public sealed class WssLoggerProvider(ClientLogQueue queue)
                             continue;
                         }
 
-                        properties[pair.Key] = pair.Value?.ToString();
+                        var value = pair.Value;
+                        properties[pair.Key] = value == null ? "null" : value.ToString() ?? "null";
                     }
                 }
 

@@ -13,7 +13,7 @@ public static class Dictionary_String_Object_Serializer
     };
 
     [IsSpanSerializerWrite]
-    public static void WriteDictionary_String_Object(ref Span<byte> span, ref int offset, Dictionary<string, object>? value)
+    public static void WriteDictionary_String_Object(ref Span<byte> span, ref int offset, Dictionary<string, object> value)
     {
         if (value == null)
         {
@@ -36,7 +36,7 @@ public static class Dictionary_String_Object_Serializer
     }
 
     [IsSpanSerializerRead]
-    public static Dictionary<string, object>? ReadDictionary_String_Object(ReadOnlySpan<byte> span, ref int offset, int maxBufferSize)
+    public static Dictionary<string, object> ReadDictionary_String_Object(ReadOnlySpan<byte> span, ref int offset, int maxBufferSize)
     {
         // 1. Controleer of er überhaupt nog 4 bytes beschikbaar zijn voor de lengte
         if (offset + 4 > span.Length)
@@ -49,7 +49,7 @@ public static class Dictionary_String_Object_Serializer
 
         if (length == -1)
         {
-            return null;
+            return null!;
         }
 
         // 2. Valideer de lengte tegen maxBufferSize en de resterende span-grootte
@@ -71,13 +71,13 @@ public static class Dictionary_String_Object_Serializer
     }
 
     [IsSerializerRead]
-    public static Dictionary<string, object>? ReadDictionary_String_Object(this BinaryReader br, int maxBufferSize)
+    public static Dictionary<string, object> ReadDictionary_String_Object(this BinaryReader br, int maxBufferSize)
     {
         int length = br.ReadInt32();
 
         if (length == -1)
         {
-            return null;
+            return null!;
         }
 
         // 1. Controleer of de lengte geldig is en niet groter dan maxBufferSize (voorkomt OutOfMemoryException)
@@ -104,7 +104,7 @@ public static class Dictionary_String_Object_Serializer
     }
 
     [IsSerializerWrite]
-    public static void Write(this BinaryWriter bw, Dictionary<string, object>? value)
+    public static void Write(this BinaryWriter bw, Dictionary<string, object> value)
     {
         if (value == null)
         {
@@ -118,7 +118,7 @@ public static class Dictionary_String_Object_Serializer
     }
 
     [IsComparer]
-    public static bool IsDifferent(this Dictionary<string, object>? value, Dictionary<string, object>? otherValue)
+    public static bool IsDifferent(this Dictionary<string, object> value, Dictionary<string, object> otherValue)
     {
         if (ReferenceEquals(value, otherValue)) return false;
         if (value == null || otherValue == null) return true;
@@ -132,7 +132,7 @@ public static class Dictionary_String_Object_Serializer
     }
 
     [IsSpanSerializerLength]
-    public static int GetMessageLength(ref int offset, Dictionary<string, object>? value)
+    public static int GetMessageLength(ref int offset, Dictionary<string, object> value)
     {
         if (value == null)
         {
@@ -146,7 +146,7 @@ public static class Dictionary_String_Object_Serializer
     }
 
     [IsMultipartFormDataContentSerializer]
-    public static void Write(this MultipartFormDataContent content, string propertyName, Dictionary<string, object>? value)
+    public static void Write(this MultipartFormDataContent content, string propertyName, Dictionary<string, object> value)
     {
         string jsonString = value != null ? JsonSerializer.Serialize(value) : "{}";
         content.Add(new StringContent(jsonString, Encoding.UTF8, "application/json"), propertyName);

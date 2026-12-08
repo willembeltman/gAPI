@@ -21,7 +21,7 @@ public class LogDto
     public string? MessageTemplate { get; set; }
 
     // Structured logging
-    public Dictionary<string, string?> Properties { get; set; } = new();
+    public Dictionary<string, string> Properties { get; set; } = new();
     public string[] Scopes { get; set; } = [];
 
     // Correlation
