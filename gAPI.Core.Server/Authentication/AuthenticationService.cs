@@ -253,7 +253,7 @@ public class AuthenticationService<TUser, TStateDto>(
         return _AuthenticationState == null || _AuthenticationState.User == null;
     }
 
-    public async Task<AsyncServiceScope> CreateNewAuthenticatedScope(CancellationToken ct)
+    public async Task<AsyncServiceScope> CreateNewAuthenticatedScope(CancellationToken createCt)
     {
         // Create new scope with serviceProvider
         var newScope = serviceProvider.CreateAsyncScope();
@@ -267,7 +267,7 @@ public class AuthenticationService<TUser, TStateDto>(
             Headers.CookieData,
             SessionId.Value,
             GetStateData(),
-            ct);
+            createCt);
 
         // Return the new scope
         return newScope;

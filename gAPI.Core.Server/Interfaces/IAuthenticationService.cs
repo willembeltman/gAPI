@@ -11,5 +11,5 @@ public interface IAuthenticationService<TUser, TStateDto>
     TStateDto? ClientState { get; }
     TStateDto State { get; }
     AuthenticationState<TUser> AuthenticationState { get; }
-    Task<AsyncServiceScope> CreateNewAuthenticatedScope(CancellationToken ct);
+    Task<AsyncServiceScope> CreateNewAuthenticatedScope(CancellationToken createCt);
 }
