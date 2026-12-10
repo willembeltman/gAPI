@@ -1,11 +1,12 @@
 ﻿using gAPI.Core.Attributes;
+using gAPI.Core.Helpers;
 
 namespace gAPI.Core.Dtos;
 
 [GenerateSerializer]
 public record InvokeRequestClientDto(
     RoutingDto Routing,
-    byte[] BinaryData,
+    PooledBuffer BinaryData,
     bool StateIsChanged,
     string? StateData)
     : InvokeRequestDto(Routing, BinaryData);

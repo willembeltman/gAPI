@@ -61,7 +61,7 @@ public abstract class AzureBaseBusConnection(
     public BusConnectionId BusConnectionId { get; private set; } = BusConnectionId.New();
 
     protected abstract Task Send_SendRequest_ToServiceAsync(BusSendRequestDto sendRequest, CancellationToken ct);
-    protected abstract IAsyncEnumerable<byte[]> Send_InvokeRequest_ToServiceAsync(BusInvokeRequestDto invokeRequest, CancellationToken ct);
+    protected abstract IAsyncEnumerable<PooledBuffer> Send_InvokeRequest_ToServiceAsync(BusInvokeRequestDto invokeRequest, CancellationToken ct);
 
     public Task WaitForConnectionAsync(CancellationToken ct) => TryConnectAsync(ct);
 
@@ -127,7 +127,7 @@ public abstract class AzureBaseBusConnection(
         }
     }
 
-    public async Task SendFireAndForgetAsync(BusRoutingDto routing, byte[] data, CancellationToken ct)
+    public async Task SendFireAndForgetAsync(BusRoutingDto routing, PooledBuffer data, CancellationToken ct)
     {
         await TryConnectAsync(ct);
 
@@ -160,7 +160,7 @@ public abstract class AzureBaseBusConnection(
             }
         });
     }
-    public async Task SendAsync(BusRoutingDto routing, byte[] data, CancellationTokenSourceDispose timeoutCts)
+    public async Task SendAsync(BusRoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose timeoutCts)
     {
         if (routing.To == BusToChoice.ToAll)
         {
@@ -218,7 +218,7 @@ public abstract class AzureBaseBusConnection(
             await _adminClient.DeleteTopicAsync(replyTopic, CancellationToken.None);
         }
     }
-    public async IAsyncEnumerable<byte[]> InvokeAsync(BusRoutingDto routing, byte[] data, CancellationTokenSourceDispose timeoutCts, [EnumeratorCancellation] CancellationToken ct)
+    public async IAsyncEnumerable<PooledBuffer> InvokeAsync(BusRoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose timeoutCts, [EnumeratorCancellation] CancellationToken ct)
     {
         if (routing.To == BusToChoice.ToAll)
         {
@@ -303,7 +303,7 @@ public abstract class AzureBaseBusConnection(
         message.ApplicationProperties[MessageTypeKey] = StreamingRequestType;
         await _topicSender!.SendMessageAsync(message, ct);
     }
-    private async Task PublishAsync(BusRoutingDto routing, byte[] data, bool isInvoke, CancellationToken ct, string? replyTo = null, string? correlationId = null)
+    private async Task PublishAsync(BusRoutingDto routing, PooledBuffer data, bool isInvoke, CancellationToken ct, string? replyTo = null, string? correlationId = null)
     {
         if (!Initialized) throw new InvalidOperationException("Bus connection is not initialized. Call TryConnectAsync first.");
         byte[] payload = isInvoke ? CreateInvokeRequestData(new BusInvokeRequestDto(routing, data)) : CreateSendRequestData(new BusSendRequestDto(routing, data));
@@ -494,34 +494,41 @@ public abstract class AzureBaseBusConnection(
                                 IsCompleted: true,
                                 IsCancelled: request.Cancelled,
                                 Exception: request.Cancelled ? null : new ExceptionDto("Streaming registration no longer exists.", null, Environment.StackTrace),
-                                BinaryData: []);
+                                BinaryData: PooledBuffer.Empty);
                         }
-                        if (!string.IsNullOrWhiteSpace(args.Message.ReplyTo))
+                        try
                         {
-                            var respData = CreateStreamingResponseData(response);
-                            var respMessage = new ServiceBusMessage(respData) { SessionId = args.Message.SessionId };
-                            respMessage.ApplicationProperties[MessageTypeKey] = StreamingResponseType;
-                            var sender = _client!.CreateSender(args.Message.ReplyTo);
-                            await sender.SendMessageAsync(respMessage, _lifetimeCts.Token);
-
-                            if (onDone != null)
+                            if (!string.IsNullOrWhiteSpace(args.Message.ReplyTo))
                             {
-                                _ = Task.Run(async () =>
+                                var respData = CreateStreamingResponseData(response);
+                                var respMessage = new ServiceBusMessage(respData) { SessionId = args.Message.SessionId };
+                                respMessage.ApplicationProperties[MessageTypeKey] = StreamingResponseType;
+                                var sender = _client!.CreateSender(args.Message.ReplyTo);
+                                await sender.SendMessageAsync(respMessage, _lifetimeCts.Token);
+
+                                if (onDone != null)
                                 {
-                                    try
+                                    _ = Task.Run(async () =>
                                     {
-                                        await onDone.Invoke();
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.LogError(ex, "Received_StreamingRequest_FromServerAsync");
-                                    }
-                                });
+                                        try
+                                        {
+                                            await onDone.Invoke();
+                                        }
+                                        catch (Exception ex)
+                                        {
+                                            Logger.LogError(ex, "Received_StreamingRequest_FromServerAsync");
+                                        }
+                                    });
+                                }
+                            }
+                            if (response.IsCompleted || response.IsCancelled || response.Exception != null)
+                            {
+                                await UnRegisterAsyncEnumerableArgument(request.Routing, request.ArgumentIndex);
                             }
                         }
-                        if (response.IsCompleted || response.IsCancelled || response.Exception != null)
+                        finally
                         {
-                            await UnRegisterAsyncEnumerableArgument(request.Routing, request.ArgumentIndex);
+                            response.Dispose();
                         }
                         break;
                     case StreamingResponseType:
@@ -529,6 +536,7 @@ public abstract class AzureBaseBusConnection(
                         var streamingResp = BusStreamingResponseDtoSpanSerializer.ReadBusStreamingResponseDto(body, ref offset2, Config.MaxPackageSize ?? 512 * 1024);
                         var respKey = new RequestArgumentIndexStreamDto(streamingResp.Routing.RequestId, streamingResp.ArgumentIndex, streamingResp.StreamId);
                         if (StreamingResponseHandlers.TryGetValue(respKey, out var handler)) handler(streamingResp);
+                        else streamingResp.Dispose();
                         break;
                 }
             }
@@ -582,7 +590,7 @@ public abstract class AzureBaseBusConnection(
             {
                 var responseRouting = request.Routing with { FromBusConnectionId = BusConnectionId, To = BusToChoice.ToBusConnection, ToBusConnectionId = request.Routing.FromBusConnectionId };
                 var enumerable = Send_InvokeRequest_ToServiceAsync(request, timeoutCts.Token);
-                RegisterAsyncEnumerableArgument<byte[]>(request.Routing, -1, enumerable, static item => item, timeoutCts);
+                RegisterAsyncEnumerableArgument<PooledBuffer>(request.Routing, -1, enumerable, static item => item, timeoutCts);
                 ack = new BusInvokeRequestAckDto(responseRouting, true, false, null);
                 var ackData = CreateInvokeRequestAckData(ack);
                 var message = new ServiceBusMessage(ackData) { CorrelationId = correlationId, SessionId = sessionId };
@@ -651,7 +659,7 @@ public abstract class AzureBaseBusConnection(
         _activeRequests.TryRemove(routing.RequestId, out _);
     }
 
-    protected IAsyncEnumerable<T> RegisterRemoteAsyncEnumerableArgument<T>(BusRoutingDto routing, int argumentIndex, Func<byte[], T> deserializer, CancellationTokenSourceDispose timeoutCts)
+    protected IAsyncEnumerable<T> RegisterRemoteAsyncEnumerableArgument<T>(BusRoutingDto routing, int argumentIndex, Func<PooledBuffer, T> deserializer, CancellationTokenSourceDispose timeoutCts)
     {
         return new RemoteAsyncEnumerable<T>(
             timeoutCts: timeoutCts,
@@ -660,35 +668,38 @@ public abstract class AzureBaseBusConnection(
                 var key = new RequestArgumentIndexStreamDto(routing.RequestId, argumentIndex, streamId);
                 StreamingResponseHandlers.TryAdd(key, message =>
                 {
-                    // FIX 1: Als de zender actief heeft gecanceld, geef de TaskCanceledException direct door
-                    if (message.IsCancelled)
+                    using (message)
                     {
-                        enumerator.Complete(new TaskCanceledException(message.Exception?.Message ?? "De stream is gecanceld door de zender."));
-                        return;
-                    }
+                        // FIX 1: Als de zender actief heeft gecanceld, geef de TaskCanceledException direct door
+                        if (message.IsCancelled)
+                        {
+                            enumerator.Complete(new TaskCanceledException(message.Exception?.Message ?? "De stream is gecanceld door de zender."));
+                            return;
+                        }
 
-                    // FIX 2: Als de zender halverwege is gecrasht (ExceptionMessage ingevuld),
-                    // breek dan de lokale foreach af met een keiharde RemoteException!
-                    if (message.Exception != null)
-                    {
-                        enumerator.Complete(new RemoteException(message.Exception));
-                        return;
-                    }
+                        // FIX 2: Als de zender halverwege is gecrasht (ExceptionMessage ingevuld),
+                        // breek dan de lokale foreach af met een keiharde RemoteException!
+                        if (message.Exception != null)
+                        {
+                            enumerator.Complete(new RemoteException(message.Exception));
+                            return;
+                        }
 
-                    // Als de zender netjes klaar is
-                    if (message.IsCompleted)
-                    {
-                        enumerator.Complete();
-                        return;
-                    }
+                        // Als de zender netjes klaar is
+                        if (message.IsCompleted)
+                        {
+                            enumerator.Complete();
+                            return;
+                        }
 
-                    try
-                    {
-                        enumerator.Push(deserializer.Invoke(message.BinaryData));
-                    }
-                    catch (Exception ex)
-                    {
-                        enumerator.Complete(ex);
+                        try
+                        {
+                            enumerator.Push(deserializer.Invoke(message.BinaryData));
+                        }
+                        catch (Exception ex)
+                        {
+                            enumerator.Complete(ex);
+                        }
                     }
                 });
             },
@@ -719,7 +730,7 @@ public abstract class AzureBaseBusConnection(
                 StreamingResponseHandlers.TryRemove(key, out _);
             });
     }
-    public void RegisterAsyncEnumerableArgument<T>(BusRoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, byte[]> serializer, CancellationTokenSourceDispose timeoutCts)
+    public void RegisterAsyncEnumerableArgument<T>(BusRoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, PooledBuffer> serializer, CancellationTokenSourceDispose timeoutCts)
     {
         StreamingRequestHandlers.TryAdd(new RequestArgumentIndexDto(routing.RequestId, argumentIndex), new BusAsyncEnumerableRegistration<T>(async (activeStreams, streamId, cancelled, ct) =>
         {
@@ -761,7 +772,7 @@ public abstract class AzureBaseBusConnection(
                     isCompleted,
                     cancelled,
                     ex == null ? null : new ExceptionDto(ex),
-                    hasNext ? serializer(currentItem) : []);
+                    hasNext ? serializer(currentItem) : PooledBuffer.Empty);
                 if (isCompleted)
                     await Cleanup();
                 return new BusAsyncEnumerableRegistrationResponse(response, null);
@@ -777,7 +788,7 @@ public abstract class AzureBaseBusConnection(
                     true,
                     true,
                     new ExceptionDto(ex),
-                    []), null);
+                    PooledBuffer.Empty), null);
             }
             catch (Exception ex)
             {
@@ -790,7 +801,7 @@ public abstract class AzureBaseBusConnection(
                     true,
                     false,
                     new ExceptionDto(ex),
-                    []), null);
+                    PooledBuffer.Empty), null);
             }
             finally { if (entered) gate.Release(); }
         }));

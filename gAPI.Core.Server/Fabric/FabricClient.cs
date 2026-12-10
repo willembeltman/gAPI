@@ -380,7 +380,7 @@ public sealed class FabricClient
         {
             if (StreamingCache.StreamingResponseHandlers.TryRemove(key, out var handler))
             {
-                handler.Invoke(new StreamingHandler(true, true, new ExceptionDto("Connection failed"), []));
+                handler.Invoke(new StreamingHandler(true, true, new ExceptionDto("Connection failed"), PooledBuffer.Empty));
             }
         }
     }
@@ -790,51 +790,57 @@ public sealed class FabricClient
 
     private async Task Receive_FabricSendAndForgetRequest_FromFabricAsync(SendRequestDto message, CancellationToken connectionLifecycleCt)
     {
-        if (Logger.IsEnabled(LogLevel.Trace))
-            Logger.LogTrace("{now} Receive_FabricSendAndForgetRequest_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
-
-        // Routeren naar client(s)
-        foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
+        using (message)
         {
-            connectionLifecycleCt.ThrowIfCancellationRequested();
+            if (Logger.IsEnabled(LogLevel.Trace))
+                Logger.LogTrace("{now} Receive_FabricSendAndForgetRequest_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-            if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
-                message.Routing.IsNotAuthenticated && serviceSubscription.IsAuthenticated == true)
-                continue;
+            // Routeren naar client(s)
+            foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
+            {
+                connectionLifecycleCt.ThrowIfCancellationRequested();
 
-            await serviceSubscription.Connection.Send_FabricSendAndForgetRequest_ToClientAsync(message, connectionLifecycleCt);
+                if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
+                    message.Routing.IsNotAuthenticated && serviceSubscription.IsAuthenticated == true)
+                    continue;
+
+                await serviceSubscription.Connection.Send_FabricSendAndForgetRequest_ToClientAsync(message, connectionLifecycleCt);
+            }
         }
     }
 
     private async Task Receive_FabricSendRequest_FromFabricAsync(SendRequestDto message, CancellationToken connectionLifecycleCt)
     {
-        if (Logger.IsEnabled(LogLevel.Trace))
-            Logger.LogTrace("{now} Receive_FabricSendRequest_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
-
-        var ct = connectionLifecycleCt;
-        var called = false;
-
-        // Routeren naar client(s)
-        foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
+        using (message)
         {
-            ct.ThrowIfCancellationRequested();
+            if (Logger.IsEnabled(LogLevel.Trace))
+                Logger.LogTrace("{now} Receive_FabricSendRequest_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-            if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
-                message.Routing.IsNotAuthenticated && serviceSubscription.IsAuthenticated == true)
-                continue;
+            var ct = connectionLifecycleCt;
+            var called = false;
 
-            await serviceSubscription.Connection.Send_FabricSendRequest_ToClientAsync(message, ct);
-            called = true;
-        }
+            // Routeren naar client(s)
+            foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
+            {
+                ct.ThrowIfCancellationRequested();
 
-        if (!called)
-        {
-            await Sender.Send_SendRequestDone_ToFabricAsync(
-                new SendRequestDoneDto(
-                    message.Routing,
-                    false,
-                    message.Routing.ThrowIfNoReceiver ? new ExceptionDto("No receivers found", null, Environment.StackTrace) : null),
-                ct);
+                if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
+                    message.Routing.IsNotAuthenticated && serviceSubscription.IsAuthenticated == true)
+                    continue;
+
+                await serviceSubscription.Connection.Send_FabricSendRequest_ToClientAsync(message, ct);
+                called = true;
+            }
+
+            if (!called)
+            {
+                await Sender.Send_SendRequestDone_ToFabricAsync(
+                    new SendRequestDoneDto(
+                        message.Routing,
+                        false,
+                        message.Routing.ThrowIfNoReceiver ? new ExceptionDto("No receivers found", null, Environment.StackTrace) : null),
+                    ct);
+            }
         }
     }
     private async Task Receive_FabricSendRequestCancelled_FromFabricAsync(SendRequestCancelledDto message, CancellationToken connectionLifecycleCt)
@@ -872,34 +878,37 @@ public sealed class FabricClient
 
     private async Task Receive_FabricInvokeRequest_FromFabricAsync(InvokeRequestDto message, CancellationToken connectionLifecycleCt)
     {
-        if (Logger.IsEnabled(LogLevel.Trace))
-            Logger.LogTrace("{now} Receive_FabricInvokeRequest_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
-
-        var ct = connectionLifecycleCt;
-        var called = false;
-
-        // Routeren naar client(s)
-        foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
+        using (message)
         {
-            ct.ThrowIfCancellationRequested();
+            if (Logger.IsEnabled(LogLevel.Trace))
+                Logger.LogTrace("{now} Receive_FabricInvokeRequest_FromFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-            if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
-                message.Routing.IsNotAuthenticated && serviceSubscription.IsAuthenticated == true)
-                continue;
+            var ct = connectionLifecycleCt;
+            var called = false;
 
-            await serviceSubscription.Connection.Send_FabricInvokeRequest_ToClientAsync(message, ct);
-            called = true;
-        }
+            // Routeren naar client(s)
+            foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
+            {
+                ct.ThrowIfCancellationRequested();
 
-        if (!called)
-        {
-            await Sender.Send_InvokeRequestAck_ToFabricAsync(
-                new InvokeRequestAckDto(
-                    message.Routing,
-                    false,
-                    false,
-                    message.Routing.ThrowIfNoReceiver ? new ExceptionDto("No receivers found", null, null) : null),
-                ct);
+                if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
+                    message.Routing.IsNotAuthenticated && serviceSubscription.IsAuthenticated == true)
+                    continue;
+
+                await serviceSubscription.Connection.Send_FabricInvokeRequest_ToClientAsync(message, ct);
+                called = true;
+            }
+
+            if (!called)
+            {
+                await Sender.Send_InvokeRequestAck_ToFabricAsync(
+                    new InvokeRequestAckDto(
+                        message.Routing,
+                        false,
+                        false,
+                        message.Routing.ThrowIfNoReceiver ? new ExceptionDto("No receivers found", null, null) : null),
+                    ct);
+            }
         }
     }
     private async Task Receive_FabricInvokeRequestCancelled_FromFabricAsync(InvokeRequestCancelledDto message, CancellationToken connectionLifecycleCt)
@@ -983,7 +992,7 @@ public sealed class FabricClient
                         true,
                         false,
                         message.Routing.ThrowIfNoReceiver ? new ExceptionDto("No clients subscribed", null, Environment.StackTrace) : null,
-                        []),
+                        PooledBuffer.Empty),
                     ct);
         }
         else
@@ -992,7 +1001,14 @@ public sealed class FabricClient
             if (StreamingCache.StreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
             {
                 var response = await handler.Invoke(message.StreamId, false, ct);
-                await Sender.Send_StreamingResponse_ToFabricAsync(response.Response, ct);
+                try
+                {
+                    await Sender.Send_StreamingResponse_ToFabricAsync(response.Response, ct);
+                }
+                finally
+                {
+                    response.Response.Dispose();
+                }
                 if (response.Action != null)
                 {
                     _ = Task.Run(async () =>
@@ -1018,7 +1034,7 @@ public sealed class FabricClient
                         true,
                         false,
                         message.Routing.ThrowIfNoReceiver ? new ExceptionDto("No StreamingRequestHandlers found", null, null) : null,
-                        []),
+                        PooledBuffer.Empty),
                     ct);
             }
         }
@@ -1039,18 +1055,25 @@ public sealed class FabricClient
             {
                 responseHandler.Invoke(new StreamingHandler(message.IsCompleted, message.IsCancelled, message.Exception, message.BinaryData));
             }
+            else
+            {
+                message.Dispose();
+            }
         }
         else
         {
-            // Routeren naar client(s)
-            foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
+            using (message)
             {
-                ct.ThrowIfCancellationRequested();
-                if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
-                    message.Routing.IsNotAuthenticated && serviceSubscription.IsAuthenticated == true)
-                    continue;
+                // Routeren naar client(s)
+                foreach (var serviceSubscription in ServiceSubscriptions.GetServiceSubscriptions(message.Routing))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (message.Routing.IsAuthenticated && serviceSubscription.IsAuthenticated == false ||
+                        message.Routing.IsNotAuthenticated && serviceSubscription.IsAuthenticated == true)
+                        continue;
 
-                await serviceSubscription.Connection.Send_FabricStreamingResponse_ToClientAsync(message, ct);
+                    await serviceSubscription.Connection.Send_FabricStreamingResponse_ToClientAsync(message, ct);
+                }
             }
         }
     }
@@ -1145,7 +1168,10 @@ public sealed class FabricClient
     {
         if (UseFabric)
         {
-            await Sender.Send_StreamingResponse_ToFabricAsync(message, ct);
+            using (message)
+            {
+                await Sender.Send_StreamingResponse_ToFabricAsync(message, ct);
+            }
         }
         else
         {
@@ -1172,6 +1198,8 @@ public sealed class FabricClient
 
         if (StreamingCache.StreamingResponseHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex, message.StreamId), out var responseHandler))
             responseHandler.Invoke(new StreamingHandler(message.IsCompleted, message.IsCancelled, message.Exception, message.BinaryData));
+        else
+            message.Dispose();
     }
 
     //public async Task Handle_Log(LogDto log, CancellationToken connectionLifecycleCt)
@@ -1179,14 +1207,14 @@ public sealed class FabricClient
     //    await Sender.Send_Log_ToFabricAsync(log, connectionLifecycleCt);
     //}
 
-    public RemoteAsyncEnumerable<byte[]> RegisterRemoteAsyncEnumerableArgumentByte_ToClient(IServiceSubscription sseServiceSubscription, RoutingDto routing, int argumentIndex, CancellationTokenSourceDispose timeoutCts)
+    public RemoteAsyncEnumerable<PooledBuffer> RegisterRemoteAsyncEnumerableArgumentByte_ToClient(IServiceSubscription sseServiceSubscription, RoutingDto routing, int argumentIndex, CancellationTokenSourceDispose timeoutCts)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace(
                 "RegisterRemoteAsyncEnumerableArgumentByte({serviceId}, {methodId}, {requestId})",
                 routing.ServiceId, routing.MethodId, routing.RequestId);
 
-        return new RemoteAsyncEnumerable<byte[]>(
+        return new RemoteAsyncEnumerable<PooledBuffer>(
             timeoutCts: timeoutCts,
             construct: (streamId, enumerator, ct) =>
             {
@@ -1195,18 +1223,21 @@ public sealed class FabricClient
                 {
                     if (message.IsCancelled)
                     {
+                        message.Dispose();
                         enumerator.Complete(new TaskCanceledException(message.Exception?.Message));
                         return;
                     }
 
                     if (message.Exception != null)
                     {
+                        message.Dispose();
                         enumerator.Complete(new RemoteException(message.Exception));
                         return;
                     }
 
                     if (message.IsCompleted)
                     {
+                        message.Dispose();
                         enumerator.Complete();
                         return;
                     }
@@ -1259,7 +1290,7 @@ public sealed class FabricClient
         Timeouts.TryRemove(routing.RequestId, out _);
     }
 
-    public void RegisterAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, byte[]> serializer, CancellationTokenSourceDispose timeoutCts)
+    public void RegisterAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, PooledBuffer> serializer, CancellationTokenSourceDispose timeoutCts)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} RegisterAsyncEnumerableArgument({serviceId}, {methodId}, {requestId}, {argumentIndex})", DateTime.Now.ToString("HH:mm:ss.fff"), routing.ServiceId, routing.MethodId, routing.RequestId, argumentIndex);
@@ -1305,7 +1336,7 @@ public sealed class FabricClient
                             !hasNext,
                             cancelled,
                             null,
-                            hasNext ? serializer(stream.enumerator.Current) : []);
+                            hasNext ? serializer(stream.enumerator.Current) : PooledBuffer.Empty);
 
                         if (!hasNext)
                             await Cleanup();
@@ -1327,7 +1358,7 @@ public sealed class FabricClient
                             true,
                             true,
                             new ExceptionDto(ex),
-                            []), null);
+                            PooledBuffer.Empty), null);
                     }
                     catch (Exception ex)
                     {
@@ -1342,7 +1373,7 @@ public sealed class FabricClient
                             true,
                             false,
                             new ExceptionDto(ex),
-                            []), null);
+                            PooledBuffer.Empty), null);
                     }
                     finally
                     {
@@ -1361,14 +1392,14 @@ public sealed class FabricClient
             await registration.DisposeAsync();
     }
 
-    public RemoteAsyncEnumerable<byte[]> RegisterRemoteAsyncEnumerableArgumentByte(RoutingDto routing, int argumentIndex, CancellationTokenSourceDispose timeoutCts)
+    public RemoteAsyncEnumerable<PooledBuffer> RegisterRemoteAsyncEnumerableArgumentByte(RoutingDto routing, int argumentIndex, CancellationTokenSourceDispose timeoutCts)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace(
                 "RegisterRemoteAsyncEnumerableArgumentByte({serviceId}, {methodId}, {requestId})",
                 routing.ServiceId, routing.MethodId, routing.RequestId);
 
-        return new RemoteAsyncEnumerable<byte[]>(
+        return new RemoteAsyncEnumerable<PooledBuffer>(
             timeoutCts: timeoutCts,
             construct: (streamId, enumerator, ct) =>
             {
@@ -1377,18 +1408,21 @@ public sealed class FabricClient
                 {
                     if (message.IsCancelled)
                     {
+                        message.Dispose();
                         enumerator.Complete(new TaskCanceledException(message.Exception?.Message));
                         return;
                     }
 
                     if (message.Exception != null)
                     {
+                        message.Dispose();
                         enumerator.Complete(new RemoteException(message.Exception));
                         return;
                     }
 
                     if (message.IsCompleted)
                     {
+                        message.Dispose();
                         enumerator.Complete();
                         return;
                     }
@@ -1443,7 +1477,7 @@ public sealed class FabricClient
         }
     }
 
-    public Task SendFireAndForgetAsync(RoutingDto routing, byte[] data, CancellationToken ct)
+    public Task SendFireAndForgetAsync(RoutingDto routing, PooledBuffer data, CancellationToken ct)
     {
         if (LifeCycleCt == null)
             throw new Exception("FabricClient not initilazed");
@@ -1487,7 +1521,7 @@ public sealed class FabricClient
         }
     }
 
-    public Task SendAsync(RoutingDto routing, byte[] data, CancellationTokenSourceDispose timeoutCts)
+    public Task SendAsync(RoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose timeoutCts)
     {
         //if (Logger.IsEnabled(LogLevel.Trace))
         //    Logger.LogTrace("{now} SendAsync({serviceId}, {methodId}, {requestId})", DateTime.Now.ToString("HH:mm:ss.fff"), routing.ServiceId, routing.MethodId, routing.RequestId);
@@ -1588,7 +1622,7 @@ public sealed class FabricClient
         }
     }
 
-    public IAsyncEnumerable<byte[]> InvokeAsync(RoutingDto routing, byte[] data, CancellationTokenSourceDispose timeoutCts)
+    public IAsyncEnumerable<PooledBuffer> InvokeAsync(RoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose timeoutCts)
     {
         var request = new InvokeRequestDto(
             routing,
@@ -1599,7 +1633,7 @@ public sealed class FabricClient
         }
         return Handle_FabricInvokeRequest_ToFabricAsync(request, timeoutCts);
     }
-    private async IAsyncEnumerable<byte[]> Handle_FabricInvokeRequest_ToFabricAsync(InvokeRequestDto request, CancellationTokenSourceDispose timeoutCts)
+    private async IAsyncEnumerable<PooledBuffer> Handle_FabricInvokeRequest_ToFabricAsync(InvokeRequestDto request, CancellationTokenSourceDispose timeoutCts)
     {
         var ct = timeoutCts.Token;
         var completion = new TaskCompletionSource<InvokeRequestAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1619,6 +1653,7 @@ public sealed class FabricClient
         try
         {
             await Sender.Send_InvokeRequest_ToFabricAsync(request, ct);
+            request.Dispose();
 
             timeoutCts.Register(async () =>
             {
@@ -1658,7 +1693,7 @@ public sealed class FabricClient
             PendingInvokeRequestDones.TryRemove(request.Routing.RequestId, out _);
         }
     }
-    private async IAsyncEnumerable<byte[]> Handle_FabricInvokeRequest_ToClientAsync(InvokeRequestDto request, CancellationTokenSourceDispose timeoutCts)
+    private async IAsyncEnumerable<PooledBuffer> Handle_FabricInvokeRequest_ToClientAsync(InvokeRequestDto request, CancellationTokenSourceDispose timeoutCts)
     {
         var ct = timeoutCts.Token;
         var sseServiceSubscriptions = ServiceSubscriptions.GetServiceSubscriptions(request.Routing);

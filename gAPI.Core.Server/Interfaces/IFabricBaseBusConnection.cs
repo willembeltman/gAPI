@@ -10,5 +10,5 @@ public interface IFabricBaseBusConnection : IBaseBusConnection
 
     Task Send_FireAndForgetRequest_ToServiceAsync(BusSendRequestDto requestDto, CancellationToken ct);
     Task Send_SendRequest_ToServiceAsync(BusSendRequestDto requestDto, CancellationTokenSourceDispose timeoutCts);
-    IAsyncEnumerable<byte[]> Send_InvokeRequest_ToServiceAsync(BusInvokeRequestDto requestDto, CancellationTokenSourceDispose timeoutCts, CancellationToken ct);
+    IAsyncEnumerable<PooledBuffer> Send_InvokeRequest_ToServiceAsync(BusInvokeRequestDto requestDto, CancellationTokenSourceDispose timeoutCts, CancellationToken ct);
 }

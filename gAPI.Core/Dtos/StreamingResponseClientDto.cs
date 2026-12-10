@@ -1,4 +1,5 @@
 ﻿using gAPI.Core.Attributes;
+using gAPI.Core.Helpers;
 using gAPI.Core.Ids;
 
 namespace gAPI.Core.Dtos;
@@ -11,7 +12,7 @@ public record StreamingResponseClientDto(
     bool IsCompleted,
     bool Cancelled,
     ExceptionDto? Exception,
-    byte[] BinaryData,
+    PooledBuffer BinaryData,
     bool StateIsChanged,
     string? StateData)
     : StreamingResponseDto(Routing, ArgumentIndex, StreamId, IsCompleted, Cancelled, Exception, BinaryData);

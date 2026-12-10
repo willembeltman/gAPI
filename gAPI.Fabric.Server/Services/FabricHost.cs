@@ -101,7 +101,7 @@ public sealed class FabricHost : IActor
 
     public async Task Send_SendAndForgetRequest_ToApiAsync(SendRequestDto message, IActor actor)
     {
-        await Enqueue(writer =>
+        await EnqueueAndWait(writer =>
         {
             FabricConverter.WriteHostToClientMessageType(writer, FabricHostToClientMessageEnum.FabricSendAndForgetRequest);
             writer.Write(message);
@@ -110,7 +110,7 @@ public sealed class FabricHost : IActor
 
     public async Task Send_SendRequest_ToApiAsync(SendRequestDto message, IActor actor)
     {
-        await Enqueue(writer =>
+        await EnqueueAndWait(writer =>
         {
             FabricConverter.WriteHostToClientMessageType(writer, FabricHostToClientMessageEnum.FabricSendRequest);
             writer.Write(message);
@@ -135,7 +135,7 @@ public sealed class FabricHost : IActor
 
     public async Task Send_InvokeRequest_ToApiAsync(InvokeRequestDto message, IActor actor)
     {
-        await Enqueue(writer =>
+        await EnqueueAndWait(writer =>
         {
             FabricConverter.WriteHostToClientMessageType(writer, FabricHostToClientMessageEnum.FabricInvokeRequest);
             writer.Write(message);
@@ -168,7 +168,7 @@ public sealed class FabricHost : IActor
 
     public async Task Send_StreamingResponse_ToApiAsync(StreamingResponseDto message, IActor actor)
     {
-        await Enqueue(writer =>
+        await EnqueueAndWait(writer =>
         {
             FabricConverter.WriteHostToClientMessageType(writer, FabricHostToClientMessageEnum.StreamingResponse);
             writer.Write(message);
@@ -215,8 +215,17 @@ public sealed class FabricHost : IActor
             var previous = counter.BytesWritten;
             await foreach (var item in SendQueue.Reader.ReadAllAsync(Cts.Token))
             {
-                item.write(writer);
-                writer.Flush();
+                try
+                {
+                    item.write(writer);
+                    writer.Flush();
+                    item.Sent?.TrySetResult();
+                }
+                catch (Exception ex)
+                {
+                    item.Sent?.TrySetException(ex);
+                    throw;
+                }
                 if (Cts.IsCancellationRequested) break;
 
                 var size = counter.BytesWritten - previous;
@@ -231,12 +240,21 @@ public sealed class FabricHost : IActor
         }
         finally
         {
+            SendQueue.Writer.TryComplete();
+            while (SendQueue.Reader.TryRead(out var item))
+                item.Sent?.TrySetCanceled();
             Dispose();
         }
     }
     private async Task Enqueue(Action<BinaryWriter> write, IActor actor)
     {
         await SendQueue.Writer.WriteAsync(new(write, actor));
+    }
+    private async Task EnqueueAndWait(Action<BinaryWriter> write, IActor actor)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await SendQueue.Writer.WriteAsync(new(write, actor, completion), Cts.Token);
+        await completion.Task.WaitAsync(Cts.Token).ConfigureAwait(false);
     }
 
     private async Task ReceiveLoop()
@@ -272,7 +290,7 @@ public sealed class FabricHost : IActor
 
                     case FabricClientToHostMessageEnum.SendAndForgetRequest:
                         {
-                            var sendRequest = reader.ReadSendRequestDto(Manager.Config.MaxPackageSize ?? 512 * 1024);
+                            using var sendRequest = reader.ReadSendRequestDto(Manager.Config.MaxPackageSize ?? 512 * 1024);
                             var receiveSize = counter.BytesRead - previousBytesRead;
                             await Manager.Receive_SendAndForgetRequest_FromApiAsync(this, sendRequest, receiveSize, Cts.Token);
                         }
@@ -280,7 +298,7 @@ public sealed class FabricHost : IActor
 
                     case FabricClientToHostMessageEnum.SendRequest:
                         {
-                            var sendRequest = reader.ReadSendRequestDto(Manager.Config.MaxPackageSize ?? 512 * 1024);
+                            using var sendRequest = reader.ReadSendRequestDto(Manager.Config.MaxPackageSize ?? 512 * 1024);
                             var receiveSize = counter.BytesRead - previousBytesRead;
                             await Manager.Receive_SendRequest_FromApiAsync(this, sendRequest, receiveSize, Cts.Token);
                         }
@@ -301,7 +319,7 @@ public sealed class FabricHost : IActor
                         break;
                     case FabricClientToHostMessageEnum.InvokeRequest:
                         {
-                            var invokeRequest = reader.ReadInvokeRequestDto(Manager.Config.MaxPackageSize ?? 512 * 1024);
+                            using var invokeRequest = reader.ReadInvokeRequestDto(Manager.Config.MaxPackageSize ?? 512 * 1024);
                             var receiveSize = counter.BytesRead - previousBytesRead;
                             await Manager.Receive_InvokeRequest_FromApiAsync(this, invokeRequest, receiveSize, Cts.Token);
                         }
@@ -336,7 +354,7 @@ public sealed class FabricHost : IActor
                     //    break;
                     case FabricClientToHostMessageEnum.StreamingResponse:
                         {
-                            var streamingResponse = reader.ReadStreamingResponseDto(Manager.Config.MaxPackageSize ?? 512 * 1024);
+                            using var streamingResponse = reader.ReadStreamingResponseDto(Manager.Config.MaxPackageSize ?? 512 * 1024);
                             var receiveSize = counter.BytesRead - previousBytesRead;
                             await Manager.Receive_StreamingResponse_FromApiAsync(this, streamingResponse, receiveSize, Cts.Token);
                         }

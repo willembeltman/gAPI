@@ -138,7 +138,7 @@ public class ClientConnection
                         case "SendAndForget":
                             {
                                 var ___offset = 0;
-                                var ___span = new Span<byte>(___sendRequest.BinaryData);
+                                var ___span = ___sendRequest.BinaryData.Span;
                                 var message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssHubs)
                                 {
@@ -151,7 +151,7 @@ public class ClientConnection
                         case "Ping":
                             {
                                 var ___offset = 0;
-                                var ___span = new Span<byte>(___sendRequest.BinaryData);
+                                var ___span = ___sendRequest.BinaryData.Span;
                                 var v = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssHubs)
                                 {
@@ -163,7 +163,7 @@ public class ClientConnection
                         case "Pong":
                             {
                                 var ___offset = 0;
-                                var ___span = new Span<byte>(___sendRequest.BinaryData);
+                                var ___span = ___sendRequest.BinaryData.Span;
                                 var v = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssHubs)
                                 {
@@ -193,7 +193,7 @@ public class ClientConnection
                         case "Send":
                             {
                                 var ___offset = 0;
-                                var ___span = new Span<byte>(___sendRequest.BinaryData);
+                                var ___span = ___sendRequest.BinaryData.Span;
                                 var message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssHubs)
                                 {
@@ -205,7 +205,7 @@ public class ClientConnection
                             }
                         case "SendWithList":
                             {
-                                var ___span = new Span<byte>(___sendRequest.BinaryData);
+                                var ___span = ___sendRequest.BinaryData.Span;
                                 var list = RegisterRemoteAsyncEnumerableArgument<string>(___sendRequest.Routing, 0, IWssHub_SendWithList_0_Deserializer, ___timeoutCts);
                                 foreach (var client in WssHubs)
                                 {
@@ -222,7 +222,7 @@ public class ClientConnection
 
         throw new Exception($"Service \"{___sendRequest.Routing.ServiceId.Value}\" / Method \"{___sendRequest.Routing.MethodId.Value}\" not found");
     }
-    protected override async IAsyncEnumerable<byte[]> Send_InvokeRequest_ToServiceAsync(InvokeRequestDto ___invokeRequest, CancellationTokenSourceDispose ___timeoutCts, [EnumeratorCancellation] CancellationToken ___ct)
+    protected override async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> Send_InvokeRequest_ToServiceAsync(InvokeRequestDto ___invokeRequest, CancellationTokenSourceDispose ___timeoutCts, [EnumeratorCancellation] CancellationToken ___ct)
     {
         if (___Logger.IsEnabled(LogLevel.Trace))
             ___Logger.LogTrace("{now} Send_InvokeRequest_ToServiceAsync({___invokeRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___invokeRequest);
@@ -237,7 +237,7 @@ public class ClientConnection
                         case "InvokeList":
                             {
                                 var ___offset = 0;
-                                var ___span = new Span<byte>(___invokeRequest.BinaryData);
+                                var ___span = ___invokeRequest.BinaryData.Span;
                                 var name = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                                 foreach (var client in WssHubs)
                                 {
@@ -253,7 +253,7 @@ public class ClientConnection
                             yield break;
                         case "InvokeListWithList":
                             {
-                                var ___span = new Span<byte>(___invokeRequest.BinaryData);
+                                var ___span = ___invokeRequest.BinaryData.Span;
                                 var list = RegisterRemoteAsyncEnumerableArgument<string>(___invokeRequest.Routing, 0, IWssHub_InvokeListWithList_0_Deserializer, ___timeoutCts);
                                 foreach (var client in WssHubs)
                                 {
@@ -277,42 +277,60 @@ public class ClientConnection
     
 
 
-    public string IWssHub_SendWithList_0_Deserializer(byte[] value)
+    public string IWssHub_SendWithList_0_Deserializer(global::gAPI.Core.Helpers.PooledBuffer value)
     {
         var ___offset = 0;
-        var ___span = new Span<byte>(value);
+        var ___span = value.Span;
         return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
-    public byte[] IWssHub_InvokeList_Serializer(string value)
+    public global::gAPI.Core.Helpers.PooledBuffer IWssHub_InvokeList_Serializer(string value)
     {
         var ___offset = 0;
         
         StringSerializer.LengthString(ref ___offset, value);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        ___offset = 0;
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            // offset reset above
         
         StringSerializer.WriteString(ref ___span, ref ___offset, value);
-        return ___span.Slice(0, ___offset).ToArray();
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
-    public byte[] IWssHub_InvokeListWithList_Serializer(string value)
+    public global::gAPI.Core.Helpers.PooledBuffer IWssHub_InvokeListWithList_Serializer(string value)
     {
         var ___offset = 0;
         
         StringSerializer.LengthString(ref ___offset, value);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        ___offset = 0;
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            // offset reset above
         
         StringSerializer.WriteString(ref ___span, ref ___offset, value);
-        return ___span.Slice(0, ___offset).ToArray();
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
-    public string IWssHub_InvokeListWithList_0_Deserializer(byte[] value)
+    public string IWssHub_InvokeListWithList_0_Deserializer(global::gAPI.Core.Helpers.PooledBuffer value)
     {
         var ___offset = 0;
-        var ___span = new Span<byte>(value);
+        var ___span = value.Span;
         return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 

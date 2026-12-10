@@ -1,5 +1,6 @@
 using gAPI.Core.Attributes;
 using gAPI.Core.Dtos;
+using gAPI.Core.Helpers;
 using gAPI.Core.Ids;
 
 namespace gAPI.Core.Server.Dtos;
@@ -12,4 +13,7 @@ public record BusStreamingResponseDto(
     bool IsCompleted,
     bool IsCancelled,
     ExceptionDto? Exception,
-    byte[] BinaryData);
+    PooledBuffer BinaryData) : IDisposable
+{
+    public void Dispose() => BinaryData.Dispose();
+}

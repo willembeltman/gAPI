@@ -21,11 +21,11 @@ public interface IWssClientConnection
     void RegisterTimeout(RoutingDto routing, CancellationTokenSourceDispose cts);
     void UnRegisterTimeout(RoutingDto routing, CancellationTokenSourceDispose cts);
 
-    Task Send_FireAndForget_ToServerAsync(RoutingDto routing, byte[] data, CancellationToken ct);
-    Task Send_SendRequest_ToServerAsync(RoutingDto routing, byte[] data, CancellationTokenSourceDispose cts);
-    IAsyncEnumerable<byte[]> Send_InvokeRequest_ToServerAsync(RoutingDto routing, byte[] data, CancellationTokenSourceDispose cts, CancellationToken ct);
+    Task Send_FireAndForget_ToServerAsync(RoutingDto routing, PooledBuffer data, CancellationToken ct);
+    Task Send_SendRequest_ToServerAsync(RoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose cts);
+    IAsyncEnumerable<PooledBuffer> Send_InvokeRequest_ToServerAsync(RoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose cts, CancellationToken ct);
     
-    void RegisterAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, byte[]> serializer, CancellationTokenSourceDispose timoutCts);
+    void RegisterAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, PooledBuffer> serializer, CancellationTokenSourceDispose timoutCts);
     Task UnRegisterAsyncEnumerableArgument(RoutingDto routing, int argumentIndex);
 
     Task WaitForConnectionAsync(CancellationToken ct);

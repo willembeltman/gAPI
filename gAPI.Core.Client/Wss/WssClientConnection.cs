@@ -422,7 +422,7 @@ public abstract class WssClientConnection : IWssClientConnection
         {
             if (StreamingResponseHandlers.TryRemove(key, out var handler))
             {
-                try { handler.Invoke(new StreamingHandler(true, true, new ExceptionDto("Connection failed"), [])); }
+                try { handler.Invoke(new StreamingHandler(true, true, new ExceptionDto("Connection failed"), PooledBuffer.Empty)); }
                 catch (Exception ex) { Logger.LogWarning(ex, "Failed to notify WSS streaming response {RequestKey} of disconnect", key); }
             }
         }
@@ -1005,13 +1005,16 @@ public abstract class WssClientConnection : IWssClientConnection
 
     private async Task Received_FabricSendAndForgetRequest_FromServer(SendRequestClientDto message, CancellationToken connectionLifecycleCt)
     {
-        if (Logger.IsEnabled(LogLevel.Trace))
-            Logger.LogTrace("{now}: Received_SendAndForgetRequest_FromServer({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
+        using (message)
+        {
+            if (Logger.IsEnabled(LogLevel.Trace))
+                Logger.LogTrace("{now}: Received_SendAndForgetRequest_FromServer({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (message.StateIsChanged)
-            await HttpClient.UpdateStateDataAsync(message.StateData, connectionLifecycleCt);
+            if (message.StateIsChanged)
+                await HttpClient.UpdateStateDataAsync(message.StateData, connectionLifecycleCt);
 
-        await Send_SendAndForgetRequest_ToServiceAsync(message, connectionLifecycleCt);
+            await Send_SendAndForgetRequest_ToServiceAsync(message, connectionLifecycleCt);
+        }
     }
     private async Task Received_FabricSendAndForgetRequestCancelled_FromServer(SendRequestCancelledClientDto message, CancellationToken connectionLifecycleCt)
     {
@@ -1030,52 +1033,55 @@ public abstract class WssClientConnection : IWssClientConnection
 
     private async Task Received_FabricSendRequest_FromServer(SendRequestClientDto message, CancellationToken connectionLifecycleCt)
     {
-        if (Logger.IsEnabled(LogLevel.Trace))
-            Logger.LogTrace("{now}: Received_SendRequest_FromServer({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
-
-        var timeoutCts = new CancellationTokenSourceDispose(message.Routing.Timeout, connectionLifecycleCt);
-        if (IncomingTimeouts.TryAdd(message.Routing.RequestId, timeoutCts) == false)
+        using (message)
         {
-            Logger.LogError("Cannot add timeout");
-            return;
-        }
-        var ct = timeoutCts.Token;
+            if (Logger.IsEnabled(LogLevel.Trace))
+                Logger.LogTrace("{now}: Received_SendRequest_FromServer({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        try
-        {
-            if (message.StateIsChanged)
-                await HttpClient.UpdateStateDataAsync(message.StateData, ct);
+            var timeoutCts = new CancellationTokenSourceDispose(message.Routing.Timeout, connectionLifecycleCt);
+            if (IncomingTimeouts.TryAdd(message.Routing.RequestId, timeoutCts) == false)
+            {
+                Logger.LogError("Cannot add timeout");
+                return;
+            }
+            var ct = timeoutCts.Token;
 
-            await Send_SendRequest_ToServiceAsync(message, timeoutCts);
+            try
+            {
+                if (message.StateIsChanged)
+                    await HttpClient.UpdateStateDataAsync(message.StateData, ct);
 
-            var stateIsChanged = HttpClient.IsStateDataChanged();
-            var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
-            await Sender.Send_SendRequestDone_ToServerAsync(
-                new SendRequestDoneClientDto(
-                    message.Routing,
-                    false,
-                    null,
-                    stateIsChanged,
-                    stateData
-                ), ct);
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Received_FabricSendRequest_FromServer");
+                await Send_SendRequest_ToServiceAsync(message, timeoutCts);
 
-            var stateIsChanged = HttpClient.IsStateDataChanged();
-            var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
-            await Sender.Send_SendRequestDone_ToServerAsync(
-                new SendRequestDoneClientDto(
-                    message.Routing,
-                    false,
-                    new ExceptionDto(ex),
-                    stateIsChanged,
-                    stateData
-                ), ct);
+                var stateIsChanged = HttpClient.IsStateDataChanged();
+                var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
+                await Sender.Send_SendRequestDone_ToServerAsync(
+                    new SendRequestDoneClientDto(
+                        message.Routing,
+                        false,
+                        null,
+                        stateIsChanged,
+                        stateData
+                    ), ct);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Received_FabricSendRequest_FromServer");
 
-            timeoutCts.Dispose();
-            IncomingTimeouts.TryRemove(message.Routing.RequestId, out _);
+                var stateIsChanged = HttpClient.IsStateDataChanged();
+                var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
+                await Sender.Send_SendRequestDone_ToServerAsync(
+                    new SendRequestDoneClientDto(
+                        message.Routing,
+                        false,
+                        new ExceptionDto(ex),
+                        stateIsChanged,
+                        stateData
+                    ), ct);
+
+                timeoutCts.Dispose();
+                IncomingTimeouts.TryRemove(message.Routing.RequestId, out _);
+            }
         }
     }
     private async Task Received_FabricSendRequestCancelled_FromServer(SendRequestCancelledClientDto message, CancellationToken connectionLifecycleCt)
@@ -1136,6 +1142,7 @@ public abstract class WssClientConnection : IWssClientConnection
         if (IncomingTimeouts.TryAdd(message.Routing.RequestId, timeoutCts) == false)
         {
             Logger.LogError("Cannot add subscription");
+            message.Dispose();
             return;
         }
         var ct = timeoutCts.Token;
@@ -1153,6 +1160,7 @@ public abstract class WssClientConnection : IWssClientConnection
                 timeoutCts: timeoutCts,
                 onDone: async () =>
                 {
+                    message.Dispose();
                     IncomingTimeouts.TryRemove(message.Routing.RequestId, out _);
                     await UnRegisterAsyncEnumerableArgument(message.Routing, -1);
 
@@ -1198,6 +1206,7 @@ public abstract class WssClientConnection : IWssClientConnection
 
             timeoutCts.Dispose();
             IncomingTimeouts.TryRemove(message.Routing.RequestId, out _);
+            message.Dispose();
         }
         catch (Exception ex)
         {
@@ -1217,6 +1226,7 @@ public abstract class WssClientConnection : IWssClientConnection
 
             timeoutCts.Dispose();
             IncomingTimeouts.TryRemove(message.Routing.RequestId, out _);
+            message.Dispose();
         }
     }
     private async Task Received_FabricInvokeRequestCancelled_FromServerAsync(InvokeRequestCancelledClientDto message, CancellationToken connectionLifecycleCt)
@@ -1303,7 +1313,14 @@ public abstract class WssClientConnection : IWssClientConnection
         if (StreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
         {
             var response = await handler.Invoke(message.StreamId, message.Cancelled, ct);
-            await Sender.Send_StreamingResponse_ToServerAsync(response.Response, ct);
+            try
+            {
+                await Sender.Send_StreamingResponse_ToServerAsync(response.Response, ct);
+            }
+            finally
+            {
+                response.Response.Dispose();
+            }
             if (response.Action != null)
             {
                 _ = Task.Run(async () =>
@@ -1338,6 +1355,8 @@ public abstract class WssClientConnection : IWssClientConnection
                     message.Cancelled,
                     message.Exception,
                     message.BinaryData));
+        else
+            message.Dispose();
     }
 
     private async Task Received_FabricStreamingRequest_FromServerAsync(StreamingRequestClientDto message, CancellationToken connectionLifecycleCt)
@@ -1352,7 +1371,14 @@ public abstract class WssClientConnection : IWssClientConnection
         if (StreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
         {
             var response = await handler.Invoke(message.StreamId, message.Cancelled, ct);
-            await Sender.Send_FabricStreamingResponse_ToServerAsync(response.Response, ct);
+            try
+            {
+                await Sender.Send_FabricStreamingResponse_ToServerAsync(response.Response, ct);
+            }
+            finally
+            {
+                response.Response.Dispose();
+            }
             if (response.Action != null)
             {
                 _ = Task.Run(async () =>
@@ -1412,7 +1438,7 @@ public abstract class WssClientConnection : IWssClientConnection
     protected abstract Task Send_SendRequest_ToServiceAsync(
         SendRequestDto sendRequest,
         CancellationTokenSourceDispose timeoutCts);
-    protected abstract IAsyncEnumerable<byte[]> Send_InvokeRequest_ToServiceAsync(
+    protected abstract IAsyncEnumerable<PooledBuffer> Send_InvokeRequest_ToServiceAsync(
         InvokeRequestDto invokeRequest,
         CancellationTokenSourceDispose timeoutCts,
         CancellationToken ct);
@@ -1430,7 +1456,7 @@ public abstract class WssClientConnection : IWssClientConnection
         OutgoingTimeouts.TryRemove(routing.RequestId, out _);
     }
 
-    public async Task Send_FireAndForget_ToServerAsync(RoutingDto routing, byte[] data, CancellationToken ct)
+    public async Task Send_FireAndForget_ToServerAsync(RoutingDto routing, PooledBuffer data, CancellationToken ct)
     {
         try
         {
@@ -1451,7 +1477,7 @@ public abstract class WssClientConnection : IWssClientConnection
             throw;
         }
     }
-    public async Task Send_SendRequest_ToServerAsync(RoutingDto routing, byte[] data, CancellationTokenSourceDispose timeoutCts)
+    public async Task Send_SendRequest_ToServerAsync(RoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose timeoutCts)
     {
         var completion = new TaskCompletionSource<SendRequestDoneClientDto>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (PendingSendRequests.TryAdd(routing.RequestId, completion) == false)
@@ -1504,7 +1530,7 @@ public abstract class WssClientConnection : IWssClientConnection
             PendingSendRequests.TryRemove(routing.RequestId, out _);
         }
     }
-    public async IAsyncEnumerable<byte[]> Send_InvokeRequest_ToServerAsync(RoutingDto routing, byte[] data, CancellationTokenSourceDispose timeoutCts, [EnumeratorCancellation] CancellationToken ct)
+    public async IAsyncEnumerable<PooledBuffer> Send_InvokeRequest_ToServerAsync(RoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose timeoutCts, [EnumeratorCancellation] CancellationToken ct)
     {
         var completion = new TaskCompletionSource<InvokeRequestAckClientDto>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (PendingInvokeRequestAcks.TryAdd(routing.RequestId, completion) == false)
@@ -1527,6 +1553,7 @@ public abstract class WssClientConnection : IWssClientConnection
             var invokeRequest = new InvokeRequestClientDto(routing, data, stateIsChanged, stateData);
 
             await Sender.Send_InvokeRequest_ToServerAsync(invokeRequest, ct);
+            invokeRequest.Dispose();
 
             timeoutCts.Register(async () =>
             {
@@ -1596,7 +1623,7 @@ public abstract class WssClientConnection : IWssClientConnection
         }
     }
 
-    protected IAsyncEnumerable<byte[]> RegisterRemoteAsyncEnumerableArgumentByte(RoutingDto routing, int argumentIndex, CancellationTokenSourceDispose timeoutCts)
+    protected IAsyncEnumerable<PooledBuffer> RegisterRemoteAsyncEnumerableArgumentByte(RoutingDto routing, int argumentIndex, CancellationTokenSourceDispose timeoutCts)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace(
@@ -1604,27 +1631,30 @@ public abstract class WssClientConnection : IWssClientConnection
                 routing.ServiceId, routing.MethodId, routing.RequestId,
                 argumentIndex);
 
-        return new RemoteAsyncEnumerable<byte[]>(
+        return new RemoteAsyncEnumerable<PooledBuffer>(
             timeoutCts: timeoutCts,
-            construct: (StreamId streamId, IRemoteAsyncEnumerator<byte[]> enumerator, CancellationToken ct) =>
+            construct: (StreamId streamId, IRemoteAsyncEnumerator<PooledBuffer> enumerator, CancellationToken ct) =>
             {
                 var key = new RequestArgumentIndexStreamDto(routing.RequestId, argumentIndex, streamId);
                 StreamingResponseHandlers.TryAdd(key, message =>
                 {
                     if (message.IsCancelled)
                     {
+                        message.Dispose();
                         enumerator.Complete(new TaskCanceledException(message.Exception?.Message));
                         return;
                     }
 
                     if (message.Exception != null)
                     {
+                        message.Dispose();
                         enumerator.Complete(new RemoteException(message.Exception));
                         return;
                     }
 
                     if (message.IsCompleted)
                     {
+                        message.Dispose();
                         enumerator.Complete();
                         return;
                     }
@@ -1633,7 +1663,7 @@ public abstract class WssClientConnection : IWssClientConnection
                 });
             },
 
-            requestNext: (StreamId streamId, IRemoteAsyncEnumerator<byte[]> enumerator, CancellationToken ct) =>
+            requestNext: (StreamId streamId, IRemoteAsyncEnumerator<PooledBuffer> enumerator, CancellationToken ct) =>
             {
                 return Send_StreamingRequest_ToServerAsync(
                     routing,
@@ -1643,7 +1673,7 @@ public abstract class WssClientConnection : IWssClientConnection
                     ct);
             },
 
-            cancelled: (StreamId streamId, IRemoteAsyncEnumerator<byte[]> enumerator) =>
+            cancelled: (StreamId streamId, IRemoteAsyncEnumerator<PooledBuffer> enumerator) =>
             {
                 return Send_StreamingRequest_ToServerAsync(
                     routing,
@@ -1663,7 +1693,7 @@ public abstract class WssClientConnection : IWssClientConnection
                 StreamingResponseHandlers.TryRemove(key, out _);
             });
     }
-    protected IAsyncEnumerable<T> RegisterRemoteAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, Func<byte[], T> deserializer, CancellationTokenSourceDispose timeoutCts)
+    protected IAsyncEnumerable<T> RegisterRemoteAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, Func<PooledBuffer, T> deserializer, CancellationTokenSourceDispose timeoutCts)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} RegisterRemoteAsyncEnumerableArgument({serviceId}, {methodId}, {requestId}, {argumentIndex})", DateTime.Now.ToString("HH:mm:ss.fff"), routing.ServiceId, routing.MethodId, routing.RequestId, argumentIndex);
@@ -1675,32 +1705,35 @@ public abstract class WssClientConnection : IWssClientConnection
                 var key = new RequestArgumentIndexStreamDto(routing.RequestId, argumentIndex, streamId);
                 StreamingResponseHandlers.TryAdd(key, message =>
                 {
-                    if (message.IsCancelled)
+                    using (message)
                     {
-                        enumerator.Complete(new TaskCanceledException(message.Exception?.Message));
-                        return;
-                    }
+                        if (message.IsCancelled)
+                        {
+                            enumerator.Complete(new TaskCanceledException(message.Exception?.Message));
+                            return;
+                        }
 
-                    if (message.Exception != null)
-                    {
-                        enumerator.Complete(new RemoteException(message.Exception));
-                        return;
-                    }
+                        if (message.Exception != null)
+                        {
+                            enumerator.Complete(new RemoteException(message.Exception));
+                            return;
+                        }
 
-                    if (message.IsCompleted)
-                    {
-                        enumerator.Complete();
-                        return;
-                    }
+                        if (message.IsCompleted)
+                        {
+                            enumerator.Complete();
+                            return;
+                        }
 
-                    try
-                    {
-                        enumerator.Push(deserializer.Invoke(message.BinaryData));
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.LogError(ex, "RegisterRemoteAsyncEnumerableArgument");
-                        enumerator.Complete(ex);
+                        try
+                        {
+                            enumerator.Push(deserializer.Invoke(message.BinaryData));
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.LogError(ex, "RegisterRemoteAsyncEnumerableArgument");
+                            enumerator.Complete(ex);
+                        }
                     }
                 });
             },
@@ -1732,7 +1765,7 @@ public abstract class WssClientConnection : IWssClientConnection
             });
     }
 
-    public void RegisterAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, byte[]> serializer, CancellationTokenSourceDispose timeoutCts)
+    public void RegisterAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, PooledBuffer> serializer, CancellationTokenSourceDispose timeoutCts)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} RegisterAsyncEnumerableArgument({serviceId}, {methodId}, {requestId}, {argumentIndex})", DateTime.Now.ToString("HH:mm:ss.fff"), routing.ServiceId, routing.MethodId, routing.RequestId, argumentIndex);
@@ -1788,7 +1821,7 @@ public abstract class WssClientConnection : IWssClientConnection
                     !hasNext,
                     cancelled,
                     null,
-                    hasNext ? serializer(enumerator.Current) : [],
+                    hasNext ? serializer(enumerator.Current) : PooledBuffer.Empty,
                     stateIsChanged,
                     stateData);
 
@@ -1816,7 +1849,7 @@ public abstract class WssClientConnection : IWssClientConnection
                     true,
                     true,
                     new ExceptionDto(ex),
-                    [],
+                    PooledBuffer.Empty,
                     stateIsChanged,
                     stateData), null);
             }
@@ -1837,7 +1870,7 @@ public abstract class WssClientConnection : IWssClientConnection
                     true,
                     false,
                     new ExceptionDto(ex),
-                    [],
+                    PooledBuffer.Empty,
                     stateIsChanged,
                     stateData), null);
             }
@@ -1848,13 +1881,13 @@ public abstract class WssClientConnection : IWssClientConnection
             }
         }));
     }
-    public void RegisterAsyncEnumerableArgumentByte(RoutingDto routing, int argumentIndex, IAsyncEnumerable<byte[]> source, CancellationTokenSourceDispose timeoutCts, Func<Task> onDone)
+    public void RegisterAsyncEnumerableArgumentByte(RoutingDto routing, int argumentIndex, IAsyncEnumerable<PooledBuffer> source, CancellationTokenSourceDispose timeoutCts, Func<Task> onDone)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} RegisterAsyncEnumerableArgument({serviceId}, {methodId}, {requestId}, {argumentIndex})", DateTime.Now.ToString("HH:mm:ss.fff"), routing.ServiceId, routing.MethodId, routing.RequestId, argumentIndex);
 
-        StreamingRequestHandlers.TryAdd(new(routing.RequestId, argumentIndex), new AsyncEnumerableRegistration<byte[]>(async (
-            ConcurrentDictionary<StreamId, AsyncEnumerableRegistrationInstance<byte[]>> activeStreams,
+        StreamingRequestHandlers.TryAdd(new(routing.RequestId, argumentIndex), new AsyncEnumerableRegistration<PooledBuffer>(async (
+            ConcurrentDictionary<StreamId, AsyncEnumerableRegistrationInstance<PooledBuffer>> activeStreams,
             StreamId streamId,
             bool cancelled,
             CancellationToken ct) =>
@@ -1864,7 +1897,7 @@ public abstract class WssClientConnection : IWssClientConnection
                 _ =>
                 {
                     var cts = CancellationTokenSource.CreateLinkedTokenSource(timeoutCts.Token);
-                    return new AsyncEnumerableRegistrationInstance<byte[]>(
+                    return new AsyncEnumerableRegistrationInstance<PooledBuffer>(
                         source.GetAsyncEnumerator(cts.Token),
                         new SemaphoreSlim(1, 1),
                         cts);
@@ -1902,7 +1935,7 @@ public abstract class WssClientConnection : IWssClientConnection
                     !hasNext,
                     cancelled,
                     null,
-                    hasNext ? enumerator.Current : [],
+                    hasNext ? enumerator.Current : PooledBuffer.Empty,
                     stateIsChanged,
                     stateData);
 
@@ -1930,7 +1963,7 @@ public abstract class WssClientConnection : IWssClientConnection
                     true,
                     true,
                     new ExceptionDto(ex),
-                    [],
+                    PooledBuffer.Empty,
                     stateIsChanged,
                     stateData), onDone);
             }
@@ -1951,7 +1984,7 @@ public abstract class WssClientConnection : IWssClientConnection
                     true,
                     false,
                     new ExceptionDto(ex),
-                    [],
+                    PooledBuffer.Empty,
                     stateIsChanged,
                     stateData), onDone);
             }

@@ -63,7 +63,7 @@ public class WssBusClient(
 
             try
             {
-                var ___payload = ___SendAndForget_Serializer(
+                using var ___payload = ___SendAndForget_Serializer(
                     message);
 
                 await ___busConnection.SendFireAndForgetAsync(
@@ -91,18 +91,26 @@ public class WssBusClient(
             ___Logger.LogError(ex, "Exception caught in generated server async void method for WriteLine");
         }
     }
-    private byte[] ___SendAndForget_Serializer(string message)
+    private global::gAPI.Core.Helpers.PooledBuffer ___SendAndForget_Serializer(string message)
     {
         var ___offset = 0;
         StringSerializer.LengthString(ref ___offset, message);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        var ___length = ___offset;
-        ___offset = 0;
-        StringSerializer.WriteString(ref ___span, ref ___offset, message);
-        if (___length != ___offset)
-            throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
-        return ___buffer;
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            StringSerializer.WriteString(ref ___span, ref ___offset, message);
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
     public async Task Send(string message, CancellationToken ct)
@@ -129,7 +137,7 @@ public class WssBusClient(
             ___routing, 
             ___timeoutCts);
 
-        var ___payload = ___Send_Serializer(
+        using var ___payload = ___Send_Serializer(
             message);
         
         
@@ -145,18 +153,26 @@ public class WssBusClient(
             ___busConnection.UnRegisterTimeout(___routing, ___timeoutCts);
         }
     }
-    private byte[] ___Send_Serializer(string message)
+    private global::gAPI.Core.Helpers.PooledBuffer ___Send_Serializer(string message)
     {
         var ___offset = 0;
         StringSerializer.LengthString(ref ___offset, message);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        var ___length = ___offset;
-        ___offset = 0;
-        StringSerializer.WriteString(ref ___span, ref ___offset, message);
-        if (___length != ___offset)
-            throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
-        return ___buffer;
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            StringSerializer.WriteString(ref ___span, ref ___offset, message);
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
     public async Task SendWithList(IAsyncEnumerable<string> test, CancellationToken ct)
@@ -183,7 +199,7 @@ public class WssBusClient(
             ___routing, 
             ___timeoutCts);
 
-        var ___payload = ___SendWithList_Serializer();
+        using var ___payload = ___SendWithList_Serializer();
         
         ___busConnection.RegisterAsyncEnumerableArgument(___routing, 0, test, ___SendWithList_0_Serializer, ___timeoutCts);
         
@@ -200,21 +216,29 @@ public class WssBusClient(
             ___busConnection.UnRegisterTimeout(___routing, ___timeoutCts);
         }
     }
-    private byte[] ___SendWithList_Serializer()
+    private global::gAPI.Core.Helpers.PooledBuffer ___SendWithList_Serializer()
     {
-        return [];
+        return global::gAPI.Core.Helpers.PooledBuffer.Empty;
     }
-    private byte[] ___SendWithList_0_Serializer(string value)
+    private global::gAPI.Core.Helpers.PooledBuffer ___SendWithList_0_Serializer(string value)
     {
         var ___offset = 0;
         
         StringSerializer.LengthString(ref ___offset, value);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        ___offset = 0;
-        
-        StringSerializer.WriteString(ref ___span, ref ___offset, value);
-        return ___span.Slice(0, ___offset).ToArray();
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            StringSerializer.WriteString(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
     public async Task<string> InvokeTask(string name, CancellationToken ct)
@@ -239,7 +263,7 @@ public class WssBusClient(
         );
         ___busConnection.RegisterTimeout(___routing, ___timeoutCts);
 
-        var ___payload = ___InvokeTask_Serializer(
+        using var ___payload = ___InvokeTask_Serializer(
             name);
         
        
@@ -253,14 +277,17 @@ public class WssBusClient(
 
             await foreach (var ___response in ___responses)
             {
-                if (___ct.IsCancellationRequested)
-                    throw new TaskCanceledException();
-                
-                ___timeoutCts.CancelAfter(___timeOut.Value);
+                using (___response)
+                {
+                    if (___ct.IsCancellationRequested)
+                        throw new TaskCanceledException();
+                    
+                    ___timeoutCts.CancelAfter(___timeOut.Value);
 
-                var ___offset = 0;
-                var ___span = new Span<byte>(___response);
-                return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                    var ___offset = 0;
+                    var ___span = ___response.Span;
+                    return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                }
             }
         }
         finally
@@ -271,18 +298,26 @@ public class WssBusClient(
             throw new KeyNotFoundException();
         return default!;
     }
-    private byte[] ___InvokeTask_Serializer(string name)
+    private global::gAPI.Core.Helpers.PooledBuffer ___InvokeTask_Serializer(string name)
     {
         var ___offset = 0;
         StringSerializer.LengthString(ref ___offset, name);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        var ___length = ___offset;
-        ___offset = 0;
-        StringSerializer.WriteString(ref ___span, ref ___offset, name);
-        if (___length != ___offset)
-            throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
-        return ___buffer;
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            StringSerializer.WriteString(ref ___span, ref ___offset, name);
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
     public async Task<string> InvokeTaskWithList(IAsyncEnumerable<string> list, CancellationToken ct)
@@ -307,7 +342,7 @@ public class WssBusClient(
         );
         ___busConnection.RegisterTimeout(___routing, ___timeoutCts);
 
-        var ___payload = ___InvokeTaskWithList_Serializer();
+        using var ___payload = ___InvokeTaskWithList_Serializer();
         
         ___busConnection.RegisterAsyncEnumerableArgument(___routing, 0, list, ___InvokeTaskWithList_0_Serializer, ___timeoutCts);
        
@@ -321,14 +356,17 @@ public class WssBusClient(
 
             await foreach (var ___response in ___responses)
             {
-                if (___ct.IsCancellationRequested)
-                    throw new TaskCanceledException();
-                
-                ___timeoutCts.CancelAfter(___timeOut.Value);
+                using (___response)
+                {
+                    if (___ct.IsCancellationRequested)
+                        throw new TaskCanceledException();
+                    
+                    ___timeoutCts.CancelAfter(___timeOut.Value);
 
-                var ___offset = 0;
-                var ___span = new Span<byte>(___response);
-                return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                    var ___offset = 0;
+                    var ___span = ___response.Span;
+                    return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                }
             }
         }
         finally
@@ -340,21 +378,29 @@ public class WssBusClient(
             throw new KeyNotFoundException();
         return default!;
     }
-    private byte[] ___InvokeTaskWithList_Serializer()
+    private global::gAPI.Core.Helpers.PooledBuffer ___InvokeTaskWithList_Serializer()
     {
-        return [];
+        return global::gAPI.Core.Helpers.PooledBuffer.Empty;
     }
-    private byte[] ___InvokeTaskWithList_0_Serializer(string value)
+    private global::gAPI.Core.Helpers.PooledBuffer ___InvokeTaskWithList_0_Serializer(string value)
     {
         var ___offset = 0;
         
         StringSerializer.LengthString(ref ___offset, value);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        ___offset = 0;
-        
-        StringSerializer.WriteString(ref ___span, ref ___offset, value);
-        return ___span.Slice(0, ___offset).ToArray();
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            StringSerializer.WriteString(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
     public async IAsyncEnumerable<string> InvokeList(string name, [EnumeratorCancellation] CancellationToken ct)
@@ -379,7 +425,7 @@ public class WssBusClient(
         );
         ___busConnection.RegisterTimeout(___routing, ___timeoutCts);
        
-        var ___payload = ___InvokeList_Serializer(
+        using var ___payload = ___InvokeList_Serializer(
             name);
         
        
@@ -394,28 +440,44 @@ public class WssBusClient(
             await foreach (var ___response in ___responses)
             {
                 if (___ct.IsCancellationRequested)
+                {
+                    ___response.Dispose();
                     yield break;
+                }
                 
                 ___timeoutCts.CancelAfter(___timeOut.Value);
 
-                var ___offset = 0;
-                var ___span = new Span<byte>(___response);
-                yield return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                string ___result;
+                using (___response)
+                {
+                    var ___offset = 0;
+                    var ___span = ___response.Span;
+                    ___result = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                }
+                yield return ___result;
             }
         }
     }
-    private byte[] ___InvokeList_Serializer(string name)
+    private global::gAPI.Core.Helpers.PooledBuffer ___InvokeList_Serializer(string name)
     {
         var ___offset = 0;
         StringSerializer.LengthString(ref ___offset, name);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        var ___length = ___offset;
-        ___offset = 0;
-        StringSerializer.WriteString(ref ___span, ref ___offset, name);
-        if (___length != ___offset)
-            throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
-        return ___buffer;
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            StringSerializer.WriteString(ref ___span, ref ___offset, name);
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
     public async IAsyncEnumerable<string> InvokeListWithList(IAsyncEnumerable<string> list, [EnumeratorCancellation] CancellationToken ct)
@@ -440,7 +502,7 @@ public class WssBusClient(
         );
         ___busConnection.RegisterTimeout(___routing, ___timeoutCts);
        
-        var ___payload = ___InvokeListWithList_Serializer();
+        using var ___payload = ___InvokeListWithList_Serializer();
         
         ___busConnection.RegisterAsyncEnumerableArgument(___routing, 0, list, ___InvokeListWithList_0_Serializer, ___timeoutCts);
        
@@ -456,13 +518,21 @@ public class WssBusClient(
             await foreach (var ___response in ___responses)
             {
                 if (___ct.IsCancellationRequested)
+                {
+                    ___response.Dispose();
                     yield break;
+                }
                 
                 ___timeoutCts.CancelAfter(___timeOut.Value);
 
-                var ___offset = 0;
-                var ___span = new Span<byte>(___response);
-                yield return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                string ___result;
+                using (___response)
+                {
+                    var ___offset = 0;
+                    var ___span = ___response.Span;
+                    ___result = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                }
+                yield return ___result;
             }
         }
         finally
@@ -471,21 +541,29 @@ public class WssBusClient(
             ___busConnection.UnRegisterTimeout(___routing, ___timeoutCts);
         }
     }
-    private byte[] ___InvokeListWithList_Serializer()
+    private global::gAPI.Core.Helpers.PooledBuffer ___InvokeListWithList_Serializer()
     {
-        return [];
+        return global::gAPI.Core.Helpers.PooledBuffer.Empty;
     }
-    private byte[] ___InvokeListWithList_0_Serializer(string value)
+    private global::gAPI.Core.Helpers.PooledBuffer ___InvokeListWithList_0_Serializer(string value)
     {
         var ___offset = 0;
         
         StringSerializer.LengthString(ref ___offset, value);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        ___offset = 0;
-        
-        StringSerializer.WriteString(ref ___span, ref ___offset, value);
-        return ___span.Slice(0, ___offset).ToArray();
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            StringSerializer.WriteString(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
     public async Task StartServiceTests(SessionId sessionId, CancellationToken ct)
@@ -512,7 +590,7 @@ public class WssBusClient(
             ___routing, 
             ___timeoutCts);
 
-        var ___payload = ___StartServiceTests_Serializer(
+        using var ___payload = ___StartServiceTests_Serializer(
             sessionId);
         
         
@@ -528,18 +606,26 @@ public class WssBusClient(
             ___busConnection.UnRegisterTimeout(___routing, ___timeoutCts);
         }
     }
-    private byte[] ___StartServiceTests_Serializer(SessionId sessionId)
+    private global::gAPI.Core.Helpers.PooledBuffer ___StartServiceTests_Serializer(SessionId sessionId)
     {
         var ___offset = 0;
         SessionIdSpanSerializer.Length(ref ___offset, sessionId);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        var ___length = ___offset;
-        ___offset = 0;
-        SessionIdSpanSerializer.Write(ref ___span, ref ___offset, sessionId);
-        if (___length != ___offset)
-            throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
-        return ___buffer;
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            SessionIdSpanSerializer.Write(ref ___span, ref ___offset, sessionId);
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
     public async void Pong(string v)
@@ -571,7 +657,7 @@ public class WssBusClient(
 
             try
             {
-                var ___payload = ___Pong_Serializer(
+                using var ___payload = ___Pong_Serializer(
                     v);
 
                 await ___busConnection.SendFireAndForgetAsync(
@@ -599,18 +685,26 @@ public class WssBusClient(
             ___Logger.LogError(ex, "Exception caught in generated server async void method for WriteLine");
         }
     }
-    private byte[] ___Pong_Serializer(string v)
+    private global::gAPI.Core.Helpers.PooledBuffer ___Pong_Serializer(string v)
     {
         var ___offset = 0;
         StringSerializer.LengthString(ref ___offset, v);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        var ___length = ___offset;
-        ___offset = 0;
-        StringSerializer.WriteString(ref ___span, ref ___offset, v);
-        if (___length != ___offset)
-            throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
-        return ___buffer;
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            StringSerializer.WriteString(ref ___span, ref ___offset, v);
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
     public async Task DoPing()
@@ -637,7 +731,7 @@ public class WssBusClient(
             ___routing, 
             ___timeoutCts);
 
-        var ___payload = ___DoPing_Serializer();
+        using var ___payload = ___DoPing_Serializer();
         
         
         try
@@ -652,9 +746,9 @@ public class WssBusClient(
             ___busConnection.UnRegisterTimeout(___routing, ___timeoutCts);
         }
     }
-    private byte[] ___DoPing_Serializer()
+    private global::gAPI.Core.Helpers.PooledBuffer ___DoPing_Serializer()
     {
-        return [];
+        return global::gAPI.Core.Helpers.PooledBuffer.Empty;
     }
 
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> VideoFeedTest([EnumeratorCancellation] CancellationToken ct)
@@ -679,7 +773,7 @@ public class WssBusClient(
         );
         ___busConnection.RegisterTimeout(___routing, ___timeoutCts);
        
-        var ___payload = ___VideoFeedTest_Serializer();
+        using var ___payload = ___VideoFeedTest_Serializer();
         
        
         
@@ -693,19 +787,27 @@ public class WssBusClient(
             await foreach (var ___response in ___responses)
             {
                 if (___ct.IsCancellationRequested)
+                {
+                    ___response.Dispose();
                     yield break;
+                }
                 
                 ___timeoutCts.CancelAfter(___timeOut.Value);
 
-                var ___offset = 0;
-                var ___span = new Span<byte>(___response);
-                yield return ReadOnlyMemory_ByteSerializers.ReadByteReadOnlyMemory(___span, ref ___offset, ___maxBufferSize);
+                ReadOnlyMemory<byte> ___result;
+                using (___response)
+                {
+                    var ___offset = 0;
+                    var ___span = ___response.Span;
+                    ___result = ReadOnlyMemory_ByteSerializers.ReadByteReadOnlyMemory(___span, ref ___offset, ___maxBufferSize);
+                }
+                yield return ___result;
             }
         }
     }
-    private byte[] ___VideoFeedTest_Serializer()
+    private global::gAPI.Core.Helpers.PooledBuffer ___VideoFeedTest_Serializer()
     {
-        return [];
+        return global::gAPI.Core.Helpers.PooledBuffer.Empty;
     }
 
 

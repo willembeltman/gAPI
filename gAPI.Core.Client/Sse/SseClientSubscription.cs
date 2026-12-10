@@ -370,18 +370,21 @@ public class SseClientSubscription : IDisposable
 
     private async Task Receive_SendAndForgetRequest_FromServerAsync(SendRequestClientDto message, CancellationToken ct)
     {
-        if (Logger.IsEnabled(LogLevel.Trace))
-            Logger.LogTrace("{now}: Receive_SendRequest_FromServerAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
+        using (message)
+        {
+            if (Logger.IsEnabled(LogLevel.Trace))
+                Logger.LogTrace("{now}: Receive_SendRequest_FromServerAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (message.StateIsChanged)
-            await HttpClient.UpdateStateDataAsync(
-                message.StateData,
+            if (message.StateIsChanged)
+                await HttpClient.UpdateStateDataAsync(
+                    message.StateData,
+                    ct);
+            await SseClientConnection.Send_SendRequest_ToServiceAsync(
+                message.Routing.ServiceId,
+                message.Routing.MethodId,
+                message.BinaryData,
                 ct);
-        await SseClientConnection.Send_SendRequest_ToServiceAsync(
-            message.Routing.ServiceId,
-            message.Routing.MethodId,
-            message.BinaryData,
-            ct);
+        }
     }
 
     private async Task Receive_SendRequest_FromServerAsync(SendRequestClientDto message, CancellationToken ct)
@@ -429,6 +432,7 @@ public class SseClientSubscription : IDisposable
         }
         finally
         {
+            message.Dispose();
             if (Timeouts.TryRemove(message.Routing.RequestId, out var timeout))
             {
                 timeout.Dispose();
@@ -476,6 +480,7 @@ public class SseClientSubscription : IDisposable
                     timeoutCts,
                     async () =>
                     {
+                        message.Dispose();
                         var stateIsChanged = HttpClient.IsStateDataChanged();
                         var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
                         await Sender.Send_InvokeRequestDone_ToServerAsync(
@@ -583,7 +588,14 @@ public class SseClientSubscription : IDisposable
                 response.Response.BinaryData,
                 stateIsChanged,
                 stateData);
-            await Sender.Send_StreamingResponse_ToServerAsync(streamingResponseClient, ct);
+            try
+            {
+                await Sender.Send_StreamingResponse_ToServerAsync(streamingResponseClient, ct);
+            }
+            finally
+            {
+                streamingResponseClient.Dispose();
+            }
 
             if (response.Action != null)
             {
@@ -617,6 +629,8 @@ public class SseClientSubscription : IDisposable
 
         if (StreamingResponseHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex, message.StreamId), out var responseHandler))
             responseHandler.Invoke(message);
+        else
+            message.Dispose();
     }
 
     private async Task Receive_FabricStreamingRequest_FromServerAsync(StreamingRequestClientDto message, CancellationToken ct)
@@ -648,7 +662,14 @@ public class SseClientSubscription : IDisposable
                 response.Response.BinaryData,
                 stateIsChanged,
                 stateData);
-            await Sender.Send_FabricStreamingResponse_ToServerAsync(streamingResponseClient, ct);
+            try
+            {
+                await Sender.Send_FabricStreamingResponse_ToServerAsync(streamingResponseClient, ct);
+            }
+            finally
+            {
+                streamingResponseClient.Dispose();
+            }
 
             if (response.Action != null)
             {
@@ -682,6 +703,8 @@ public class SseClientSubscription : IDisposable
 
         if (StreamingResponseHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex, message.StreamId), out var responseHandler))
             responseHandler.Invoke(message);
+        else
+            message.Dispose();
     }
 
     private async Task Receive_FabricDisconnected_FromServerAsync(FabricDisconnectedDto message, CancellationToken token)
@@ -706,7 +729,7 @@ public class SseClientSubscription : IDisposable
             Logger.LogTrace("{now}: Receive_SubscribeAck_FromServerAsync({message})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
     }
 
-    protected IAsyncEnumerable<byte[]> RegisterRemoteAsyncEnumerableArgumentByte(RoutingDto routing, int argumentIndex, CancellationTokenSourceDispose timeoutCts)
+    protected IAsyncEnumerable<PooledBuffer> RegisterRemoteAsyncEnumerableArgumentByte(RoutingDto routing, int argumentIndex, CancellationTokenSourceDispose timeoutCts)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace(
@@ -714,27 +737,30 @@ public class SseClientSubscription : IDisposable
                 routing.ServiceId, routing.MethodId, routing.RequestId,
                 argumentIndex);
 
-        return new RemoteAsyncEnumerable<byte[]>(
+        return new RemoteAsyncEnumerable<PooledBuffer>(
             timeoutCts: timeoutCts,
-            construct: (StreamId streamId, IRemoteAsyncEnumerator<byte[]> enumerator, CancellationToken ct) =>
+            construct: (StreamId streamId, IRemoteAsyncEnumerator<PooledBuffer> enumerator, CancellationToken ct) =>
             {
                 var key = new RequestArgumentIndexStreamDto(routing.RequestId, argumentIndex, streamId);
                 StreamingResponseHandlers.TryAdd(key, message =>
                 {
                     if (message.IsCancelled)
                     {
+                        message.Dispose();
                         enumerator.Complete(new TaskCanceledException(message.Exception?.Message));
                         return;
                     }
 
                     if (message.Exception != null)
                     {
+                        message.Dispose();
                         enumerator.Complete(new RemoteException(message.Exception));
                         return;
                     }
 
                     if (message.IsCompleted)
                     {
+                        message.Dispose();
                         enumerator.Complete();
                         return;
                     }
@@ -743,7 +769,7 @@ public class SseClientSubscription : IDisposable
                 });
             },
 
-            requestNext: (StreamId streamId, IRemoteAsyncEnumerator<byte[]> enumerator, CancellationToken ct) =>
+            requestNext: (StreamId streamId, IRemoteAsyncEnumerator<PooledBuffer> enumerator, CancellationToken ct) =>
             {
                 return Send_StreamingRequest_ToServerAsync(
                     routing,
@@ -753,7 +779,7 @@ public class SseClientSubscription : IDisposable
                     ct);
             },
 
-            cancelled: (StreamId streamId, IRemoteAsyncEnumerator<byte[]> enumerator) =>
+            cancelled: (StreamId streamId, IRemoteAsyncEnumerator<PooledBuffer> enumerator) =>
             {
                 return Send_StreamingRequest_ToServerAsync(
                     routing,
@@ -769,7 +795,7 @@ public class SseClientSubscription : IDisposable
                 StreamingResponseHandlers.TryRemove(key, out _);
             });
     }
-    protected IAsyncEnumerable<T> RegisterRemoteAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, Func<byte[], T> deserializer, CancellationTokenSourceDispose timeoutCts)
+    protected IAsyncEnumerable<T> RegisterRemoteAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, Func<PooledBuffer, T> deserializer, CancellationTokenSourceDispose timeoutCts)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} RegisterRemoteAsyncEnumerableArgument({serviceId}, {methodId}, {requestId}, {argumentIndex})", DateTime.Now.ToString("HH:mm:ss.fff"), routing.ServiceId, routing.MethodId, routing.RequestId, argumentIndex);
@@ -781,32 +807,35 @@ public class SseClientSubscription : IDisposable
                 var key = new RequestArgumentIndexStreamDto(routing.RequestId, argumentIndex, streamId);
                 StreamingResponseHandlers.TryAdd(key, message =>
                 {
-                    if (message.IsCancelled)
+                    using (message)
                     {
-                        enumerator.Complete(new TaskCanceledException(message.Exception?.Message));
-                        return;
-                    }
+                        if (message.IsCancelled)
+                        {
+                            enumerator.Complete(new TaskCanceledException(message.Exception?.Message));
+                            return;
+                        }
 
-                    if (message.Exception != null)
-                    {
-                        enumerator.Complete(new RemoteException(message.Exception));
-                        return;
-                    }
+                        if (message.Exception != null)
+                        {
+                            enumerator.Complete(new RemoteException(message.Exception));
+                            return;
+                        }
 
-                    if (message.IsCompleted)
-                    {
-                        enumerator.Complete();
-                        return;
-                    }
+                        if (message.IsCompleted)
+                        {
+                            enumerator.Complete();
+                            return;
+                        }
 
-                    try
-                    {
-                        enumerator.Push(deserializer.Invoke(message.BinaryData));
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.LogError(ex, "RegisterRemoteAsyncEnumerableArgument");
-                        enumerator.Complete(ex);
+                        try
+                        {
+                            enumerator.Push(deserializer.Invoke(message.BinaryData));
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.LogError(ex, "RegisterRemoteAsyncEnumerableArgument");
+                            enumerator.Complete(ex);
+                        }
                     }
                 });
             },
@@ -865,7 +894,7 @@ public class SseClientSubscription : IDisposable
         await Sender.Send_FabricStreamingRequest_ToServerAsync(streamingResponseClient, ct);
     }
 
-    public void RegisterAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, byte[]> serializer, CancellationTokenSourceDispose timeoutCts, Func<Task> onDone)
+    public void RegisterAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, PooledBuffer> serializer, CancellationTokenSourceDispose timeoutCts, Func<Task> onDone)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} RegisterAsyncEnumerableArgument({serviceId}, {methodId}, {requestId}, {argumentIndex})", DateTime.Now.ToString("HH:mm:ss.fff"), routing.ServiceId, routing.MethodId, routing.RequestId, argumentIndex);
@@ -923,7 +952,7 @@ public class SseClientSubscription : IDisposable
                             !hasNext,
                             cancelled,
                             null,
-                            hasNext ? serializer(enumerator.Current) : [],
+                            hasNext ? serializer(enumerator.Current) : PooledBuffer.Empty,
                             stateIsChanged,
                             stateData);
 
@@ -951,7 +980,7 @@ public class SseClientSubscription : IDisposable
                             true,
                             true,
                             new ExceptionDto(ex),
-                            [],
+                            PooledBuffer.Empty,
                             stateIsChanged,
                             stateData), onDone);
                     }
@@ -972,7 +1001,7 @@ public class SseClientSubscription : IDisposable
                             true,
                             false,
                             new ExceptionDto(ex),
-                            [],
+                            PooledBuffer.Empty,
                             stateIsChanged,
                             stateData), onDone);
                     }
@@ -983,13 +1012,13 @@ public class SseClientSubscription : IDisposable
                     }
                 }));
     }
-    public void RegisterAsyncEnumerableArgumentByte(RoutingDto routing, int argumentIndex, IAsyncEnumerable<byte[]> source, CancellationTokenSourceDispose timeoutCts, Func<Task> onDone)
+    public void RegisterAsyncEnumerableArgumentByte(RoutingDto routing, int argumentIndex, IAsyncEnumerable<PooledBuffer> source, CancellationTokenSourceDispose timeoutCts, Func<Task> onDone)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} RegisterAsyncEnumerableArgumentByte({serviceId}, {methodId}, {requestId}, {argumentIndex})", DateTime.Now.ToString("HH:mm:ss.fff"), routing.ServiceId, routing.MethodId, routing.RequestId, argumentIndex);
 
-        StreamingRequestHandlers.TryAdd(new(routing.RequestId, argumentIndex), new AsyncEnumerableRegistration<byte[]>(async (
-            ConcurrentDictionary<StreamId, AsyncEnumerableRegistrationInstance<byte[]>> activeStreams,
+        StreamingRequestHandlers.TryAdd(new(routing.RequestId, argumentIndex), new AsyncEnumerableRegistration<PooledBuffer>(async (
+            ConcurrentDictionary<StreamId, AsyncEnumerableRegistrationInstance<PooledBuffer>> activeStreams,
             StreamId streamId,
             bool cancelled,
             CancellationToken ct) =>
@@ -999,7 +1028,7 @@ public class SseClientSubscription : IDisposable
                 _ =>
                 {
                     var cts = CancellationTokenSource.CreateLinkedTokenSource(timeoutCts.Token);
-                    return new AsyncEnumerableRegistrationInstance<byte[]>(
+                    return new AsyncEnumerableRegistrationInstance<PooledBuffer>(
                         source.GetAsyncEnumerator(cts.Token),
                         new SemaphoreSlim(1, 1),
                         cts);
@@ -1039,7 +1068,7 @@ public class SseClientSubscription : IDisposable
                     !hasNext,
                     cancelled,
                     null,
-                    hasNext ? enumerator.Current : [],
+                    hasNext ? enumerator.Current : PooledBuffer.Empty,
                     stateIsChanged,
                     stateData);
 
@@ -1067,7 +1096,7 @@ public class SseClientSubscription : IDisposable
                     true,
                     true,
                     new ExceptionDto(ex),
-                    [],
+                    PooledBuffer.Empty,
                     stateIsChanged,
                     stateData), onDone);
             }
@@ -1088,7 +1117,7 @@ public class SseClientSubscription : IDisposable
                     true,
                     false,
                     new ExceptionDto(ex),
-                    [],
+                    PooledBuffer.Empty,
                     stateIsChanged,
                     stateData), onDone);
             }

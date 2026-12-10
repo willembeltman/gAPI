@@ -155,7 +155,7 @@ public class {Name} : {SseClientConnection}, {IClientConnection.Name}
     public async Task Send_SendRequest_ToServiceAsync(
         {ServiceId} serviceId,
         {ServiceMethodId} methodId,
-        byte[] data,
+        global::gAPI.Core.Helpers.PooledBuffer data,
         CancellationToken ct)
     {{{(Interfaces.Length > 0 ? $@"
         switch (serviceId.Value)
@@ -173,7 +173,7 @@ public class {Name} : {SseClientConnection}, {IClientConnection.Name}
                     case ""{m.Name}"":
                         var {m.Name.ToLower()} = 
                             JsonSerializer.Deserialize<{i.Title}_{m.Name}>(
-                                Encoding.UTF8.GetString(data));
+                                Encoding.UTF8.GetString(data.ReadOnlySpan));
                         if ({m.Name.ToLower()} == null) return;
                         foreach (var hub in {i.Title}s)
                         {{
@@ -193,10 +193,10 @@ public class {Name} : {SseClientConnection}, {IClientConnection.Name}
     private string GenerateInvokeRequest()
     {
         return $@"
-    public async IAsyncEnumerable<byte[]> Send_InvokeRequest_ToServiceAsync(
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> Send_InvokeRequest_ToServiceAsync(
         {ServiceId} serviceId,
         {ServiceMethodId} methodId,
-        byte[] data,
+        global::gAPI.Core.Helpers.PooledBuffer data,
         [EnumeratorCancellation] CancellationToken ct)
     {{{(Interfaces.Length > 0 ? $@"
         switch (serviceId.Value)
@@ -215,7 +215,7 @@ public class {Name} : {SseClientConnection}, {IClientConnection.Name}
                         {{
                             var {m.Name.ToLower()} = 
                                 JsonSerializer.Deserialize<{i.Title}_{m.Name}>(
-                                    Encoding.UTF8.GetString(data));
+                                    Encoding.UTF8.GetString(data.ReadOnlySpan));
                             if ({m.Name.ToLower()} == null) yield break;
                             foreach (var hub in {i.Title}s)
                             {{
@@ -226,8 +226,10 @@ public class {Name} : {SseClientConnection}, {IClientConnection.Name}
 
                                 await foreach (var item in list)
                                 {{
-                                    yield return Encoding.UTF8.GetBytes(
-                                        JsonSerializer.Serialize(item));
+                                    var ___json = JsonSerializer.Serialize(item);
+                                    var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(Encoding.UTF8.GetByteCount(___json));
+                                    Encoding.UTF8.GetBytes(___json, ___buffer.Span);
+                                    yield return ___buffer;
                                 }}
                             }}
                         }}

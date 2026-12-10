@@ -1,4 +1,5 @@
 ﻿using gAPI.Core.Dtos;
+using gAPI.Core.Helpers;
 using gAPI.Core.Ids;
 
 namespace gAPI.Core.Client.Interfaces;
@@ -15,12 +16,12 @@ public interface ISseClientConnection : IDisposable
     Task Send_SendRequest_ToServiceAsync(
         ServiceId serviceId,
         ServiceMethodId methodId,
-        byte[] data,
+        PooledBuffer data,
         CancellationToken ct);
-    IAsyncEnumerable<byte[]> Send_InvokeRequest_ToServiceAsync(
+    IAsyncEnumerable<PooledBuffer> Send_InvokeRequest_ToServiceAsync(
         ServiceId serviceId,
         ServiceMethodId methodId,
-        byte[] data,
+        PooledBuffer data,
         CancellationToken ct);
 
 }

@@ -46,11 +46,11 @@ public abstract class FabricBaseBusConnection(
         => fabricClient.BusUnsubscribeAsync(this, implementation, serviceId, serviceSubscriptionId, ct);
 
     // This is called when a service has to be called through the service bus
-    public Task SendFireAndForgetAsync(BusRoutingDto routing, byte[] data, CancellationToken ct)
+    public Task SendFireAndForgetAsync(BusRoutingDto routing, PooledBuffer data, CancellationToken ct)
         => fabricClient.SendFireAndForgetAsync(this, new(routing, data), ct);
-    public Task SendAsync(BusRoutingDto routing, byte[] data, CancellationTokenSourceDispose cts)
+    public Task SendAsync(BusRoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose cts)
         => fabricClient.SendAsync(this, new(routing, data), cts);
-    public IAsyncEnumerable<byte[]> InvokeAsync(BusRoutingDto routing, byte[] data, CancellationTokenSourceDispose cts, CancellationToken ct)
+    public IAsyncEnumerable<PooledBuffer> InvokeAsync(BusRoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose cts, CancellationToken ct)
         => fabricClient.InvokeAsync(this, new(routing, data), cts, ct);
 
     // Therse functions are called when there are Enumerable arguments 
@@ -59,9 +59,9 @@ public abstract class FabricBaseBusConnection(
     public void UnRegisterTimeout(BusRoutingDto routing, CancellationTokenSourceDispose cts)
         => fabricClient.UnRegisterTimeout(routing, cts);
 
-    protected IAsyncEnumerable<T> RegisterRemoteAsyncEnumerableArgument<T>(BusRoutingDto routing, int argumentIndex, Func<byte[], T> deserializer, CancellationTokenSourceDispose timeoutCts) 
+    protected IAsyncEnumerable<T> RegisterRemoteAsyncEnumerableArgument<T>(BusRoutingDto routing, int argumentIndex, Func<PooledBuffer, T> deserializer, CancellationTokenSourceDispose timeoutCts) 
         => fabricClient.RegisterBusRemoteAsyncEnumerableArgument<T>(routing, argumentIndex, deserializer, timeoutCts);
-    public void RegisterAsyncEnumerableArgument<T>(BusRoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, byte[]> serializer, CancellationTokenSourceDispose timeoutCts)
+    public void RegisterAsyncEnumerableArgument<T>(BusRoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, PooledBuffer> serializer, CancellationTokenSourceDispose timeoutCts)
         => fabricClient.RegisterBusAsyncEnumerableArgument<T>(routing, argumentIndex, source, serializer, timeoutCts);
     public async Task UnRegisterAsyncEnumerableArgument(BusRoutingDto routing, int argumentIndex) 
         => await fabricClient.UnRegisterBusAsyncEnumerableArgument(routing, argumentIndex);
@@ -109,6 +109,6 @@ public abstract class FabricBaseBusConnection(
     // Calling this will route the request to service
     public abstract Task Send_FireAndForgetRequest_ToServiceAsync(BusSendRequestDto requestDto, CancellationToken ct);
     public abstract Task Send_SendRequest_ToServiceAsync(BusSendRequestDto sendRequest, CancellationTokenSourceDispose timeoutCts);
-    public abstract IAsyncEnumerable<byte[]> Send_InvokeRequest_ToServiceAsync(BusInvokeRequestDto invokeRequest, CancellationTokenSourceDispose timeoutCts, CancellationToken ct);
+    public abstract IAsyncEnumerable<PooledBuffer> Send_InvokeRequest_ToServiceAsync(BusInvokeRequestDto invokeRequest, CancellationTokenSourceDispose timeoutCts, CancellationToken ct);
 
 }

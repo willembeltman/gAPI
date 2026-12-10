@@ -113,7 +113,7 @@ public sealed class FabricBusHost : IActor
 
     public async Task Send_BusFireAndForget_ToApiAsync(BusSendRequestDto message, IActor actor)
     {
-        await Enqueue(writer =>
+        await EnqueueAndWait(writer =>
         {
             BusFabricConverter.WriteHostToClientMessageType(writer, BusFabricHostToClientMessageEnum.BusFireAndForget);
             writer.Write(message);
@@ -122,7 +122,7 @@ public sealed class FabricBusHost : IActor
 
     public async Task Send_BusSendRequest_ToApiAsync(BusSendRequestDto message, IActor actor)
     {
-        await Enqueue(writer =>
+        await EnqueueAndWait(writer =>
         {
             BusFabricConverter.WriteHostToClientMessageType(writer, BusFabricHostToClientMessageEnum.BusSendRequest);
             writer.Write(message);
@@ -147,7 +147,7 @@ public sealed class FabricBusHost : IActor
 
     public async Task Send_BusInvokeRequest_ToApiAsync(BusInvokeRequestDto message, IActor actor)
     {
-        await Enqueue(writer =>
+        await EnqueueAndWait(writer =>
         {
             BusFabricConverter.WriteHostToClientMessageType(writer, BusFabricHostToClientMessageEnum.BusInvokeRequest);
             writer.Write(message);
@@ -192,7 +192,7 @@ public sealed class FabricBusHost : IActor
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Send_BusStreamingResponse_ToApiAsync({response}, {actor}", DateTime.Now.ToString("HH:mm:ss.fff"), message, actor);
-        await Enqueue(writer =>
+        await EnqueueAndWait(writer =>
         {
             BusFabricConverter.WriteHostToClientMessageType(writer, BusFabricHostToClientMessageEnum.BusStreamingResponse);
             writer.Write(message);
@@ -202,30 +202,54 @@ public sealed class FabricBusHost : IActor
 
     private async Task SendLoop()
     {
-        using var counter = new CountingDuplexStream(Stream);
-        using var writer = new BinaryWriter(counter);
-
-        await Send_SynchronizeFabricIds_ToApiAsync(new SynchronizeBusFabricIdsDto(
-            Manager.FabricManagerId,
-            FabricBusConnectionId), Manager.System);
-
-        var previous = counter.BytesWritten;
-        await foreach (var item in SendQueue.Reader.ReadAllAsync(Cts.Token))
+        try
         {
-            item.write(writer);
-            writer.Flush();
-            if (Cts.IsCancellationRequested) break;
+            using var counter = new CountingDuplexStream(Stream);
+            using var writer = new BinaryWriter(counter);
 
-            var size = counter.BytesWritten - previous;
-            previous = counter.BytesWritten;
-            item.actor.EnqueueSend(size);
-            SendBytesLogger.Enqueue(new(Stopwatch.Elapsed.TotalSeconds, size));
+            await Send_SynchronizeFabricIds_ToApiAsync(new SynchronizeBusFabricIdsDto(
+                Manager.FabricManagerId,
+                FabricBusConnectionId), Manager.System);
+
+            var previous = counter.BytesWritten;
+            await foreach (var item in SendQueue.Reader.ReadAllAsync(Cts.Token))
+            {
+                try
+                {
+                    item.write(writer);
+                    writer.Flush();
+                    item.Sent?.TrySetResult();
+                }
+                catch (Exception ex)
+                {
+                    item.Sent?.TrySetException(ex);
+                    throw;
+                }
+                if (Cts.IsCancellationRequested) break;
+
+                var size = counter.BytesWritten - previous;
+                previous = counter.BytesWritten;
+                item.actor.EnqueueSend(size);
+                SendBytesLogger.Enqueue(new(Stopwatch.Elapsed.TotalSeconds, size));
+            }
         }
-        Dispose();
+        finally
+        {
+            SendQueue.Writer.TryComplete();
+            while (SendQueue.Reader.TryRead(out var item))
+                item.Sent?.TrySetCanceled();
+            Dispose();
+        }
     }
     private async Task Enqueue(Action<BinaryWriter> write, IActor actor)
     {
         await SendQueue.Writer.WriteAsync(new(write, actor));
+    }
+    private async Task EnqueueAndWait(Action<BinaryWriter> write, IActor actor)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await SendQueue.Writer.WriteAsync(new(write, actor, completion), Cts.Token);
+        await completion.Task.WaitAsync(Cts.Token).ConfigureAwait(false);
     }
 
     private async Task ReceiveLoop()
@@ -282,6 +306,7 @@ public sealed class FabricBusHost : IActor
                             var busFireAndForget = reader.ReadBusSendRequestDto(Manager.Config.MaxPackageSize ?? 512 * 1024);
                             var receiveSize = counter.BytesRead - previousBytesRead;
                             _ = Task.Run(async () => {
+                                using (busFireAndForget)
                                 try
                                 {
                                     await Manager.Receive_BusSendFireAndForget_FromApiAsync(this, busFireAndForget, receiveSize, ct);
@@ -298,6 +323,7 @@ public sealed class FabricBusHost : IActor
                             var busSendRequest = reader.ReadBusSendRequestDto(Manager.Config.MaxPackageSize ?? 512 * 1024);
                             var receiveSize = counter.BytesRead - previousBytesRead;
                             _ = Task.Run(async () => {
+                                using (busSendRequest)
                                 try
                                 {
                                     await Manager.Receive_BusSendRequest_FromApiAsync(this, busSendRequest, receiveSize, ct);
@@ -346,6 +372,7 @@ public sealed class FabricBusHost : IActor
                             var busInvokeRequest = reader.ReadBusInvokeRequestDto(Manager.Config.MaxPackageSize ?? 512 * 1024);
                             var receiveSize = counter.BytesRead - previousBytesRead;
                             _ = Task.Run(async () => {
+                                using (busInvokeRequest)
                                 try
                                 {
                                     await Manager.Receive_BusInvokeRequest_FromApiAsync(this, busInvokeRequest, receiveSize, ct);
@@ -426,6 +453,7 @@ public sealed class FabricBusHost : IActor
                             var busStreamingResponse = reader.ReadBusStreamingResponseDto(Manager.Config.MaxPackageSize ?? 512 * 1024);
                             var receiveSize = counter.BytesRead - previousBytesRead;
                             _ = Task.Run(async () => {
+                                using (busStreamingResponse)
                                 try
                                 {
                                     await Manager.Receive_BusStreamingResponse_FromApiAsync(this, busStreamingResponse, receiveSize, ct);

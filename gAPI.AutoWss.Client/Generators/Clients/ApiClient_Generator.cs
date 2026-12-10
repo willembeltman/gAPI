@@ -159,7 +159,7 @@ public sealed class {Name}(
 
             try
             {{
-                var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"
+                using var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"
                     {arg}"))});
             
                 await ___clientConnection.Send_FireAndForget_ToServerAsync(
@@ -218,7 +218,7 @@ public sealed class {Name}(
             ___routing, 
             ___timeoutCts);
 
-        var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"
+        using var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"
             {arg}"))});
         {string.Join("", method.Arguments.Select((arg, index) => arg.ParameterType.IsIAsyncEnumerable ? $@"
         ___clientConnection.RegisterAsyncEnumerableArgument(
@@ -276,7 +276,7 @@ public sealed class {Name}(
             ___routing, 
             ___timeoutCts);
 
-        var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"
+        using var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"
             {arg}"))});
         {string.Join("", method.Arguments.Select((arg, index) => arg.ParameterType.IsIAsyncEnumerable ? $@"
         ___clientConnection.RegisterAsyncEnumerableArgument(
@@ -298,14 +298,17 @@ public sealed class {Name}(
 
             await foreach (var item in ___responses)
             {{
-                if (___ct.IsCancellationRequested)
-                    throw new TaskCanceledException();
-                
-                ___timeoutCts.CancelAfter(___timeOut.Value);
+                using (item)
+                {{
+                    if (___ct.IsCancellationRequested)
+                        throw new TaskCanceledException();
+                    
+                    ___timeoutCts.CancelAfter(___timeOut.Value);
 
-                var ___offset = 0;
-                var ___span = new Span<byte>(item);
-                ___result = {PropertyHelper.GenerateSpanReadCode(responseInnerType.Type, false, ref functions, functionNames)};
+                    var ___offset = 0;
+                    var ___span = item.Span;
+                    ___result = {PropertyHelper.GenerateSpanReadCode(responseInnerType.Type, false, ref functions, functionNames)};
+                }}
             }}
         }}
         finally
@@ -352,7 +355,7 @@ public sealed class {Name}(
             ___routing, 
             ___timeoutCts);
 
-        var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"
+        using var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"
             {arg}"))});
         {string.Join("", method.Arguments.Select((arg, index) => arg.ParameterType.IsIAsyncEnumerable ? $@"
         ___clientConnection.RegisterAsyncEnumerableArgument(
@@ -373,13 +376,21 @@ public sealed class {Name}(
             await foreach (var item in ___responses)
             {{
                 if (___ct.IsCancellationRequested)
+                {{
+                    item.Dispose();
                     yield break;
+                }}
                 
                 ___timeoutCts.CancelAfter(___timeOut.Value);
 
-                var ___offset = 0;
-                var ___span = new Span<byte>(item);
-                yield return {PropertyHelper.GenerateSpanReadCode(responseInnerType.Type, false, ref functions, functionNames)};
+                {responseInnerType}{(responseInnerType.IsNullable ? "?" : "")} ___result;
+                using (item)
+                {{
+                    var ___offset = 0;
+                    var ___span = item.Span;
+                    ___result = {PropertyHelper.GenerateSpanReadCode(responseInnerType.Type, false, ref functions, functionNames)};
+                }}
+                yield return ___result;
             }}
         }}
         finally
@@ -397,31 +408,47 @@ public sealed class {Name}(
     private string GenerateMethodSerializer(InterfaceMethod method)
     {
         return $@"
-    private byte[] ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"{arg.ParameterType} {arg}"))})
+    private global::gAPI.Core.Helpers.PooledBuffer ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"{arg.ParameterType} {arg}"))})
     {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false) ? $@"
         var ___offset = 0;{string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => PropertyHelper.GenerateSpanLengthCode(arg.ParameterSymbol.Type, arg.Name, "        ", false)))}
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        var ___length = ___offset;
-        ___offset = 0;{string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => PropertyHelper.GenerateSpanWriteCode(arg.ParameterSymbol.Type, arg.Name, "        ", false)))}
-        if (___length != ___offset)
-            throw new Exception($""Binary length doesn't match: {{___length}} != {{___offset}}"");
-        return ___buffer;" : $@"
-        return [];")}
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {{
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;{string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => PropertyHelper.GenerateSpanWriteCode(arg.ParameterSymbol.Type, arg.Name, "            ", false)))}
+            if (___length != ___offset)
+                throw new Exception($""Binary length doesn't match: {{___length}} != {{___offset}}"");
+            return ___buffer;
+        }}
+        catch
+        {{
+            ___buffer.Dispose();
+            throw;
+        }}" : $@"
+        return global::gAPI.Core.Helpers.PooledBuffer.Empty;")}
     }}{string.Join("", method.Arguments.Select((arg, index) => arg.ParameterType.IsIAsyncEnumerable ? GenerateMethodArgumentSerializer(method, arg, index) : ""))}";
     }
     private string GenerateMethodArgumentSerializer(InterfaceMethod method, InterfaceMethodArgument arg, int index)
     {
         return $@"
-    private byte[] ___{method}_{index}_Serializer({arg.ParameterType.UnderlayingTypes.Single()} value)
+    private global::gAPI.Core.Helpers.PooledBuffer ___{method}_{index}_Serializer({arg.ParameterType.UnderlayingTypes.Single()} value)
     {{
         var ___offset = 0;
         {PropertyHelper.GenerateSpanLengthCode(arg.ParameterType.UnderlayingTypes.Single().Type, "value", "        ", false)}
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        ___offset = 0;
-        {PropertyHelper.GenerateSpanWriteCode(arg.ParameterType.UnderlayingTypes.Single().Type, "value", "        ", false)}
-        return ___span.Slice(0, ___offset).ToArray();
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {{
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            {PropertyHelper.GenerateSpanWriteCode(arg.ParameterType.UnderlayingTypes.Single().Type, "value", "            ", false)}
+            return ___buffer;
+        }}
+        catch
+        {{
+            ___buffer.Dispose();
+            throw;
+        }}
     }}";
     }
 

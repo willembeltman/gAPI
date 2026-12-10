@@ -54,7 +54,7 @@ public class ServerConnection : WssServerConnection
     protected override async Task Send_SendAndForgetRequest_ToServiceAsync(SendRequestDto ___sendRequest, CancellationToken ___ct)
     {
         var ___offset = 0;
-        var ___span = new Span<byte>(___sendRequest.BinaryData);
+        var ___span = ___sendRequest.BinaryData.Span;
         switch (___sendRequest.Routing.ServiceId.Value)
         {
             case "IWssApi":
@@ -93,7 +93,7 @@ public class ServerConnection : WssServerConnection
     protected override async Task Send_SendRequest_ToServiceAsync(SendRequestDto ___sendRequest, CancellationTokenSourceDispose ___timeoutCts)
     {
         var ___offset = 0;
-        var ___span = new Span<byte>(___sendRequest.BinaryData);
+        var ___span = ___sendRequest.BinaryData.Span;
         switch (___sendRequest.Routing.ServiceId.Value)
         {
             case "IWssApi":
@@ -129,10 +129,10 @@ public class ServerConnection : WssServerConnection
         throw new Exception($"Send {___sendRequest.Routing.ServiceId.Value}.{___sendRequest.Routing.MethodId.Value} not implemented");
     }
     
-    protected override async IAsyncEnumerable<byte[]> Send_InvokeRequest_ToServiceAsync(InvokeRequestDto ___invokeRequest, CancellationTokenSourceDispose ___timeoutCts, [EnumeratorCancellation] CancellationToken ___ct)
+    protected override async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> Send_InvokeRequest_ToServiceAsync(InvokeRequestDto ___invokeRequest, CancellationTokenSourceDispose ___timeoutCts, [EnumeratorCancellation] CancellationToken ___ct)
     {
         var ___offset = 0;
-        var ___span = new Span<byte>(___invokeRequest.BinaryData);
+        var ___span = ___invokeRequest.BinaryData.Span;
         switch (___invokeRequest.Routing.ServiceId.Value)
         {
             case "IWssApi":
@@ -230,14 +230,14 @@ public class ServerConnection : WssServerConnection
        
         return WssApi.SendWithList(list, ___ct);
     }
-    public string IWssApi_SendWithList_0_Deserializer(byte[] value)
+    public string IWssApi_SendWithList_0_Deserializer(global::gAPI.Core.Helpers.PooledBuffer value)
     {
         var ___offset = 0;
-        var ___span = new Span<byte>(value);
+        var ___span = value.Span;
         return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
-    public async IAsyncEnumerable<byte[]> IWssApi_InvokeTask(InvokeRequestDto ___invokeRequest, string name, [EnumeratorCancellation] CancellationToken ___ct)
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_InvokeTask(InvokeRequestDto ___invokeRequest, string name, [EnumeratorCancellation] CancellationToken ___ct)
     {
         //if (___logger.IsEnabled(LogLevel.Trace))
         //    ___logger.LogTrace("{now} IWssApi_InvokeTask({___invokeRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___invokeRequest);
@@ -251,20 +251,28 @@ public class ServerConnection : WssServerConnection
 
         yield return IWssApi_InvokeTask_Serializer(___responseTaskResult);
     }
-    public byte[] IWssApi_InvokeTask_Serializer(string value)
+    public global::gAPI.Core.Helpers.PooledBuffer IWssApi_InvokeTask_Serializer(string value)
     {
         var ___offset = 0;
         
         StringSerializer.LengthString(ref ___offset, value);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        ___offset = 0;
-        
-        StringSerializer.WriteString(ref ___span, ref ___offset, value);
-        return ___span.Slice(0, ___offset).ToArray();
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            StringSerializer.WriteString(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
-    public async IAsyncEnumerable<byte[]> IWssApi_InvokeTaskWithList(InvokeRequestDto ___invokeRequest, IAsyncEnumerable<string> list, [EnumeratorCancellation] CancellationToken ___ct)
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_InvokeTaskWithList(InvokeRequestDto ___invokeRequest, IAsyncEnumerable<string> list, [EnumeratorCancellation] CancellationToken ___ct)
     {
         //if (___logger.IsEnabled(LogLevel.Trace))
         //    ___logger.LogTrace("{now} IWssApi_InvokeTaskWithList({___invokeRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___invokeRequest);
@@ -278,26 +286,34 @@ public class ServerConnection : WssServerConnection
 
         yield return IWssApi_InvokeTaskWithList_Serializer(___responseTaskResult);
     }
-    public byte[] IWssApi_InvokeTaskWithList_Serializer(string value)
+    public global::gAPI.Core.Helpers.PooledBuffer IWssApi_InvokeTaskWithList_Serializer(string value)
     {
         var ___offset = 0;
         
         StringSerializer.LengthString(ref ___offset, value);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        ___offset = 0;
-        
-        StringSerializer.WriteString(ref ___span, ref ___offset, value);
-        return ___span.Slice(0, ___offset).ToArray();
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            StringSerializer.WriteString(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
-    public string IWssApi_InvokeTaskWithList_0_Deserializer(byte[] value)
+    public string IWssApi_InvokeTaskWithList_0_Deserializer(global::gAPI.Core.Helpers.PooledBuffer value)
     {
         var ___offset = 0;
-        var ___span = new Span<byte>(value);
+        var ___span = value.Span;
         return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
-    public async IAsyncEnumerable<byte[]> IWssApi_InvokeList(InvokeRequestDto ___invokeRequest, string name, [EnumeratorCancellation] CancellationToken ___ct)
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_InvokeList(InvokeRequestDto ___invokeRequest, string name, [EnumeratorCancellation] CancellationToken ___ct)
     {
         //if (___logger.IsEnabled(LogLevel.Trace))
         //    ___logger.LogTrace("{now} IWssApi_InvokeList({___invokeRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___invokeRequest);
@@ -310,20 +326,28 @@ public class ServerConnection : WssServerConnection
             yield return IWssApi_InvokeList_Serializer(response);
         }
     }
-    public byte[] IWssApi_InvokeList_Serializer(string value)
+    public global::gAPI.Core.Helpers.PooledBuffer IWssApi_InvokeList_Serializer(string value)
     {
         var ___offset = 0;
         
         StringSerializer.LengthString(ref ___offset, value);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        ___offset = 0;
-        
-        StringSerializer.WriteString(ref ___span, ref ___offset, value);
-        return ___span.Slice(0, ___offset).ToArray();
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            StringSerializer.WriteString(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
-    public async IAsyncEnumerable<byte[]> IWssApi_InvokeListWithList(InvokeRequestDto ___invokeRequest, IAsyncEnumerable<string> list, [EnumeratorCancellation] CancellationToken ___ct)
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_InvokeListWithList(InvokeRequestDto ___invokeRequest, IAsyncEnumerable<string> list, [EnumeratorCancellation] CancellationToken ___ct)
     {
         //if (___logger.IsEnabled(LogLevel.Trace))
         //    ___logger.LogTrace("{now} IWssApi_InvokeListWithList({___invokeRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___invokeRequest);
@@ -336,22 +360,30 @@ public class ServerConnection : WssServerConnection
             yield return IWssApi_InvokeListWithList_Serializer(response);
         }
     }
-    public byte[] IWssApi_InvokeListWithList_Serializer(string value)
+    public global::gAPI.Core.Helpers.PooledBuffer IWssApi_InvokeListWithList_Serializer(string value)
     {
         var ___offset = 0;
         
         StringSerializer.LengthString(ref ___offset, value);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        ___offset = 0;
-        
-        StringSerializer.WriteString(ref ___span, ref ___offset, value);
-        return ___span.Slice(0, ___offset).ToArray();
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            StringSerializer.WriteString(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
-    public string IWssApi_InvokeListWithList_0_Deserializer(byte[] value)
+    public string IWssApi_InvokeListWithList_0_Deserializer(global::gAPI.Core.Helpers.PooledBuffer value)
     {
         var ___offset = 0;
-        var ___span = new Span<byte>(value);
+        var ___span = value.Span;
         return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
@@ -371,7 +403,7 @@ public class ServerConnection : WssServerConnection
         WssApi.Pong(v);
     }
 
-    public async IAsyncEnumerable<byte[]> IWssApi_VideoFeedTest(InvokeRequestDto ___invokeRequest, [EnumeratorCancellation] CancellationToken ___ct)
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_VideoFeedTest(InvokeRequestDto ___invokeRequest, [EnumeratorCancellation] CancellationToken ___ct)
     {
         //if (___logger.IsEnabled(LogLevel.Trace))
         //    ___logger.LogTrace("{now} IWssApi_VideoFeedTest({___invokeRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___invokeRequest);
@@ -383,17 +415,25 @@ public class ServerConnection : WssServerConnection
             yield return IWssApi_VideoFeedTest_Serializer(response);
         }
     }
-    public byte[] IWssApi_VideoFeedTest_Serializer(ReadOnlyMemory<byte> value)
+    public global::gAPI.Core.Helpers.PooledBuffer IWssApi_VideoFeedTest_Serializer(ReadOnlyMemory<byte> value)
     {
         var ___offset = 0;
         
         ReadOnlyMemory_ByteSerializers.LengthByteReadOnlyMemory(ref ___offset, value);
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        ___offset = 0;
-        
-        ReadOnlyMemory_ByteSerializers.WriteByteReadOnlyMemory(ref ___span, ref ___offset, value);
-        return ___span.Slice(0, ___offset).ToArray();
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            ReadOnlyMemory_ByteSerializers.WriteByteReadOnlyMemory(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
     

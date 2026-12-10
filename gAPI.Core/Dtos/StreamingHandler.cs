@@ -1,7 +1,12 @@
-﻿namespace gAPI.Core.Dtos;
+﻿using gAPI.Core.Helpers;
+
+namespace gAPI.Core.Dtos;
 
 public record StreamingHandler(
     bool IsCompleted,
     bool IsCancelled,
     ExceptionDto? Exception,
-    byte[] BinaryData);
+    PooledBuffer BinaryData) : IDisposable
+{
+    public void Dispose() => BinaryData.Dispose();
+}

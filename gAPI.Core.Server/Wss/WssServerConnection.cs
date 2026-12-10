@@ -497,13 +497,16 @@ public abstract class WssServerConnection : IServerConnection
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_SendRequest_FromClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        if (message.StateIsChanged)
-            await AuthenticationService.UpdateStateDataAsync(message.StateData, connectionLifecycleCt);
+        using (message)
+        {
+            if (message.StateIsChanged)
+                await AuthenticationService.UpdateStateDataAsync(message.StateData, connectionLifecycleCt);
 
-        //try
-        //{
+            //try
+            //{
 
-        await Send_SendAndForgetRequest_ToServiceAsync(message, connectionLifecycleCt);
+            await Send_SendAndForgetRequest_ToServiceAsync(message, connectionLifecycleCt);
+        }
 
         //    var stateIsChanged = AuthenticationService.IsStateDataChanged();
         //    var stateData = stateIsChanged ? AuthenticationService.GetStateData() : null;
@@ -552,68 +555,71 @@ public abstract class WssServerConnection : IServerConnection
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} Receive_SendRequest_FromClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        // Create cancellation token
-        using var timeoutCts = new CancellationTokenSourceDispose(message.Routing.Timeout, connectionLifecycleCt);
-        if (WssReceivedTimeouts.TryAdd(message.Routing.RequestId, timeoutCts) == false)
+        using (message)
         {
-            Logger.LogError("Cannot add timeout");
-            return;
-        }
-        var ct = timeoutCts.Token;
+            // Create cancellation token
+            using var timeoutCts = new CancellationTokenSourceDispose(message.Routing.Timeout, connectionLifecycleCt);
+            if (WssReceivedTimeouts.TryAdd(message.Routing.RequestId, timeoutCts) == false)
+            {
+                Logger.LogError("Cannot add timeout");
+                return;
+            }
+            var ct = timeoutCts.Token;
 
-        try
-        {
-            if (message.StateIsChanged)
-                await AuthenticationService.UpdateStateDataAsync(message.StateData, ct);
+            try
+            {
+                if (message.StateIsChanged)
+                    await AuthenticationService.UpdateStateDataAsync(message.StateData, ct);
 
-            await Send_SendRequest_ToServiceAsync(message, timeoutCts);
+                await Send_SendRequest_ToServiceAsync(message, timeoutCts);
 
-            var stateIsChanged = AuthenticationService.IsStateDataChanged();
-            var stateData = stateIsChanged ? AuthenticationService.GetStateData() : null;
-            await Sender.Send_SendRequestDone_ToClientAsync(
-                new SendRequestDoneClientDto(
-                    message.Routing,
-                    false,
-                    null,
-                    stateIsChanged,
-                    stateData
-                ), ct);
-        }
-        catch (TaskCanceledException ex)
-        {
-            Logger.LogError(ex, "Receive_SendRequest_FromClientAsync");
+                var stateIsChanged = AuthenticationService.IsStateDataChanged();
+                var stateData = stateIsChanged ? AuthenticationService.GetStateData() : null;
+                await Sender.Send_SendRequestDone_ToClientAsync(
+                    new SendRequestDoneClientDto(
+                        message.Routing,
+                        false,
+                        null,
+                        stateIsChanged,
+                        stateData
+                    ), ct);
+            }
+            catch (TaskCanceledException ex)
+            {
+                Logger.LogError(ex, "Receive_SendRequest_FromClientAsync");
 
-            var stateIsChanged = AuthenticationService.IsStateDataChanged();
-            var stateData = stateIsChanged ? AuthenticationService.GetStateData() : null;
-            await Sender.Send_SendRequestDone_ToClientAsync(
-                new SendRequestDoneClientDto(
-                    message.Routing,
-                    true,
-                    new ExceptionDto(ex),
-                    stateIsChanged,
-                    stateData
-                ), ct);
+                var stateIsChanged = AuthenticationService.IsStateDataChanged();
+                var stateData = stateIsChanged ? AuthenticationService.GetStateData() : null;
+                await Sender.Send_SendRequestDone_ToClientAsync(
+                    new SendRequestDoneClientDto(
+                        message.Routing,
+                        true,
+                        new ExceptionDto(ex),
+                        stateIsChanged,
+                        stateData
+                    ), ct);
 
-            timeoutCts.Dispose();
-            WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Receive_SendRequest_FromClientAsync");
+                timeoutCts.Dispose();
+                WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Receive_SendRequest_FromClientAsync");
 
-            var stateIsChanged = AuthenticationService.IsStateDataChanged();
-            var stateData = stateIsChanged ? AuthenticationService.GetStateData() : null;
-            await Sender.Send_SendRequestDone_ToClientAsync(
-                new SendRequestDoneClientDto(
-                    message.Routing,
-                    false,
-                    new ExceptionDto(ex),
-                    stateIsChanged,
-                    stateData
-                ), ct);
+                var stateIsChanged = AuthenticationService.IsStateDataChanged();
+                var stateData = stateIsChanged ? AuthenticationService.GetStateData() : null;
+                await Sender.Send_SendRequestDone_ToClientAsync(
+                    new SendRequestDoneClientDto(
+                        message.Routing,
+                        false,
+                        new ExceptionDto(ex),
+                        stateIsChanged,
+                        stateData
+                    ), ct);
 
-            timeoutCts.Dispose();
-            WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
+                timeoutCts.Dispose();
+                WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
+            }
         }
     }
     private async Task Receive_SendRequestCancelled_FromClientAsync(SendRequestCancelledClientDto message, CancellationToken connectionLifecycleCt)
@@ -667,6 +673,7 @@ public abstract class WssServerConnection : IServerConnection
         if (WssReceivedTimeouts.TryAdd(message.Routing.RequestId, timeoutCts) == false)
         {
             Logger.LogError("Cannot add timeout");
+            message.Dispose();
             return;
         }
         var ct = timeoutCts.Token;
@@ -687,6 +694,7 @@ public abstract class WssServerConnection : IServerConnection
                 timeoutCts: timeoutCts,
                 onDone: async () =>
                 {
+                    message.Dispose();
                     WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
                     await UnRegisterAsyncEnumerableArgument(message.Routing, -1);
 
@@ -732,6 +740,7 @@ public abstract class WssServerConnection : IServerConnection
 
             timeoutCts.Dispose();
             WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
+            message.Dispose();
         }
         catch (Exception ex)
         {
@@ -751,6 +760,7 @@ public abstract class WssServerConnection : IServerConnection
 
             timeoutCts.Dispose();
             WssReceivedTimeouts.TryRemove(message.Routing.RequestId, out _);
+            message.Dispose();
         }
     }
     private async Task Receive_InvokeRequestCancelled_FromClientAsync(InvokeRequestCancelledClientDto message, CancellationToken connectionLifecycleCt)
@@ -810,11 +820,18 @@ public abstract class WssServerConnection : IServerConnection
                 true,
                 false,
                 new ExceptionDto("Could not get response, enumerator might be freed", null, Environment.StackTrace),
-                []), ct);
+                PooledBuffer.Empty), ct);
             return;
         }
 
-        await Send_StreamingResponse_ToClientAsync(response.Response, ct);
+        try
+        {
+            await Send_StreamingResponse_ToClientAsync(response.Response, ct);
+        }
+        finally
+        {
+            response.Response.Dispose();
+        }
         if (response.Action != null)
         {
             _ = Task.Run(async () =>
@@ -1105,20 +1122,20 @@ public abstract class WssServerConnection : IServerConnection
 
     protected abstract Task Send_SendAndForgetRequest_ToServiceAsync(SendRequestDto sendRequest, CancellationToken ct);
     protected abstract Task Send_SendRequest_ToServiceAsync(SendRequestDto sendRequest, CancellationTokenSourceDispose timeoutCts);
-    protected abstract IAsyncEnumerable<byte[]> Send_InvokeRequest_ToServiceAsync(InvokeRequestDto invokeRequest, CancellationTokenSourceDispose timeoutCts, CancellationToken ct);
+    protected abstract IAsyncEnumerable<PooledBuffer> Send_InvokeRequest_ToServiceAsync(InvokeRequestDto invokeRequest, CancellationTokenSourceDispose timeoutCts, CancellationToken ct);
 
     #endregion
 
     #region Calls vanuit gegenereerde code
 
-    public void RegisterAsyncEnumerableArgumentByte(RoutingDto routing, int argumentIndex, IAsyncEnumerable<byte[]> source, CancellationTokenSourceDispose timeoutCts, Func<Task> onDone)
+    public void RegisterAsyncEnumerableArgumentByte(RoutingDto routing, int argumentIndex, IAsyncEnumerable<PooledBuffer> source, CancellationTokenSourceDispose timeoutCts, Func<Task> onDone)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} RegisterAsyncEnumerableArgumentByte({serviceId}, {methodId}, {requestId}, {argumentIndex})", DateTime.Now.ToString("HH:mm:ss.fff"), routing.ServiceId, routing.MethodId, routing.RequestId, argumentIndex);
 
         if (StreamingCache.StreamingRequestHandlers.TryAdd(
             new(routing.RequestId, argumentIndex),
-            new AsyncEnumerableRegistration<byte[]>(
+            new AsyncEnumerableRegistration<PooledBuffer>(
                 async (activeStreams, streamId, cancelled, ct) =>
                 {
                     var stream = activeStreams.GetOrAdd(
@@ -1126,7 +1143,7 @@ public abstract class WssServerConnection : IServerConnection
                         _ =>
                         {
                             var cts = CancellationTokenSource.CreateLinkedTokenSource(timeoutCts.Token);
-                            return new AsyncEnumerableRegistrationInstance<byte[]>(
+                            return new AsyncEnumerableRegistrationInstance<PooledBuffer>(
                                 source.GetAsyncEnumerator(cts.Token),
                                 new SemaphoreSlim(1, 1),
                                 cts);
@@ -1158,7 +1175,7 @@ public abstract class WssServerConnection : IServerConnection
                             !hasNext,
                             cancelled,
                             null,
-                            hasNext ? stream.enumerator.Current : []);
+                            hasNext ? stream.enumerator.Current : PooledBuffer.Empty);
 
                         if (!hasNext)
                             await Cleanup();
@@ -1181,7 +1198,7 @@ public abstract class WssServerConnection : IServerConnection
                             true,
                             true,
                             new ExceptionDto(ex),
-                            []), onDone);
+                            PooledBuffer.Empty), onDone);
                     }
                     catch (Exception ex)
                     {
@@ -1197,7 +1214,7 @@ public abstract class WssServerConnection : IServerConnection
                             true,
                             false,
                             new ExceptionDto(ex),
-                            []), onDone);
+                            PooledBuffer.Empty), onDone);
                     }
                     finally
                     {
@@ -1218,7 +1235,7 @@ public abstract class WssServerConnection : IServerConnection
         }
     }
 
-    protected IAsyncEnumerable<T> RegisterRemoteAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, Func<byte[], T> deserializer, CancellationTokenSourceDispose timeoutCts)
+    protected IAsyncEnumerable<T> RegisterRemoteAsyncEnumerableArgument<T>(RoutingDto routing, int argumentIndex, Func<PooledBuffer, T> deserializer, CancellationTokenSourceDispose timeoutCts)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace(
@@ -1234,33 +1251,36 @@ public abstract class WssServerConnection : IServerConnection
                 var key = new RequestArgumentIndexStreamDto(routing.RequestId, argumentIndex, streamId);
                 if (StreamingCache.StreamingResponseHandlers.TryAdd(key, response =>
                 {
-                    if (response.IsCancelled)
+                    using (response)
                     {
-                        enumerator.Complete(new TaskCanceledException(response.Exception?.Message));
-                        return;
-                    }
+                        if (response.IsCancelled)
+                        {
+                            enumerator.Complete(new TaskCanceledException(response.Exception?.Message));
+                            return;
+                        }
 
-                    if (response.Exception != null)
-                    {
-                        enumerator.Complete(new RemoteException(response.Exception));
-                        return;
-                    }
+                        if (response.Exception != null)
+                        {
+                            enumerator.Complete(new RemoteException(response.Exception));
+                            return;
+                        }
 
-                    if (response.IsCompleted)
-                    {
-                        enumerator.Complete();
-                        return;
-                    }
+                        if (response.IsCompleted)
+                        {
+                            enumerator.Complete();
+                            return;
+                        }
 
-                    try
-                    {
-                        enumerator.Push(deserializer.Invoke(response.BinaryData));
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.LogError(ex, "RegisterRemoteAsyncEnumerableArgument push");
+                        try
+                        {
+                            enumerator.Push(deserializer.Invoke(response.BinaryData));
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.LogError(ex, "RegisterRemoteAsyncEnumerableArgument push");
 
-                        enumerator.Complete(ex);
+                            enumerator.Complete(ex);
+                        }
                     }
                 }) == false)
                 {
@@ -1349,7 +1369,7 @@ public abstract class WssServerConnection : IServerConnection
                 true,
                 true,
                 new ExceptionDto("The WSS client disconnected while a stream response was pending.", null, null),
-                []);
+                PooledBuffer.Empty);
 
             try
             {

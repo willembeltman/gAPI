@@ -15,10 +15,10 @@ public interface IBaseBusConnection
     void RegisterTimeout(BusRoutingDto routing, CancellationTokenSourceDispose cts);
     void UnRegisterTimeout(BusRoutingDto routing, CancellationTokenSourceDispose cts);
 
-    void RegisterAsyncEnumerableArgument<T>(BusRoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, byte[]> serializer, CancellationTokenSourceDispose cts);
+    void RegisterAsyncEnumerableArgument<T>(BusRoutingDto routing, int argumentIndex, IAsyncEnumerable<T> source, Func<T, PooledBuffer> serializer, CancellationTokenSourceDispose cts);
     Task UnRegisterAsyncEnumerableArgument(BusRoutingDto routing, int argumentIndex);
 
-    Task SendFireAndForgetAsync(BusRoutingDto routing, byte[] data, CancellationToken ct);
-    Task SendAsync(BusRoutingDto routing, byte[] data, CancellationTokenSourceDispose cts);
-    IAsyncEnumerable<byte[]> InvokeAsync(BusRoutingDto routing, byte[] data, CancellationTokenSourceDispose cts, CancellationToken ct);
+    Task SendFireAndForgetAsync(BusRoutingDto routing, PooledBuffer data, CancellationToken ct);
+    Task SendAsync(BusRoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose cts);
+    IAsyncEnumerable<PooledBuffer> InvokeAsync(BusRoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose cts, CancellationToken ct);
 }

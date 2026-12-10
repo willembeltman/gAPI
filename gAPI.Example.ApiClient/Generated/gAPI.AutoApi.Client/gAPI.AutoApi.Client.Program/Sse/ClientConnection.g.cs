@@ -78,7 +78,7 @@ public class ClientConnection : SseClientConnection, IClientConnection
     public async Task Send_SendRequest_ToServiceAsync(
         ServiceId serviceId,
         ServiceMethodId methodId,
-        byte[] data,
+        global::gAPI.Core.Helpers.PooledBuffer data,
         CancellationToken ct)
     {
         switch (serviceId.Value)
@@ -89,7 +89,7 @@ public class ClientConnection : SseClientConnection, IClientConnection
                     case "SendAndForget":
                         var sendandforget = 
                             JsonSerializer.Deserialize<ApiHub_SendAndForget>(
-                                Encoding.UTF8.GetString(data));
+                                Encoding.UTF8.GetString(data.ReadOnlySpan));
                         if (sendandforget == null) return;
                         foreach (var hub in ApiHubs)
                         {
@@ -100,7 +100,7 @@ public class ClientConnection : SseClientConnection, IClientConnection
                     case "Send":
                         var send = 
                             JsonSerializer.Deserialize<ApiHub_Send>(
-                                Encoding.UTF8.GetString(data));
+                                Encoding.UTF8.GetString(data.ReadOnlySpan));
                         if (send == null) return;
                         foreach (var hub in ApiHubs)
                         {
@@ -111,7 +111,7 @@ public class ClientConnection : SseClientConnection, IClientConnection
                     case "Ping":
                         var ping = 
                             JsonSerializer.Deserialize<ApiHub_Ping>(
-                                Encoding.UTF8.GetString(data));
+                                Encoding.UTF8.GetString(data.ReadOnlySpan));
                         if (ping == null) return;
                         foreach (var hub in ApiHubs)
                         {
@@ -122,7 +122,7 @@ public class ClientConnection : SseClientConnection, IClientConnection
                     case "Pong":
                         var pong = 
                             JsonSerializer.Deserialize<ApiHub_Pong>(
-                                Encoding.UTF8.GetString(data));
+                                Encoding.UTF8.GetString(data.ReadOnlySpan));
                         if (pong == null) return;
                         foreach (var hub in ApiHubs)
                         {
@@ -134,10 +134,10 @@ public class ClientConnection : SseClientConnection, IClientConnection
         }
     }
     
-    public async IAsyncEnumerable<byte[]> Send_InvokeRequest_ToServiceAsync(
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> Send_InvokeRequest_ToServiceAsync(
         ServiceId serviceId,
         ServiceMethodId methodId,
-        byte[] data,
+        global::gAPI.Core.Helpers.PooledBuffer data,
         [EnumeratorCancellation] CancellationToken ct)
     {
         switch (serviceId.Value)
@@ -149,7 +149,7 @@ public class ClientConnection : SseClientConnection, IClientConnection
                         {
                             var invokelist = 
                                 JsonSerializer.Deserialize<ApiHub_InvokeList>(
-                                    Encoding.UTF8.GetString(data));
+                                    Encoding.UTF8.GetString(data.ReadOnlySpan));
                             if (invokelist == null) yield break;
                             foreach (var hub in ApiHubs)
                             {
@@ -157,8 +157,10 @@ public class ClientConnection : SseClientConnection, IClientConnection
 
                                 await foreach (var item in list)
                                 {
-                                    yield return Encoding.UTF8.GetBytes(
-                                        JsonSerializer.Serialize(item));
+                                    var ___json = JsonSerializer.Serialize(item);
+                                    var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(Encoding.UTF8.GetByteCount(___json));
+                                    Encoding.UTF8.GetBytes(___json, ___buffer.Span);
+                                    yield return ___buffer;
                                 }
                             }
                         }

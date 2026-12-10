@@ -142,7 +142,7 @@ public class SseResponseController(
     [HttpPost(""fabricstreamingresponse"")]
     public async Task<ActionResult<{BaseResponse}>> FabricStreamingResponse([FromForm] string messageJson, CancellationToken ct, [FromHeader(Name = ""X-SessionId"")] string ___sessionId)
     {{
-        var message = JsonSerializer.Deserialize<{StreamingResponseClientDto}>(messageJson);
+        using var message = JsonSerializer.Deserialize<{StreamingResponseClientDto}>(messageJson);
         if (message == null)
             return NotFound();
 

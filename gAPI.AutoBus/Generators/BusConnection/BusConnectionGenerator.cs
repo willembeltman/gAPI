@@ -283,7 +283,7 @@ public class {Name}
                         case ""{method}"":
                             {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false) ? $@"
                                 var ___offset = 0;" : "")}
-                                var ___span = new Span<byte>(___sendRequest.BinaryData);{string.Join("", method.Arguments
+                                var ___span = ___sendRequest.BinaryData.Span;{string.Join("", method.Arguments
                                     .Select((arg, index) => (arg, index))
                                     .Where(a => a.arg.ParameterType.IsCancellationToken == false)
                                     .Select(a => $@"
@@ -324,7 +324,7 @@ public class {Name}
                         case ""{method}"":
                             {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false) ? $@"
                                 var ___offset = 0;" : "")}
-                                var ___span = new Span<byte>(___sendRequest.BinaryData);{string.Join("", method.Arguments
+                                var ___span = ___sendRequest.BinaryData.Span;{string.Join("", method.Arguments
                                     .Select((arg, index) => (arg, index))
                                     .Where(a => a.arg.ParameterType.IsCancellationToken == false)
                                     .Select(a => a.arg.ParameterType.IsIAsyncEnumerable
@@ -357,7 +357,7 @@ public class {Name}
     {
         var functions2 = "";
         var code = $@"
-    public override async IAsyncEnumerable<byte[]> Send_InvokeRequest_ToServiceAsync({BusInvokeRequestDto} ___invokeRequest, {CancellationTokenSourceDispose} ___timeoutCts, [EnumeratorCancellation] CancellationToken ___ct)
+    public override async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> Send_InvokeRequest_ToServiceAsync({BusInvokeRequestDto} ___invokeRequest, {CancellationTokenSourceDispose} ___timeoutCts, [EnumeratorCancellation] CancellationToken ___ct)
     {{{(Context.ServiceContext.BusInterfaces.Any(@interface => @interface.Methods.Any(a => a.ResponseType.IsTaskT || a.ResponseType.IsIAsyncEnumerable)) ? $@"
         switch (___invokeRequest.Routing.ServiceId.Value)
         {{{string.Join("", Context.ServiceContext.BusInterfaces.Where(@interface => @interface.Methods.Any(a => a.ResponseType.IsTaskT || a.ResponseType.IsIAsyncEnumerable))
@@ -374,7 +374,7 @@ public class {Name}
                         case ""{method}"":
                             {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false) ? $@"
                                 var ___offset = 0;" : "")}
-                                var ___span = new Span<byte>(___invokeRequest.BinaryData);{string.Join("", method.Arguments
+                                var ___span = ___invokeRequest.BinaryData.Span;{string.Join("", method.Arguments
             .Select((arg, index) => (arg, index))
             .Where(a => a.arg.ParameterType.IsCancellationToken == false)
             .Select(a => a.arg.ParameterType.IsIAsyncEnumerable
@@ -401,7 +401,7 @@ public class {Name}
                         case ""{method}"":
                             {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false) ? $@"
                                 var ___offset = 0;" : "")}
-                                var ___span = new Span<byte>(___invokeRequest.BinaryData);{string.Join("", method.Arguments
+                                var ___span = ___invokeRequest.BinaryData.Span;{string.Join("", method.Arguments
                                     .Select((arg, index) => (arg, index))
                                     .Where(a => a.arg.ParameterType.IsCancellationToken == false)
                                     .Select(a => a.arg.ParameterType.IsIAsyncEnumerable
@@ -453,15 +453,23 @@ public class {Name}
         {
             var returnTypeInner = method.ResponseType.UnderlayingTypes.Single();
             code = $@"
-    public byte[] {@interface}_{method}_Serializer({returnTypeInner} value)
+    public global::gAPI.Core.Helpers.PooledBuffer {@interface}_{method}_Serializer({returnTypeInner} value)
     {{
         var ___offset = 0;
         {PropertyHelper.GenerateSpanLengthCode(returnTypeInner.Type, "value", "        ", false)}
-        var ___buffer = new byte[___offset];
-        var ___span = new Span<byte>(___buffer);
-        ___offset = 0;
-        {PropertyHelper.GenerateSpanWriteCode(returnTypeInner.Type, "value", "        ", false)}
-        return ___span.Slice(0, ___offset).ToArray();
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {{
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            {PropertyHelper.GenerateSpanWriteCode(returnTypeInner.Type, "value", "            ", false)}
+            return ___buffer;
+        }}
+        catch
+        {{
+            ___buffer.Dispose();
+            throw;
+        }}
     }}";
         }
 
@@ -472,10 +480,10 @@ public class {Name}
 
             var innerType = arg.ParameterType.UnderlayingTypes.Single();
             code += $@"
-    public {innerType} {@interface}_{method}_{index}_Deserializer(byte[] value)
+    public {innerType} {@interface}_{method}_{index}_Deserializer(global::gAPI.Core.Helpers.PooledBuffer value)
     {{
         var ___offset = 0;
-        var ___span = new Span<byte>(value);
+        var ___span = value.Span;
         return {PropertyHelper.GenerateSpanReadCode(innerType.Type, false, ref functions, functionNames)};
     }}";
         }

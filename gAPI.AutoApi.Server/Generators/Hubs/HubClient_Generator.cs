@@ -161,7 +161,8 @@ public class {Name}(
                     {string.Join($",\r\n            ", args.Select(a => @$"{a.Name} = {a.Name}"))}
                 }};
                 var ___payloadJson = JsonSerializer.Serialize(___payloadModel);
-                var ___payload = System.Text.Encoding.UTF8.GetBytes(___payloadJson);
+                using var ___payload = global::gAPI.Core.Helpers.PooledBuffer.Rent(System.Text.Encoding.UTF8.GetByteCount(___payloadJson));
+                System.Text.Encoding.UTF8.GetBytes(___payloadJson, ___payload.Span);
 
                 await ___fabricClient.SendFireAndForgetAsync(
                     ___routing, 
@@ -228,7 +229,8 @@ public class {Name}(
                 {string.Join($",\r\n            ", args.Select(a => @$"{a.Name} = {a.Name}"))}
             }};
             var ___payloadJson = JsonSerializer.Serialize(___payloadModel);
-            var ___payload = System.Text.Encoding.UTF8.GetBytes(___payloadJson);
+            using var ___payload = global::gAPI.Core.Helpers.PooledBuffer.Rent(System.Text.Encoding.UTF8.GetByteCount(___payloadJson));
+                System.Text.Encoding.UTF8.GetBytes(___payloadJson, ___payload.Span);
 
             await ___fabricClient.SendAsync(
                 ___routing, 
@@ -283,7 +285,8 @@ public class {Name}(
                 {string.Join($",\r\n            ", args.Select(a => @$"{a.Name} = {a.Name}"))}
             }};
             var ___payloadJson = JsonSerializer.Serialize(___payloadModel);
-            var ___payload = System.Text.Encoding.UTF8.GetBytes(___payloadJson);
+            using var ___payload = global::gAPI.Core.Helpers.PooledBuffer.Rent(System.Text.Encoding.UTF8.GetByteCount(___payloadJson));
+                System.Text.Encoding.UTF8.GetBytes(___payloadJson, ___payload.Span);
             
             var ___responses = ___fabricClient.InvokeAsync(
                 ___routing, 
@@ -293,11 +296,18 @@ public class {Name}(
             await foreach (var ___responseBytes in ___responses)
             {{
                 if (___ct.IsCancellationRequested)
+                {{
+                    ___responseBytes.Dispose();
                     yield break;
+                }}
                 ___timeoutCts.CancelAfter(___timeOut.Value);
 
-                var item = JsonSerializer.Deserialize<{method.ResponseType.UnderlayingTypes.First()}>(
-                    System.Text.Encoding.UTF8.GetString(___responseBytes));
+                string ___responseJson;
+                using (___responseBytes)
+                {{
+                    ___responseJson = System.Text.Encoding.UTF8.GetString(___responseBytes.ReadOnlySpan);
+                }}
+                var item = JsonSerializer.Deserialize<{method.ResponseType.UnderlayingTypes.First()}>(___responseJson);
                 if (item != null)
                     yield return item;
             }}
