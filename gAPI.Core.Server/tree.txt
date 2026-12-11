@@ -25,7 +25,7 @@ D:.
 ¦       
 +---bin
 ¦   +---Debug
-¦       +---net10.0
+¦       +---net11.0
 ¦               gAPI.Core.dll
 ¦               gAPI.Core.pdb
 ¦               gAPI.Core.Server.deps.json
@@ -93,7 +93,7 @@ D:.
 ¦   ¦   project.nuget.cache
 ¦   ¦   
 ¦   +---Debug
-¦       +---net10.0
+¦       +---net11.0
 ¦           ¦   .NETCoreApp,Version=v10.0.AssemblyAttributes.cs
 ¦           ¦   AppSettingsSchema.json
 ¦           ¦   CombinedComponentSchema.json

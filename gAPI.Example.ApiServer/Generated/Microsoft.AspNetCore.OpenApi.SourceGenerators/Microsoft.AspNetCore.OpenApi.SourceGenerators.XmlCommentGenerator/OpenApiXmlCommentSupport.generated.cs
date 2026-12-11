@@ -13,7 +13,7 @@
 
 namespace System.Runtime.CompilerServices
 {
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=10.0.15.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "10.0.15.0")]
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=11.0.1.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "11.0.1.0")]
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
     file sealed class InterceptsLocationAttribute : System.Attribute
     {
@@ -38,11 +38,12 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
     using System.Threading.Tasks;
     using Microsoft.AspNetCore.OpenApi;
     using Microsoft.AspNetCore.Mvc.Controllers;
+    using Microsoft.AspNetCore.Mvc.ModelBinding;
     using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.OpenApi;
 
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=10.0.15.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "10.0.15.0")]
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=11.0.1.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "11.0.1.0")]
     file record XmlComment(
         string? Summary,
         string? Description,
@@ -54,13 +55,13 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
         List<XmlParameterComment>? Parameters,
         List<XmlResponseComment>? Responses);
 
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=10.0.15.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "10.0.15.0")]
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=11.0.1.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "11.0.1.0")]
     file record XmlParameterComment(string? Name, string? Description, string? Example, bool Deprecated);
 
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=10.0.15.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "10.0.15.0")]
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=11.0.1.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "11.0.1.0")]
     file record XmlResponseComment(string Code, string? Description, string? Example);
 
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=10.0.15.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "10.0.15.0")]
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=11.0.1.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "11.0.1.0")]
     file static class XmlCommentCache
     {
         private static Dictionary<string, XmlComment>? _cache;
@@ -75,7 +76,7 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
         }
     }
 
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=10.0.15.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "10.0.15.0")]
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=11.0.1.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "11.0.1.0")]
     file static class DocumentationCommentIdHelper
     {
         /// <summary>
@@ -130,30 +131,6 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
                 }
                 sb.Append(')');
             }
-
-            return sb.ToString();
-        }
-
-        /// <summary>
-        /// Generates a documentation comment ID for a property given its container type and property name.
-        /// Example: P:Namespace.ContainingType.PropertyName
-        /// </summary>
-        public static string CreateDocumentationId(Type containerType, string propertyName)
-        {
-            if (containerType == null)
-            {
-                throw new ArgumentNullException(nameof(containerType));
-            }
-            if (string.IsNullOrEmpty(propertyName))
-            {
-                throw new ArgumentException("Property name cannot be null or empty.", nameof(propertyName));
-            }
-
-            var sb = new StringBuilder();
-            sb.Append("P:");
-            sb.Append(GetTypeDocId(containerType, includeGenericArguments: false, omitGenericArity: false));
-            sb.Append('.');
-            sb.Append(propertyName);
 
             return sb.ToString();
         }
@@ -338,7 +315,7 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
         }
     }
 
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=10.0.15.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "10.0.15.0")]
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=11.0.1.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "11.0.1.0")]
     file class XmlCommentOperationTransformer : IOpenApiOperationTransformer
     {
         public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
@@ -370,7 +347,8 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
                     foreach (var parameterComment in methodComment.Parameters)
                     {
                         var parameterInfo = methodInfo.GetParameters().SingleOrDefault(info => info.Name == parameterComment.Name);
-                        var operationParameter = operation.Parameters?.SingleOrDefault(parameter => parameter.Name == parameterComment.Name);
+                        var modelName = GetModelName(parameterInfo, parameterComment.Name);
+                        var operationParameter = GetOperationParameter(operation, modelName);
                         if (operationParameter is not null)
                         {
                             var targetOperationParameter = UnwrapOpenApiParameter(operationParameter);
@@ -381,7 +359,10 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
                             }
                             targetOperationParameter.Deprecated = parameterComment.Deprecated;
                         }
-                        else
+                        // Only fall back to the request body when the parameter is actually bound to it.
+                        // This avoids applying documentation for parameters that aren't part of the
+                        // OpenAPI surface (e.g. a `CancellationToken`) to the request body.
+                        else if (IsRequestBodyParameter(context, modelName))
                         {
                             var requestBody = operation.RequestBody;
                             if (requestBody is not null)
@@ -394,7 +375,7 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
                                     {
                                         continue;
                                     }
-                                    foreach (var mediaType in content)
+                                    foreach (var mediaType in content.OfType<OpenApiMediaType>())
                                     {
                                         mediaType.Example = jsonString.Parse();
                                     }
@@ -430,10 +411,15 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
                     && metadata.ContainerType is { } containerType
                     && metadata.PropertyName is { } propertyName)
                 {
-                    var propertyDocId = DocumentationCommentIdHelper.CreateDocumentationId(containerType, propertyName);
-                    if (XmlCommentCache.Cache.TryGetValue(DocumentationCommentIdHelper.NormalizeDocId(propertyDocId), out var propertyComment))
+                    var propertyInfo = GetPropertyInfo(containerType, propertyName);
+                    if (propertyInfo is null)
                     {
-                        var parameter = operation.Parameters?.SingleOrDefault(p => p.Name == metadata.Name);
+                        continue;
+                    }
+                    if (XmlCommentCache.Cache.TryGetValue(DocumentationCommentIdHelper.NormalizeDocId(propertyInfo.CreateDocumentationId()), out var propertyComment))
+                    {
+                        var modelName = GetModelName(propertyInfo, propertyInfo.Name);
+                        var parameter = GetOperationParameter(operation, modelName);
                         var description = propertyComment.Summary;
                         if (!string.IsNullOrEmpty(description) && !string.IsNullOrEmpty(propertyComment.Value))
                         {
@@ -445,7 +431,8 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
                         }
                         if (parameter is null)
                         {
-                            if (operation.RequestBody is not null)
+                            // Only fall back to the request body when the property is actually bound to it.
+                            if (IsRequestBodyParameter(parameterDescription.Source) && operation.RequestBody is not null)
                             {
                                 operation.RequestBody.Description = description;
                                 if (propertyComment.Examples?.FirstOrDefault() is { } jsonString)
@@ -456,7 +443,7 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
                                         continue;
                                     }
                                     var parsedExample = jsonString.Parse();
-                                    foreach (var mediaType in content)
+                                    foreach (var mediaType in content.OfType<OpenApiMediaType>())
                                     {
                                         mediaType.Example = parsedExample;
                                     }
@@ -478,6 +465,89 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
             }
 
             return Task.CompletedTask;
+        }
+
+        private static IOpenApiParameter? GetOperationParameter(OpenApiOperation operation, string? modelName)
+        {
+            if (string.IsNullOrEmpty(modelName))
+            {
+                return null;
+            }
+
+            var parameters = operation.Parameters;
+            if (parameters is null || parameters.Count == 0)
+            {
+                return null;
+            }
+
+            foreach (var parameter in parameters)
+            {
+                if (string.Equals(parameter.Name, modelName, StringComparison.Ordinal))
+                {
+                    return parameter;
+                }
+            }
+
+            return null;
+        }
+
+        private static bool IsRequestBodyParameter(OpenApiOperationTransformerContext context, string? modelName)
+        {
+            if (string.IsNullOrEmpty(modelName))
+            {
+                return false;
+            }
+
+            foreach (var parameterDescription in context.Description.ParameterDescriptions)
+            {
+                if (IsRequestBodyParameter(parameterDescription.Source)
+                    && string.Equals(parameterDescription.Name, modelName, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsRequestBodyParameter(BindingSource? source)
+            => source == BindingSource.Body
+                || source == BindingSource.Form
+                || source == BindingSource.FormFile;
+
+        [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Properties are looked up on the container type from ModelMetadata.ContainerType, which is not statically annotated for trimming. If the property has been trimmed, GetProperty returns null and the XML documentation is simply not applied.")]
+        [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Properties are looked up on the container type from ModelMetadata.ContainerType, which is not statically annotated for trimming. If the property has been trimmed, GetProperty returns null and the XML documentation is simply not applied.")]
+        private static PropertyInfo? GetPropertyInfo(Type containerType, string propertyName)
+        {
+            // Walk the type hierarchy explicitly with `DeclaredOnly` so that a property shadowing a
+            // base member (via `new`) doesn't throw an `AmbiguousMatchException`, while still
+            // resolving properties that are inherited from a base type.
+            for (var type = containerType; type is not null; type = type.BaseType)
+            {
+                var propertyInfo = type.GetProperty(propertyName, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+                if (propertyInfo is not null)
+                {
+                    return propertyInfo;
+                }
+            }
+
+            return null;
+        }
+
+        private static string? GetModelName(ICustomAttributeProvider? attributeProvider, string? name)
+        {
+            if (attributeProvider is not null)
+            {
+                foreach (var attribute in attributeProvider.GetCustomAttributes(inherit: true))
+                {
+                    if (attribute is IModelNameProvider modelNameProvider && !string.IsNullOrEmpty(modelNameProvider.Name))
+                    {
+                        return modelNameProvider.Name;
+                    }
+                }
+            }
+
+            return name;
         }
 
         private static OpenApiParameter UnwrapOpenApiParameter(IOpenApiParameter sourceParameter)
@@ -504,7 +574,7 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
         }
     }
 
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=10.0.15.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "10.0.15.0")]
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=11.0.1.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "11.0.1.0")]
     file class XmlCommentSchemaTransformer : IOpenApiSchemaTransformer
     {
         public Task TransformAsync(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
@@ -562,7 +632,7 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
         }
     }
 
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=10.0.15.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "10.0.15.0")]
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=11.0.1.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "11.0.1.0")]
     file static class JsonNodeExtensions
     {
         public static JsonNode? Parse(this string? json)
@@ -591,7 +661,7 @@ namespace Microsoft.AspNetCore.OpenApi.Generated
         }
     }
 
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=10.0.15.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "10.0.15.0")]
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.AspNetCore.OpenApi.SourceGenerators, Version=11.0.1.0, Culture=neutral, PublicKeyToken=adb9793829ddae60", "11.0.1.0")]
     file static class GeneratedServiceCollectionExtensions
     {
 

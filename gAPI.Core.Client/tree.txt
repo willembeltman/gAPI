@@ -7,7 +7,7 @@ D:.
 ¦   
 +---bin
 ¦   +---Debug
-¦       +---net10.0
+¦       +---net11.0
 ¦               gAPI.Core.Client.deps.json
 ¦               gAPI.Core.Client.dll
 ¦               gAPI.Core.Client.pdb
@@ -46,7 +46,7 @@ D:.
 ¦   ¦   project.nuget.cache
 ¦   ¦   
 ¦   +---Debug
-¦       +---net10.0
+¦       +---net11.0
 ¦           ¦   .NETCoreApp,Version=v10.0.AssemblyAttributes.cs
 ¦           ¦   EmbeddedAttribute.cs
 ¦           ¦   gAPI.Cor.0FD6E3E4.Up2Date
