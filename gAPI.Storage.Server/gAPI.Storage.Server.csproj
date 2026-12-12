@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<TargetFramework>net11.0</TargetFramework>
@@ -7,13 +7,12 @@
 		<InvariantGlobalization>true</InvariantGlobalization>
 
 		<!-- NuGet Versiebeheer -->
-		<Version>0.0.4-beta</Version>
 		<Authors>Willem Beltman</Authors>
 		<Company>Willem Beltman</Company>
 		<PackageId>gAPI.Storage.Server</PackageId>
 
 		<!-- Metadata voor NuGet functionaliteit -->
-		<Title>gAPI.Storage.Server – Zero-config embedded file &amp; database server for ASP.NET Core</Title>
+		<Title>gAPI.Storage.Server � Zero-config embedded file &amp; database server for ASP.NET Core</Title>
 		<Description>
 			gAPI.Storage.Server turns any ASP.NET Core WebAPI into a fully working file and database server with zero configuration.
 			When referenced, it automatically provisions a local /Files and /Database folder inside your project and exposes them through secure HTTP endpoints.

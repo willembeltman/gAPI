@@ -1,4 +1,10 @@
 <Solution>
+    <Folder Name="/Solution Items/">
+        <File Path="Directory.Build.props" />
+        <File Path="publish.ps1" />
+        <File Path="README.md" />
+        <File Path=".gitignore" />
+    </Folder>
     <Folder Name="/gAPI/">
         <Project Path="gAPI.AutoApi.Client/gAPI.AutoApi.Client.csproj" />
         <Project Path="gAPI.AutoApi.Server/gAPI.AutoApi.Server.csproj" />

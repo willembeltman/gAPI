@@ -1,10 +1,9 @@
-ï»¿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
 		<TargetFramework>net11.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 
-		<Version>0.0.4-beta</Version>
 
 		<Authors>Willem Beltman</Authors>
 		<Company>Willem Beltman</Company>
@@ -12,7 +11,7 @@
 		<PackageId>gAPI.CodeGen.Backend</PackageId>
 
 		<Title>
-			gAPI.CodeGen.Backend â€“ Backend domain &amp; CRUD service generator for gAPI
+			gAPI.CodeGen.Backend – Backend domain &amp; CRUD service generator for gAPI
 		</Title>
 
 		<Description>
@@ -29,7 +28,7 @@
 			- Core service contracts
 
 			Your DbContext becomes the single source of truth.
-			Run the generator â€” get a fully wired backend core.
+			Run the generator — get a fully wired backend core.
 		</Description>
 
 		<PackageTags>

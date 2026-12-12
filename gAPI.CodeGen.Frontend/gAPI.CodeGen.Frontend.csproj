@@ -1,10 +1,9 @@
-ï»¿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
 		<TargetFramework>net11.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 
-		<Version>0.0.4-beta</Version>
 
 		<Authors>Willem Beltman</Authors>
 		<Company>Willem Beltman</Company>
@@ -12,7 +11,7 @@
 		<PackageId>gAPI.CodeGen.Frontend</PackageId>
 
 		<Title>
-			gAPI.CodeGen.Frontend â€“ Full Blazor WASM/MAUI frontend generator for gAPI backends
+			gAPI.CodeGen.Frontend – Full Blazor WASM/MAUI frontend generator for gAPI backends
 		</Title>
 
 		<Description>
@@ -30,7 +29,7 @@
 
 			Your backend becomes the single source of truth.
 			No manual frontend wiring. No DTO duplication. No broken contracts.
-			Run the generator â€” get a working app.
+			Run the generator — get a working app.
 		</Description>
 
 		<PackageTags>
