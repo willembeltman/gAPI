@@ -313,9 +313,6 @@ public class {Name} : {WssServerConnection}
         return $@"
     public void {@interface}_{method}({SendRequestDto} ___sendRequest, {string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false).Select(arg => $@"{arg.ParameterType} {arg}, "))}CancellationToken ___ct)
     {{
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace(""{{now}} {@interface}_{method}({{___sendRequest}})"", DateTime.Now.ToString(""HH:mm:ss.fff""), ___sendRequest);
-       
         {@interface.CleanName}.{method}({string.Join(", ", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken ? $@"___ct" : $@"{arg}"))});
     }}";
     }
@@ -325,9 +322,6 @@ public class {Name} : {WssServerConnection}
         return $@"
     public Task {@interface}_{method}({SendRequestDto} ___sendRequest, {string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false).Select(arg => $@"{arg.ParameterType} {arg}, "))}CancellationToken ___ct)
     {{
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace(""{{now}} {@interface}_{method}({{___sendRequest}})"", DateTime.Now.ToString(""HH:mm:ss.fff""), ___sendRequest);
-       
         return {@interface.CleanName}.{method}({string.Join(", ", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken ? $@"___ct" : $@"{arg}"))});
     }}";
     }
@@ -336,15 +330,11 @@ public class {Name} : {WssServerConnection}
         return $@"
     public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> {@interface}_{method}({InvokeRequestDto} ___invokeRequest, {string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false).Select(arg => $@"{arg.ParameterType} {arg}, "))}[EnumeratorCancellation] CancellationToken ___ct)
     {{
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace(""{{now}} {@interface}_{method}({{___invokeRequest}})"", DateTime.Now.ToString(""HH:mm:ss.fff""), ___invokeRequest);
-
-        var ___responseTask = {@interface.CleanName}.{method}({string.Join(",", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken ? $@"
+        var ___responseTaskResult = await {@interface.CleanName}.{method}({string.Join(",", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken ? $@"
             ___ct" : $@"
-            {arg}"))});
+            {arg}"))});{(method.ResponseType.IsNullable ? $@"
 
-        var ___responseTaskResult = await ___responseTask;
-        if (___responseTaskResult == null) yield break;
+        if (___responseTaskResult == null) yield break;" : "")}
 
         yield return {@interface}_{method}_Serializer(___responseTaskResult);
     }}";
@@ -354,9 +344,6 @@ public class {Name} : {WssServerConnection}
         return $@"
     public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> {@interface}_{method}({InvokeRequestDto} ___invokeRequest, {string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false).Select(arg => $@"{arg.ParameterType} {arg}, "))}[EnumeratorCancellation] CancellationToken ___ct)
     {{
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace(""{{now}} {@interface}_{method}({{___invokeRequest}})"", DateTime.Now.ToString(""HH:mm:ss.fff""), ___invokeRequest);
-
         var ___responseList = {@interface.CleanName}.{method}({string.Join(",", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken ? $@"
             ___ct" : $@"
             {arg}"))});
