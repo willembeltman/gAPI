@@ -1,44 +1,42 @@
-# gAPI.Core.Server.Storage
+<img src="../gAPI_logo.png" alt="gAPI by Willem-Jan Beltman - Logo" width="300">
 
-A .NET 9.0 client library for connecting to a gAPI.Core.Server.Storage.Server instance.
-This package uses the shared gAPI.Core.Server.Storage library to provide seamless communication and file transfer between your application and a remote storage server.
+# gAPI.Storage.Client
+
+Client library for connecting to a gAPI Storage Server instance or Azure Blob Storage.
+This package uses the shared `gAPI.Storage.Core` contracts to provide seamless communication and file transfer between your application and remote storage.
 
 ## How it works
 
-- Exposes the IStorageService interface and StorageService implementation for interacting with remote storage.
-- Handles authentication and file transfer logic publicly.
-- Automatically generates a gapistoragesettings.json file when installed.
+- Exposes the `IStorageService` interface and `StorageService` implementation for interacting with remote storage.
+- Handles authentication and file transfer logic.
+- Supports multiple providers: Mock, Azure Blob Storage, and gAPI StorageServer.
 
 ## Quick registration
 
-    builder.Services.AddScoped<IStorageService, StorageService>();
+```csharp
+builder.Services.AddScoped<IStorageService, StorageService>();
+```
 
 ## Configuration
 
-The generated gapistoragesettings.json should be linked to your application configuration so the storage service can read connection details:
+Link your application configuration so the storage service can read connection details:
 
-    {
-      "ConnectionStrings": {
-        "StorageConnection": "Provider=Mock;BaseUrl=https://some.url/;LatencyMs=10"
-      }
-    }
+```json
+{
+  "ConnectionStrings": {
+    "StorageConnection": "Provider=Mock;BaseUrl=https://some.url/;LatencyMs=10"
+  }
+}
+```
 
 ConnectionString can be:
 - `Provider=Mock;BaseUrl=<...>;LatencyMs=<...>` for local development with mock data.
-- `Provider=Azure;ContainerName=<...>;UseDevelopmentStorage=true` for azure local development with azurite.
+- `Provider=Azure;ContainerName=<...>;UseDevelopmentStorage=true` for azure local development with Azurite.
 - `Provider=Azure;ContainerName=<...>;DefaultEndpointsProtocol=https;AccountName=<...>;AccountKey=<...>;EndpointSuffix=core.windows.net` for Azure Blob Storage.
 - `Provider=StorageServer;Server=<...>;Username=<...>;Password=<...>` for the gAPI storage server.
 
-Register the configuration in your program setup:
-
-    builder.Configuration.AddJsonFile(
-        "gapistoragesettings.json", 
-        optional: false, 
-        reloadOnChange: true
-    );
-
 ## Features
 
-- Simple API for uploading, downloading, and managing files stored on a remote gAPI storage server.
-- Built on the shared gAPI.Core.Server.Storage library for consistent data contracts.
-- Works seamlessly with entities implementing IStorageFile.
+- Simple API for uploading, downloading, and managing files stored on a remote gAPI storage server or Azure Blob Storage.
+- Built on `gAPI.Storage.Core` for consistent data contracts.
+- Works seamlessly with entities implementing `IStorageFile`.

@@ -4,27 +4,32 @@
 		<TargetFramework>net11.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
-		
-		<!--<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
-		<CompilerGeneratedFilesOutputPath>Generated</CompilerGeneratedFilesOutputPath>-->
+		<InvariantGlobalization>true</InvariantGlobalization>
 
+		<PackageId>gAPI.Storage.Client</PackageId>
+		<Title>gAPI Storage Client</Title>
+		<Description>Client library for connecting to a gAPI Storage Server or Azure Blob Storage with seamless file upload, download, and management.</Description>
+		<PackageTags>gapi;storage;client;azure;blob;filestorage;http;rpc</PackageTags>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+
+		<PublishRepositoryUrl>true</PublishRepositoryUrl>
+		<IncludeSymbols>true</IncludeSymbols>
+		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
+		<EmbedAllSources>true</EmbedAllSources>
+		<EmbedUntrackedSources>true</EmbedUntrackedSources>
+
+		<ContinuousIntegrationBuild Condition="'$(TF_BUILD)' == 'true' Or '$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+		<GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+		<PackageReleaseNotes>Initial beta release of gAPI.Storage.Client.</PackageReleaseNotes>
 	</PropertyGroup>
-
-	<!--<Target Name="ClearGeneratedFolder" BeforeTargets="BeforeBuild">
-		<ItemGroup>
-			<FolderToClean Include="$(ProjectDir)Generated\" />
-		</ItemGroup>
-		<RemoveDir Directories="@(FolderToClean)" />
-		<MakeDir Directories="@(FolderToClean)" />
-	</Target>
-
-	<ItemGroup>
-		<Compile Remove="$(CompilerGeneratedFilesOutputPath)/**/*.cs" />
-	</ItemGroup>-->
 
 	<ItemGroup>
 		<PackageReference Include="Azure.Storage.Blobs" Version="12.30.2" />
 		<ProjectReference Include="..\gAPI.Storage.Core\gAPI.Storage.Core.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="README.md" Pack="true" PackagePath="" />
 	</ItemGroup>
 
 </Project>

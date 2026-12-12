@@ -4,14 +4,35 @@
 		<TargetFramework>net11.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
+		<InvariantGlobalization>true</InvariantGlobalization>
+
+		<PackageId>gAPI.Core.ServiceBus.AzureServiceBus</PackageId>
+		<Title>gAPI Core ServiceBus AzureServiceBus</Title>
+		<Description>Azure Service Bus messaging transport and connection provider for gAPI.AutoBus and distributed microservices.</Description>
+		<PackageTags>gapi;servicebus;azure;azureservicebus;autobus;messaging;rpc;distributed;microservices</PackageTags>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+
+		<PublishRepositoryUrl>true</PublishRepositoryUrl>
+		<IncludeSymbols>true</IncludeSymbols>
+		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
+		<EmbedAllSources>true</EmbedAllSources>
+		<EmbedUntrackedSources>true</EmbedUntrackedSources>
+
+		<ContinuousIntegrationBuild Condition="'$(TF_BUILD)' == 'true' Or '$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+		<GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+		<PackageReleaseNotes>Initial beta release of gAPI.Core.ServiceBus.AzureServiceBus.</PackageReleaseNotes>
 	</PropertyGroup>
 
 	<ItemGroup>
-	  <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
+		<PackageReference Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
 	</ItemGroup>
 
 	<ItemGroup>
-	  <ProjectReference Include="..\gAPI.Core.Server\gAPI.Core.Server.csproj" />
+		<ProjectReference Include="..\gAPI.Core.Server\gAPI.Core.Server.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="README.md" Pack="true" PackagePath="" />
 	</ItemGroup>
 
 </Project>
