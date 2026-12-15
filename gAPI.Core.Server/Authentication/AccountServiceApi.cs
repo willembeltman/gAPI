@@ -1,6 +1,6 @@
-﻿using gAPI.Core.Dtos;
+using gAPI.Core.Dtos;
 using gAPI.Core.Enums;
-using gAPI.Core.Extensions;
+using Microsoft.AspNetCore.Identity;
 using gAPI.Core.Interfaces;
 using gAPI.Core.Server.Entities;
 using gAPI.Core.Server.Interfaces;
@@ -24,7 +24,7 @@ public class AccountServiceApi<TUser, TStateDto>(
                 Error = BaseResponseErrorEnum.ErrorCouldNotAuthenticateUser
             };
 
-        var allowedBefore = await security.BeforeLoginAsync(ct);
+        var allowedBefore = await security.BeforeChangePasswordAsync(ct);
         if (!allowedBefore)
             return new BaseResponse()
             {
@@ -38,7 +38,7 @@ public class AccountServiceApi<TUser, TStateDto>(
                 Error = BaseResponseErrorEnum.ErrorCouldNotAuthenticateUser
             };
 
-        var db = dbFactory.CreateDbContext();
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
         var dbUser = await db.Users
             .FirstOrDefaultAsync(a => a.Id == userId, ct);
         if (dbUser == null)
@@ -47,17 +47,18 @@ public class AccountServiceApi<TUser, TStateDto>(
                 Error = BaseResponseErrorEnum.ErrorCouldNotAuthenticateUser
             };
 
-        var oldPasswordHash = StringHelper.HashString(oldPassword);
-        var newPasswordHash = StringHelper.HashString(newPassword);
+        if (StoredPassword<TUser>.Verify(dbUser, oldPassword) == PasswordVerificationResult.Failed)
+        {
+            await security.AfterUnSuccesfullChangePasswordAsync(ct);
+            return new BaseResponse { Error = BaseResponseErrorEnum.ErrorCouldNotAuthenticateUser };
+        }
 
-        if (dbUser.PasswordHash != oldPasswordHash)
-            return new BaseResponse()
-            {
-                Error = BaseResponseErrorEnum.ErrorCouldNotAuthenticateUser
-            };
+        if (!await security.AfterSuccesfullChangePasswordAsync(ct))
+            return new BaseResponse { Error = BaseResponseErrorEnum.ErrorLockedOut };
 
-        dbUser.PasswordHash = newPasswordHash;
-        await db.SaveChangesAsync(ct);
+        dbUser.PasswordHash = StoredPassword<TUser>.Hash(dbUser, newPassword);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return new BaseResponse { Error = BaseResponseErrorEnum.ErrorCouldNotAuthenticateUser }; }
 
         // Return updated state
         return new BaseResponse()
@@ -75,38 +76,37 @@ public class AccountServiceApi<TUser, TStateDto>(
                 Error = BaseResponseErrorEnum.ErrorLockedOut
             };
 
-        var db = dbFactory.CreateDbContext();
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
         var dbUser = await db.Users
             .FirstOrDefaultAsync(a => a.Email == email, ct);
-        if (dbUser == null)
+        var verification = dbUser == null ? PasswordVerificationResult.Failed : StoredPassword<TUser>.Verify(dbUser, password);
+        if (dbUser == null || dbUser.LockedOut || verification == PasswordVerificationResult.Failed)
+        {
+            if (!await security.AfterUnSuccesfullLoginAsync(ct))
+                return new BaseResponse { Error = BaseResponseErrorEnum.ErrorLockedOut };
             return new BaseResponse();
-
-        var passwordHash = StringHelper.HashString(password);
-        if (dbUser.PasswordHash != passwordHash)
-            if (await security.AfterUnSuccesfullLoginAsync(ct))
-            {
-                return new BaseResponse()
-                {
-                    Error = BaseResponseErrorEnum.ErrorLockedOut
-                };
-            }
-            else
-            {
-                return new BaseResponse();
-            }
-
-        var result = await authenticationService.AuthenticateUserAsync(dbUser.Id.ToString(), ct);
-        if (result == false)
-            return new BaseResponse()
-            {
-                Error = BaseResponseErrorEnum.ErrorCouldNotAuthenticateUser
-            };
+        }
 
         var allowedAfter = await security.AfterSuccesfullLoginAsync(ct);
         if (!allowedAfter)
             return new BaseResponse()
             {
                 Error = BaseResponseErrorEnum.ErrorLockedOut
+            };
+
+        // Rehash legacy passwords without overwriting a concurrent password change.
+        if (verification == PasswordVerificationResult.SuccessRehashNeeded)
+        {
+            dbUser.PasswordHash = StoredPassword<TUser>.Hash(dbUser, password);
+            try { await db.SaveChangesAsync(ct); }
+            catch (DbUpdateConcurrencyException) { return new BaseResponse(); }
+        }
+
+        var result = await authenticationService.AuthenticateUserAsync(dbUser.Id.ToString(), ct);
+        if (result == false)
+            return new BaseResponse()
+            {
+                Error = BaseResponseErrorEnum.ErrorCouldNotAuthenticateUser
             };
 
         // Return updated state
@@ -157,7 +157,7 @@ public class AccountServiceApi<TUser, TStateDto>(
                 Error = BaseResponseErrorEnum.ErrorPasswordsDoNotMatch
             };
 
-        var db = dbFactory.CreateDbContext();
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
 
         // Leuke feature totdat ze bugs introduceren
 #pragma warning disable CA1862 // Use the 'StringComparison' method overloads to perform case-insensitive string comparisons
@@ -188,13 +188,12 @@ public class AccountServiceApi<TUser, TStateDto>(
                 Error = BaseResponseErrorEnum.ErrorLockedOut
             };
 
-        var passwordHash = StringHelper.HashString(password);
         var dbUser = new TUser()
         {
             UserName = userName,
-            Email = email,
-            PasswordHash = passwordHash
+            Email = email
         };
+        dbUser.PasswordHash = StoredPassword<TUser>.Hash(dbUser, password);
         await db.Users.AddAsync(dbUser, ct);
         await db.SaveChangesAsync(ct);
 

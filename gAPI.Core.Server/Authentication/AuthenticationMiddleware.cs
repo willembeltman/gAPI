@@ -90,6 +90,7 @@ public class AuthenticationMiddleware
                 cookieData,
                 new CookieOptions
                 {
+                    HttpOnly = true,
                     SameSite = hostEnvironment.IsDevelopment() ? SameSiteMode.Lax : SameSiteMode.None,
                     Secure = !hostEnvironment.IsDevelopment(),
                     Expires = DateTimeOffset.UtcNow.AddDays(7)

@@ -24,6 +24,8 @@ public class AuthenticationDbContext<TUser> : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.Entity<TUser>().Property(u => u.PasswordHash).IsConcurrencyToken();
+
         modelBuilder.Entity<UserToken>()
             .HasIndex(a => a.UserId);
         modelBuilder.Entity<UserIp>()

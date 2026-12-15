@@ -13,24 +13,17 @@ public sealed class SessionCache
     {
         Sessions[sessionId] = new CachedSession(cookieData, DateTime.UtcNow + Expiration);
     }
-    public bool TryGet(SessionId sessionId, out string? cookieData)
+    // Claim a handshake once. Reading never extends or recreates it.
+    public bool TryConsume(SessionId sessionId, out string? cookieData)
     {
         cookieData = null;
-        if (Sessions.TryGetValue(sessionId, out var cached))
-        {
-            if (cached.ExpiresAt < DateTime.UtcNow)
-            {
-                // expired
-                Sessions.TryRemove(sessionId, out _);
-                return false;
-            }
+        if (!Sessions.TryRemove(sessionId, out var cached) || cached.ExpiresAt <= DateTime.UtcNow)
+            return false;
 
-            cookieData = cached.CookieData;
-            Sessions[sessionId] = new CachedSession(cookieData, DateTime.UtcNow + Expiration);
-            return true;
-        }
-        return false;
+        cookieData = cached.CookieData;
+        return true;
     }
+
     public void Remove(SessionId sessionId)
     {
         Sessions.TryRemove(sessionId, out _);
@@ -43,7 +36,7 @@ public sealed class SessionCache
         {
             if (kvp.Value.ExpiresAt < now)
             {
-                Sessions.TryRemove(kvp.Key, out _);
+                Sessions.TryRemove(kvp);
             }
         }
     }

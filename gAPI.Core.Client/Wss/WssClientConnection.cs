@@ -202,7 +202,7 @@ public abstract class WssClientConnection : IWssClientConnection
                 using var connectTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(lifecycleCt);
                 connectTimeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
 
-                var stateData = await HttpClient.GetStateDataAsync(false, connectTimeoutCts.Token);
+                var stateData = await HttpClient.GetStateDataAsync(true, connectTimeoutCts.Token);
                 var sessionId = HttpClient.SessionId.Value;
 
                 socket = new ClientWebSocket();
@@ -1796,10 +1796,11 @@ public abstract class WssClientConnection : IWssClientConnection
                 stream.TryRemoveFrom(activeStreams, streamId);
                 await stream.DisposeAsync(entered);
             }
-            stream.timeoutCts.Token.Register(async () =>
+            stream.CancellationCleanup.Register(async () =>
             {
-                await Cleanup();
-            });
+                await stream.DisposeAsync();
+                stream.TryRemoveFrom(activeStreams, streamId);
+            }, ex => Logger.LogWarning(ex, "Asynchronous stream cleanup failed"));
 
             var enumerator = stream.enumerator;
             var gate = stream.gate;
@@ -1910,10 +1911,11 @@ public abstract class WssClientConnection : IWssClientConnection
                 stream.TryRemoveFrom(activeStreams, streamId);
                 await stream.DisposeAsync(entered);
             }
-            stream.timeoutCts.Token.Register(async () =>
+            stream.CancellationCleanup.Register(async () =>
             {
-                await Cleanup();
-            });
+                await stream.DisposeAsync();
+                stream.TryRemoveFrom(activeStreams, streamId);
+            }, ex => Logger.LogWarning(ex, "Asynchronous stream cleanup failed"));
 
             var enumerator = stream.enumerator;
             var gate = stream.gate;

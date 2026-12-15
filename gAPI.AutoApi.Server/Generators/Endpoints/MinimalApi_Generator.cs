@@ -255,6 +255,7 @@ public static class {Name}
                 cookieData,
                 new CookieOptions
                 {{
+                    HttpOnly = true,
                     SameSite = ___hostEnvironment.IsDevelopment() ? SameSiteMode.Lax : SameSiteMode.None,
                     Secure = !___hostEnvironment.IsDevelopment(),
                     Expires = ___dateTime.GetUtcNow().AddDays(7)

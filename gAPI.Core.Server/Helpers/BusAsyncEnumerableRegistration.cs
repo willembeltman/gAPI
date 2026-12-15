@@ -11,6 +11,8 @@ public record BusAsyncEnumerableRegistrationInstance<T>(
     SemaphoreSlim gate,
     CancellationTokenSource timeoutCts)
 {
+    public StreamCancellationCleanup CancellationCleanup { get; } = new(timeoutCts.Token);
+
     public bool IsDisposed { get; private set; }
 
     public bool TryRemoveFrom(ConcurrentDictionary<StreamId, BusAsyncEnumerableRegistrationInstance<T>> streams, StreamId streamId)

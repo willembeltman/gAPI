@@ -1149,20 +1149,21 @@ public sealed class BusFabricClient
             var entered = false;
             async Task Cleanup(Exception? ex = null)
             {
-                activeStreams.TryRemove(streamId, out _);
+                stream.TryRemoveFrom(activeStreams, streamId);
                 await stream.DisposeAsync(entered);
             }
-            stream.timeoutCts.Token.Register(async () =>
+            stream.CancellationCleanup.Register(async () =>
             {
-                await Cleanup();
-            });
+                await stream.DisposeAsync();
+                stream.TryRemoveFrom(activeStreams, streamId);
+            }, ex => Logger.LogWarning(ex, "Asynchronous stream cleanup failed"));
 
             try
             {
                 await stream.gate.WaitAsync(ct);
                 entered = true;
 
-                var hasNext = !cancelled && await stream.enumerator.MoveNextAsync();
+                var hasNext = !cancelled && !stream.IsDisposed && await stream.enumerator.MoveNextAsync();
 
                 var response = new BusStreamingResponseDto(
                     routing,
@@ -1241,7 +1242,7 @@ public sealed class BusFabricClient
 
             async Task Cleanup(Exception? ex = null)
             {
-                activeStreams.TryRemove(streamId, out _);
+                stream.TryRemoveFrom(activeStreams, streamId);
                 await stream.DisposeAsync(entered);
             }
 
@@ -1250,7 +1251,7 @@ public sealed class BusFabricClient
                 await stream.gate.WaitAsync(ct);
                 entered = true;
 
-                var hasNext = !cancelled && await stream.enumerator.MoveNextAsync();
+                var hasNext = !cancelled && !stream.IsDisposed && await stream.enumerator.MoveNextAsync();
 
                 var response = new BusStreamingResponseDto(
                     routing,

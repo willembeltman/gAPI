@@ -1,165 +1,108 @@
-﻿namespace gAPI.Core.Helpers;
+namespace gAPI.Core.Helpers;
 
 public sealed class CancellationTokenSourceDispose : IDisposable
 {
     private readonly CancellationTokenSource _cts;
+    private readonly object _disposeLock = new();
+    private readonly List<Action> _onDispose = [];
+    private readonly List<Func<Task>> _onDisposeAsync = [];
+    private int _disposed;
+    private int _cancelled;
 
-    private bool IsDisposed;
-    private readonly object Lock = new();
-    private List<Action> OnDispose = [];
-    private List<Func<Task>> OnDisposeAsync = [];
+    public CancellationTokenSourceDispose(TimeSpan timeoutDuration)
+        : this(timeoutDuration, null) { }
 
-    public CancellationTokenSourceDispose(
-        TimeSpan timeoutDuration)
-        : this(null)
-    {
-        TimeoutDuration = timeoutDuration;
-        _cts.CancelAfter(timeoutDuration);
-    }
-    public CancellationTokenSourceDispose(
-        TimeSpan timeoutDuration,
-        CancellationToken? ct = null)
-        : this(ct)
-    {
-        TimeoutDuration = timeoutDuration;
-        _cts.CancelAfter(timeoutDuration);
-    }
-    private CancellationTokenSourceDispose(
-        CancellationToken? ct = null)
+    public CancellationTokenSourceDispose(TimeSpan timeoutDuration, CancellationToken? ct = null)
     {
         _cts = ct?.CanBeCanceled == true
             ? CancellationTokenSource.CreateLinkedTokenSource(ct.Value)
             : new CancellationTokenSource();
+        Token = _cts.Token;
+        TimeoutDuration = timeoutDuration;
+        try { _cts.CancelAfter(timeoutDuration); }
+        catch { _cts.Dispose(); throw; }
     }
 
-    public CancellationToken Token => _cts.Token;
-    public bool IsCancellationRequested => _cts.IsCancellationRequested;
+    private bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+    public CancellationToken Token { get; }
+    public bool IsCancellationRequested => Token.IsCancellationRequested;
     public TimeSpan TimeoutDuration { get; }
-    public bool IsTimedOut => IsCancelled == false;
-    private bool IsCancelled;
+    public bool IsTimedOut => Volatile.Read(ref _cancelled) == 0;
 
+    public void Reset() => CancelAfter(TimeoutDuration);
+    public void CancelAfter(TimeSpan timeSpan) => WhileActive(() => _cts.CancelAfter(timeSpan));
 
-    public void Reset()
+    public void Register(Func<Task> action) =>
+        WhileActive(() => Token.Register(() => { _ = ObserveAsync(action); }));
+
+    public void Register(Action action) => WhileActive(() => Token.Register(() =>
     {
-        _cts.CancelAfter(TimeoutDuration);
-    }
-    public void Register(Func<Task> action)
-    {
-        _cts.Token.Register(async () =>
-        {
-            try
-            {
-                await action.Invoke();
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine(ex);
-            }
-        });
-    }
-    public void Register(Action action)
-    {
-        _cts.Token.Register(() =>
-        {
-            try
-            {
-                action.Invoke();
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine(ex);
-            }
-        });
-    }
+        try { action(); }
+        catch (Exception ex) { Console.WriteLine(ex); }
+    }));
+
     public void RegisterDispose(Action action)
     {
-        if (IsDisposed)
-            return;
-
-        lock (Lock)
-        {
-            OnDispose.Add(action);
-        }
+        lock (_disposeLock)
+            if (!IsDisposed) _onDispose.Add(action);
     }
+
     public void RegisterDispose(Func<Task> action)
     {
-        if (IsDisposed)
-            return;
-
-        lock (Lock)
-        {
-            OnDisposeAsync.Add(action);
-        }
+        lock (_disposeLock)
+            if (!IsDisposed) _onDisposeAsync.Add(action);
     }
 
     public async Task CancelAsync()
     {
-        if (IsDisposed)
-            return;
-
-        IsCancelled = true;
-
-        await _cts.CancelAsync();
+        if (IsDisposed) return;
+        Interlocked.Exchange(ref _cancelled, 1);
+        try { await _cts.CancelAsync().ConfigureAwait(false); }
+        catch (ObjectDisposedException) when (IsDisposed) { }
     }
-    public void Cancel()
+
+    public void Cancel() => WhileActive(() =>
     {
-        if (IsDisposed)
-            return;
-
-        IsCancelled = true;
-
+        Interlocked.Exchange(ref _cancelled, 1);
         _cts.Cancel();
-    }
-    public void CancelAfter(TimeSpan timeSpan)
-    {
-        if (IsDisposed)
-            return;
-
-        _cts.CancelAfter(timeSpan);
-    }
+    });
 
     public void Dispose()
     {
-        if (IsDisposed)
-            return;
-
-        IsDisposed = true;
+        Action[] callbacks;
+        Func<Task>[] asyncCallbacks;
+        lock (_disposeLock)
+        {
+            if (IsDisposed) return;
+            Volatile.Write(ref _disposed, 1);
+            callbacks = [.. _onDispose];
+            asyncCallbacks = [.. _onDisposeAsync];
+            _onDispose.Clear();
+            _onDisposeAsync.Clear();
+        }
 
         _cts.Dispose();
-
-        lock (Lock)
+        foreach (var callback in callbacks)
         {
-            foreach (var action in OnDispose)
-            {
-                try
-                {
-                    action.Invoke();
-                }
-                catch 
-                {
-                }
-            }
-            foreach (var action in OnDisposeAsync)
-            {
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await action.Invoke();
-                    }
-                    catch
-                    {
-                    }
-                });
-            }
+            try { callback(); }
+            catch (Exception ex) { Console.WriteLine(ex); }
         }
+        foreach (var callback in asyncCallbacks)
+            _ = Task.Run(() => ObserveAsync(callback));
     }
 
-    public void ThrowIfCancellationRequested()
-    {
-        if (_cts == null)
-            throw new ObjectDisposedException("Already disposed");
+    public void ThrowIfCancellationRequested() => Token.ThrowIfCancellationRequested();
 
-        _cts.Token.ThrowIfCancellationRequested();
+    private void WhileActive(Action action)
+    {
+        if (IsDisposed) return;
+        try { action(); }
+        catch (ObjectDisposedException) when (IsDisposed) { }
+    }
+
+    private static async Task ObserveAsync(Func<Task> callback)
+    {
+        try { await callback().ConfigureAwait(false); }
+        catch (Exception ex) { Console.WriteLine(ex); }
     }
 }

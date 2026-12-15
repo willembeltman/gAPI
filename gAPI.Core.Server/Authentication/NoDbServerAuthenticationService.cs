@@ -69,7 +69,7 @@ public class NoDbServerAuthenticationService<TUser, TStateDto>(
 
         _State = await stateMapping.ToDtoAsync(null, null, null, _ClientState, ct);
 
-        if (authenticationOptions.UpdateSession)
+        if (authenticationOptions.UpdateSession && path.Equals(new PathString("/__state"), StringComparison.OrdinalIgnoreCase))
             await fabricClient.UpdateSession(parsedSessionId, cookieData, ct);
 
         _Headers = new AuthenticationHeaders(path, query, ipAddress, cookieData, stateData, parsedSessionId);

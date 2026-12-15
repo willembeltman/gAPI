@@ -120,7 +120,7 @@ public class FabricManager : IDashboardSnapshotGetter
         //_ = Task.Run(async () =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
-                Logger.LogTrace("{now}: Receive_UpdateSession_FromApiAsync({updateSession}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), message, receiveSize);
+                Logger.LogTrace("Receive_UpdateSession_FromApiAsync");
             SessionCache.AddOrUpdate(message.SessionId, message.CookieData);
         }//, ct);
     }
@@ -129,7 +129,7 @@ public class FabricManager : IDashboardSnapshotGetter
         //_ = Task.Run(async () =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
-                Logger.LogTrace("{now}: Receive_ClearSession_FromApiAsync({clearSession}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), message, receiveSize);
+                Logger.LogTrace("Receive_ClearSession_FromApiAsync");
             SessionCache.Remove(message.SessionId);
         }//, token);
     }
@@ -138,10 +138,10 @@ public class FabricManager : IDashboardSnapshotGetter
         //_ = Task.Run(async () =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
-                Logger.LogTrace("{now}: Receive_GetSessionCookieData_FromApiAsync({getSessionCookieData}, {receiveSize})", DateTime.Now.ToString("HH:mm:ss.fff"), message, receiveSize);
+                Logger.LogTrace("Receive_GetSessionCookieData_FromApiAsync");
             var sessionId = message.SessionId;
             string? cookieData = null;
-            SessionCache.TryGet(sessionId, out cookieData);
+            SessionCache.TryConsume(sessionId, out cookieData);
             var getSessionCookieDataResponse = new SendGetSessionCookieDataResponseDto(sessionId, cookieData);
             await caller.Send_GetSessionCookieDataResponse_ToApiAsync(getSessionCookieDataResponse, System);
         }//, ct);

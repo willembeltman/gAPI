@@ -145,7 +145,7 @@ public class AuthenticationService<TUser, TStateDto>(
         }
 
         if (fabricClient.Any())
-            if (authenticationOptions.UpdateSession)
+            if (authenticationOptions.UpdateSession && headers.Path.Equals(new PathString("/__state"), StringComparison.OrdinalIgnoreCase))
                 await fabricClient.Last().UpdateSession(headers.SessionId, headers.CookieData, ct);
 
         _Result = new AuthenticationInitializeResult()

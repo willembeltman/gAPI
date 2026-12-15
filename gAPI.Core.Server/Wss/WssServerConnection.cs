@@ -1152,21 +1152,22 @@ public abstract class WssServerConnection : IServerConnection
                     var entered = false;
                     async Task Cleanup()
                     {
-                        activeStreams.TryRemove(streamId, out _);
+                        stream.TryRemoveFrom(activeStreams, streamId);
                         await stream.DisposeAsync(entered);
                     }
 
-                    stream.timeoutCts.Token.Register(async () =>
+                    stream.CancellationCleanup.Register(async () =>
                     {
-                        await Cleanup();
-                    });
+                        await stream.DisposeAsync();
+                        stream.TryRemoveFrom(activeStreams, streamId);
+                    }, ex => Logger.LogWarning(ex, "Asynchronous stream cleanup failed"));
 
                     try
                     {
                         await stream.gate.WaitAsync(ct);
                         entered = true;
 
-                        var hasNext = !cancelled && await stream.enumerator.MoveNextAsync(ct);
+                        var hasNext = !cancelled && !stream.IsDisposed && await stream.enumerator.MoveNextAsync(ct);
 
                         var response = new StreamingResponseDto(
                             routing,

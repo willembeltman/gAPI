@@ -454,7 +454,7 @@ public sealed class FabricClient
     public async Task UpdateSession(SessionId sessionId, string? cookieData, CancellationToken ct)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
-            Logger.LogTrace("{now} UpdateSession({sessionId})", DateTime.Now.ToString("HH:mm:ss.fff"), sessionId);
+            Logger.LogTrace("UpdateSession");
 
         if (UseFabric == false)
         {
@@ -486,14 +486,14 @@ public sealed class FabricClient
     public async Task<string?> GetSessionCookieData(string sessionIdString, CancellationToken ct)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
-            Logger.LogTrace("{now} GetSessionCookieData({sessionIdString})", DateTime.Now.ToString("HH:mm:ss.fff"), sessionIdString);
+            Logger.LogTrace("GetSessionCookieData");
 
         var sessionId = new SessionId(sessionIdString);
 
         // als er geen fabric is
         if (UseFabric == false)
         {
-            if (LocalSessionCache.TryGet(sessionId, out var cookieData))
+            if (LocalSessionCache.TryConsume(sessionId, out var cookieData))
                 return cookieData;
             return null;
         }
@@ -502,7 +502,8 @@ public sealed class FabricClient
 
         // Maak een TaskCompletionSource aan voor deze specifieke sessie
         var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        PendingGetSessionRequests[sessionId] = completion;
+        if (!PendingGetSessionRequests.TryAdd(sessionId, completion))
+            return null;
 
         try
         {
@@ -760,7 +761,7 @@ public sealed class FabricClient
     private void Receive_GetSessionResponse_FromFabricAsync(SendGetSessionCookieDataResponseDto message, CancellationToken connectionLifecycleCt)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
-            Logger.LogTrace("{now} Receive_GetSessionResponse_FromFabricAsync({getSessionResponse})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
+            Logger.LogTrace("Receive_GetSessionResponse_FromFabricAsync");
 
         // Zoek de wachtende taak op en zet het resultaat zodra het antwoord binnen is
         if (PendingGetSessionRequests.TryRemove(message.SessionId, out var completion))
@@ -1314,21 +1315,22 @@ public sealed class FabricClient
                     var entered = false;
                     async Task Cleanup()
                     {
-                        activeStreams.TryRemove(streamId, out _);
+                        stream.TryRemoveFrom(activeStreams, streamId);
                         await stream.DisposeAsync(entered);
                     }
 
-                    stream.timeoutCts.Token.Register(async () =>
+                    stream.CancellationCleanup.Register(async () =>
                     {
-                        await Cleanup();
-                    });
+                        await stream.DisposeAsync();
+                        stream.TryRemoveFrom(activeStreams, streamId);
+                    }, ex => Logger.LogWarning(ex, "Asynchronous stream cleanup failed"));
 
                     try
                     {
                         await stream.gate.WaitAsync(ct);
                         entered = true;
 
-                        var hasNext = !cancelled && await stream.enumerator.MoveNextAsync(ct);
+                        var hasNext = !cancelled && !stream.IsDisposed && await stream.enumerator.MoveNextAsync(ct);
                         var response = new StreamingResponseDto(
                             routing,
                             argumentIndex,
