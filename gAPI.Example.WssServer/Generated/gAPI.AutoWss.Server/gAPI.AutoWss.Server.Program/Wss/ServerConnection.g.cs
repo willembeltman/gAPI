@@ -138,6 +138,22 @@ public class ServerConnection : WssServerConnection
             case "IWssApi":
                 switch (___invokeRequest.Routing.MethodId.Value)
                 {
+                    case "GetAuthenticatedUserId":
+                        if (___authenticationService.Result.Authenticated)
+                        {
+                            await foreach (var ___packet in IWssApi_GetAuthenticatedUserId(
+                                ___invokeRequest,
+                                ___timeoutCts.Token))
+                            {
+                                yield return ___packet;
+                            }
+                            yield break;
+                        }
+                        else
+                        {
+                            ___logger.LogWarning("Ongeautoriseerde InvokeRequest poging voor {Service}/{Method}", ___invokeRequest.Routing.ServiceId.Value, ___invokeRequest.Routing.MethodId.Value);
+                            throw new UnauthorizedAccessException("Niet geautoriseerd.");
+                        }
                     case "InvokeTask":
                         {
                             await foreach (var ___packet in IWssApi_InvokeTask(
@@ -199,35 +215,51 @@ public class ServerConnection : WssServerConnection
         throw new Exception($"Invoke {___invokeRequest.Routing.ServiceId.Value}.{___invokeRequest.Routing.MethodId.Value} not implemented");
     }
     
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_GetAuthenticatedUserId(InvokeRequestDto ___invokeRequest, [EnumeratorCancellation] CancellationToken ___ct)
+    {
+        var ___responseTaskResult = await WssApi.GetAuthenticatedUserId(
+            ___ct);
+
+        yield return IWssApi_GetAuthenticatedUserId_Serializer(___responseTaskResult);
+    }
+    public global::gAPI.Core.Helpers.PooledBuffer IWssApi_GetAuthenticatedUserId_Serializer(string value)
+    {
+        var ___offset = 0;
+        
+        StringSerializer.LengthString(ref ___offset, value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            StringSerializer.WriteString(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
     public Task IWssApi_StartServerTests(SendRequestDto ___sendRequest, double time, CancellationToken ___ct)
     {
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace("{now} IWssApi_StartServerTests({___sendRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___sendRequest);
-       
         return WssApi.StartServerTests(time, ___ct);
     }
 
     public void IWssApi_SendAndForget(SendRequestDto ___sendRequest, string message, CancellationToken ___ct)
     {
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace("{now} IWssApi_SendAndForget({___sendRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___sendRequest);
-       
         WssApi.SendAndForget(message, ___ct);
     }
 
     public Task IWssApi_Send(SendRequestDto ___sendRequest, string message, CancellationToken ___ct)
     {
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace("{now} IWssApi_Send({___sendRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___sendRequest);
-       
         return WssApi.Send(message, ___ct);
     }
 
     public Task IWssApi_SendWithList(SendRequestDto ___sendRequest, IAsyncEnumerable<string> list, CancellationToken ___ct)
     {
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace("{now} IWssApi_SendWithList({___sendRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___sendRequest);
-       
         return WssApi.SendWithList(list, ___ct);
     }
     public string IWssApi_SendWithList_0_Deserializer(global::gAPI.Core.Helpers.PooledBuffer value)
@@ -239,15 +271,9 @@ public class ServerConnection : WssServerConnection
 
     public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_InvokeTask(InvokeRequestDto ___invokeRequest, string name, [EnumeratorCancellation] CancellationToken ___ct)
     {
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace("{now} IWssApi_InvokeTask({___invokeRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___invokeRequest);
-
-        var ___responseTask = WssApi.InvokeTask(
+        var ___responseTaskResult = await WssApi.InvokeTask(
             name,
             ___ct);
-
-        var ___responseTaskResult = await ___responseTask;
-        if (___responseTaskResult == null) yield break;
 
         yield return IWssApi_InvokeTask_Serializer(___responseTaskResult);
     }
@@ -274,15 +300,9 @@ public class ServerConnection : WssServerConnection
 
     public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_InvokeTaskWithList(InvokeRequestDto ___invokeRequest, IAsyncEnumerable<string> list, [EnumeratorCancellation] CancellationToken ___ct)
     {
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace("{now} IWssApi_InvokeTaskWithList({___invokeRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___invokeRequest);
-
-        var ___responseTask = WssApi.InvokeTaskWithList(
+        var ___responseTaskResult = await WssApi.InvokeTaskWithList(
             list,
             ___ct);
-
-        var ___responseTaskResult = await ___responseTask;
-        if (___responseTaskResult == null) yield break;
 
         yield return IWssApi_InvokeTaskWithList_Serializer(___responseTaskResult);
     }
@@ -315,9 +335,6 @@ public class ServerConnection : WssServerConnection
 
     public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_InvokeList(InvokeRequestDto ___invokeRequest, string name, [EnumeratorCancellation] CancellationToken ___ct)
     {
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace("{now} IWssApi_InvokeList({___invokeRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___invokeRequest);
-
         var ___responseList = WssApi.InvokeList(
             name,
             ___ct);
@@ -349,9 +366,6 @@ public class ServerConnection : WssServerConnection
 
     public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_InvokeListWithList(InvokeRequestDto ___invokeRequest, IAsyncEnumerable<string> list, [EnumeratorCancellation] CancellationToken ___ct)
     {
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace("{now} IWssApi_InvokeListWithList({___invokeRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___invokeRequest);
-
         var ___responseList = WssApi.InvokeListWithList(
             list,
             ___ct);
@@ -389,25 +403,16 @@ public class ServerConnection : WssServerConnection
 
     public void IWssApi_Ping(SendRequestDto ___sendRequest, string v, CancellationToken ___ct)
     {
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace("{now} IWssApi_Ping({___sendRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___sendRequest);
-       
         WssApi.Ping(v);
     }
 
     public void IWssApi_Pong(SendRequestDto ___sendRequest, string v, CancellationToken ___ct)
     {
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace("{now} IWssApi_Pong({___sendRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___sendRequest);
-       
         WssApi.Pong(v);
     }
 
     public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_VideoFeedTest(InvokeRequestDto ___invokeRequest, [EnumeratorCancellation] CancellationToken ___ct)
     {
-        //if (___logger.IsEnabled(LogLevel.Trace))
-        //    ___logger.LogTrace("{now} IWssApi_VideoFeedTest({___invokeRequest})", DateTime.Now.ToString("HH:mm:ss.fff"), ___invokeRequest);
-
         var ___responseList = WssApi.VideoFeedTest(
             ___ct);
         await foreach (var response in ___responseList)

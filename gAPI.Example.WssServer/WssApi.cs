@@ -43,6 +43,10 @@ public class WssApi(
         yield return "3";
         Logger.LogInformation($"MyList - 3");
     }
+    public Task<string> GetAuthenticatedUserId(CancellationToken ct) =>
+        Task.FromResult(authenticationService.UserId?.Value
+            ?? throw new InvalidOperationException("No authenticated user ID."));
+
     public async Task StartServerTests(double time, CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();

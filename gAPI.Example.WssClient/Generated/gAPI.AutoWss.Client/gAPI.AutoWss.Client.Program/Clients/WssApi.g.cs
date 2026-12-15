@@ -33,6 +33,72 @@ public sealed class WssApi(
     int ___maxBufferSize => ___clientConnection.Config.MaxPackageSize ?? 512 * 1024;
     TimeSpan? ___timeOut;
     
+    public async Task<string> GetAuthenticatedUserId(CancellationToken ct = default)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        var ___ct = ___timeoutCts.Token;
+
+        await ___clientConnection.WaitForConnectionAsync(___ct);
+
+        var ___routing = new RoutingDto(
+            ___clientConnection.FabricManagerId,
+            ___clientConnection.FabricConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new("GetAuthenticatedUserId"),
+            true,
+            false,
+            ___timeOut.Value,
+            ___httpClient.UserId,
+            ___httpClient.SessionId
+        );
+        ___clientConnection.RegisterTimeout(
+            ___routing, 
+            ___timeoutCts);
+
+        using var ___payload = ___GetAuthenticatedUserId_Serializer();
+        
+        
+        string ___result = default!;
+
+        try
+        {
+            var ___responses = ___clientConnection.Send_InvokeRequest_ToServerAsync(
+                ___routing,
+                ___payload,
+                ___timeoutCts,
+                ___timeoutCts.Token);
+
+            await foreach (var item in ___responses)
+            {
+                using (item)
+                {
+                    if (___ct.IsCancellationRequested)
+                        throw new TaskCanceledException();
+                    
+                    ___timeoutCts.CancelAfter(___timeOut.Value);
+
+                    var ___offset = 0;
+                    var ___span = item.Span;
+                    ___result = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                }
+            }
+        }
+        finally
+        {
+            ___clientConnection.UnRegisterTimeout(
+                ___routing, 
+                ___timeoutCts);
+        }
+
+        return ___result;
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___GetAuthenticatedUserId_Serializer()
+    {
+        return global::gAPI.Core.Helpers.PooledBuffer.Empty;
+    }
+
     public async Task StartServerTests(double time, CancellationToken ct = default)
     {
         ___timeOut ??= TimeSpan.FromSeconds(100);

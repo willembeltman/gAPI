@@ -1,3 +1,4 @@
+﻿using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting;
 using Aspire.Hosting.Testing;
 using gAPI.Core.Helpers;
@@ -10,7 +11,8 @@ using Xunit;
 
 namespace gAPI.Test.Integration;
 
-public sealed class AutoBusNoReceiverTests : IClassFixture<AutoBusFabricFixture>
+[Collection(ExampleFabricCollection.Name)]
+public sealed class AutoBusNoReceiverTests
 {
     private readonly AutoBusFabricFixture fixture;
 
@@ -51,12 +53,24 @@ public sealed class AutoBusNoReceiverTests : IClassFixture<AutoBusFabricFixture>
     }
 }
 
+[CollectionDefinition(Name)]
+public sealed class ExampleFabricCollection : ICollectionFixture<AutoBusFabricFixture>
+{
+    public const string Name = "Aspire example Fabric";
+}
+
 public sealed class AutoBusFabricFixture : IAsyncLifetime
 {
     private DistributedApplication? application;
     private IHost? clientHost;
 
     public IBusContext BusContext { get; private set; } = null!;
+
+    public async Task<Uri> GetWssServerAsync(CancellationToken ct)
+    {
+        await application!.ResourceNotifications.WaitForResourceAsync("wssserver", KnownResourceStates.Running, ct);
+        return application.GetEndpoint("wssserver", "http");
+    }
 
     public async Task InitializeAsync()
     {

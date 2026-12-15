@@ -5,6 +5,9 @@ namespace gAPI.Example.Shared.WssPublic;
 [GenerateApi]
 public interface IWssApi
 {
+    [IsAuthorized]
+    Task<string> GetAuthenticatedUserId(CancellationToken ct);
+
     Task StartServerTests(double time, CancellationToken ct);
 
     void SendAndForget(string message, CancellationToken ct);

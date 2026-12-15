@@ -21,6 +21,7 @@
 
   <ItemGroup>
 	<ProjectReference Include="..\gAPI.Example.Shared.BusPrivate\gAPI.Example.Shared.BusPrivate.csproj" />
+	<ProjectReference Include="..\gAPI.Example.WssClient\gAPI.Example.WssClient.csproj" />
 	<ProjectReference Include="..\gAPI.Test.Integration.AppHost\gAPI.Test.Integration.AppHost.csproj" />
 	<ProjectReference Include="..\gAPI.AutoBus\gAPI.AutoBus.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>

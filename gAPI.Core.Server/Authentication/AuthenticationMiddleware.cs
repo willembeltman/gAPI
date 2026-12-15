@@ -35,9 +35,14 @@ public class AuthenticationMiddleware
 
         var path = ctx.Request.Path;
         var queryString = ctx.Request.QueryString;
-        if (ctx.Request.Headers.TryGetValue("X-Forwarded-Uri", out var uriHeader))
+        var handshakePath = new PathString("/__state");
+
+        // The forwarded URI describes the client's page, not the actual handshake endpoint.
+        if (!path.Equals(handshakePath, StringComparison.OrdinalIgnoreCase) &&
+            ctx.Request.Headers.TryGetValue("X-Forwarded-Uri", out var uriHeader))
         {
-            if (Uri.TryCreate(new Uri("http://dummy"), uriHeader.ToString(), out var uri))
+            if (Uri.TryCreate(new Uri("http://dummy"), uriHeader.ToString(), out var uri) &&
+                !new PathString(uri.AbsolutePath).Equals(handshakePath, StringComparison.OrdinalIgnoreCase))
             {
                 path = uri.AbsolutePath;
                 queryString = new QueryString(uri.Query);

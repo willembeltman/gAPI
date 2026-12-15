@@ -10,6 +10,7 @@
 
   <ItemGroup>
 	<ProjectReference Include="..\gAPI.Example.Fabric\gAPI.Example.Fabric.csproj" />
+	<ProjectReference Include="..\gAPI.Example.WssServer\gAPI.Example.WssServer.csproj" />
   </ItemGroup>
 
 </Project>

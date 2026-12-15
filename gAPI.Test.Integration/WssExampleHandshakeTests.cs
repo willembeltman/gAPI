@@ -1,0 +1,189 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.CompilerServices;
+using gAPI.Core.Client.Config;
+using gAPI.Core.Client.Interfaces;
+using gAPI.Core.Client.Wss;
+using gAPI.Core.Interfaces;
+using gAPI.Example.Shared.WssPublic;
+using gAPI.Generated;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace gAPI.Test.Integration;
+
+[Collection(ExampleFabricCollection.Name)]
+public sealed class WssExampleHandshakeTests(AutoBusFabricFixture fixture)
+{
+    [Fact]
+    public Task AuthenticatedConnection_CanInvokeAndStream()
+        => RunWithClientAsync(async (api, _, _, ct) =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(await api.GetAuthenticatedUserId(ct)));
+            await AssertExampleStreamAsync(api, ct);
+        });
+
+    [Fact]
+    public Task SocketLoss_DuringStreaming_ReconnectsWithSameAuthenticatedSession()
+        => RunWithClientAsync(async (api, connection, relay, ct) =>
+        {
+            var userId = await api.GetAuthenticatedUserId(ct);
+            var connectionId = connection.ClientConnectionId;
+            var sessionId = connection.SessionId;
+            var inFlight = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var request = api.InvokeTaskWithList(HeldInput(inFlight), ct);
+            await inFlight.Task.WaitAsync(ct);
+            Assert.False(request.IsCompleted);
+
+            relay.DropConnection();
+
+            // WaitAsync's own timeout is deliberately not accepted as a canceled RPC.
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => request.WaitAsync(TimeSpan.FromSeconds(8)));
+            Assert.True(request.IsCompleted, "The original in-flight RPC must end on disconnect.");
+
+            while (!connection.IsConnected || connection.ClientConnectionId == connectionId)
+                await Task.Delay(50, ct);
+
+            Assert.Equal(sessionId, connection.SessionId);
+            Assert.Equal(userId, await api.GetAuthenticatedUserId(ct));
+            await AssertExampleStreamAsync(api, ct);
+        });
+
+    private async Task RunWithClientAsync(
+        Func<IWssApi, WssClientConnection, LoopbackSocketRelay, CancellationToken, Task> test)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(50));
+        var ct = timeout.Token;
+        var endpoint = await fixture.GetWssServerAsync(ct);
+        await using var relay = new LoopbackSocketRelay(endpoint);
+        var config = new ClientConfig(endpoint.GetLeftPart(UriPartial.Authority), relay.WebSocketUrl);
+        var services = new ServiceCollection().AddLogging();
+        services.AddAutoAuthClient(config);
+        services.AddAutoWssClient(config);
+        // Use the example's generated client without its hosted benchmark traffic.
+        await using var provider = services.BuildServiceProvider();
+        using var lifecycle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        var suffix = Guid.NewGuid().ToString("N");
+        var account = provider.GetRequiredService<IAccountServiceApi>();
+        const string password = "Local-example-only!42";
+        var registered = await account.RegisterAsync("wss-" + suffix, suffix + "@example.test", password, password, ct);
+        Assert.True(registered.Success, $"Local test account registration failed: {registered.Error}");
+
+        var connection = (WssClientConnection)provider.GetRequiredService<IWssClientConnection>();
+        connection.Start(lifecycle.Token);
+        try
+        {
+            await connection.WaitForConnectionAsync(ct);
+            while (connection.ClientConnectionId.Value < 0 || connection.FabricConnectionId.Value < 0)
+                await Task.Delay(50, ct);
+
+            await test(provider.GetRequiredService<IWssApi>(), connection, relay, ct);
+        }
+        finally
+        {
+            await lifecycle.CancelAsync();
+        }
+    }
+
+    private static async Task AssertExampleStreamAsync(IWssApi api, CancellationToken ct)
+    {
+        var received = new List<string>();
+        await foreach (var item in api.InvokeList("local Aspire test", ct))
+            received.Add(item);
+
+        Assert.Equal(new[] { "1", "2", "3" }, received);
+    }
+
+    private static async IAsyncEnumerable<string> HeldInput(
+        TaskCompletionSource inFlight, [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        yield return "first item";
+        inFlight.TrySetResult(); // The server received the first item and asked for another.
+        await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+    }
+
+    // Only the example client's WebSocket goes through this loopback relay. HTTP and Fabric stay up.
+    private sealed class LoopbackSocketRelay : IAsyncDisposable
+    {
+        private readonly TcpListener listener = new(IPAddress.Loopback, 0);
+        private readonly CancellationTokenSource stop = new();
+        private readonly object gate = new();
+        private readonly Task pump;
+        private TcpClient? client;
+        private TcpClient? server;
+
+        public LoopbackSocketRelay(Uri target)
+        {
+            listener.Start();
+            WebSocketUrl = $"ws://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}";
+            pump = ForwardAsync(target);
+        }
+
+        public string WebSocketUrl { get; }
+
+        public void DropConnection()
+        {
+            lock (gate)
+            {
+                if (client is null || server is null)
+                    throw new InvalidOperationException("No WebSocket TCP connection is active.");
+
+                client.Client.LingerState = new LingerOption(true, 0);
+                server.Client.LingerState = new LingerOption(true, 0);
+                client.Dispose();
+                server.Dispose();
+            }
+        }
+
+        private async Task ForwardAsync(Uri target)
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                using var downstream = await listener.AcceptTcpClientAsync(stop.Token);
+                using var upstream = new TcpClient();
+                try
+                {
+                    await upstream.ConnectAsync(target.Host, target.Port, stop.Token);
+                    lock (gate)
+                    {
+                        client = downstream;
+                        server = upstream;
+                    }
+
+                    var inbound = downstream.GetStream().CopyToAsync(upstream.GetStream(), stop.Token);
+                    var outbound = upstream.GetStream().CopyToAsync(downstream.GetStream(), stop.Token);
+                    await Task.WhenAny(inbound, outbound);
+                    downstream.Dispose();
+                    upstream.Dispose();
+                    await Task.WhenAll(inbound, outbound);
+                }
+                catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException)
+                {
+                    // Includes the intentional TCP reset; the listener remains available for reconnect.
+                }
+                finally
+                {
+                    lock (gate)
+                    {
+                        client = null;
+                        server = null;
+                    }
+                }
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await stop.CancelAsync();
+            try { await pump; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+            finally
+            {
+                listener.Stop();
+                stop.Dispose();
+            }
+        }
+    }
+}
