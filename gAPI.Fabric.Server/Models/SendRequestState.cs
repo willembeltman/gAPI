@@ -64,7 +64,7 @@ public sealed class SendRequestState : IDisposable
         return false;
     }
 
-    public void StartTimeout(TimeSpan duration, Action onTimeout)
+    public void StartTimeout(TimeSpan duration, Func<Task> onTimeout)
     {
         Timeout = new CancellationTokenSourceDispose(duration);
         Timeout.Register(onTimeout);

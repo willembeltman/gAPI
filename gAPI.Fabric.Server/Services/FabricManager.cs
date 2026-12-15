@@ -389,9 +389,15 @@ public class FabricManager : IDashboardSnapshotGetter
             state.StartTimeout(message.Routing.Timeout, async () =>
             {
                 state.ReadyTargets[state.Caller.FabricConnectionId] = new InvokeRequestAckDto(message.Routing, false, false, new ExceptionDto("Invoke request timed out.", null, null));
-                await ReadyInvokeAsync(state);
-                state.CompletedTargets[state.Caller.FabricConnectionId] = new InvokeRequestDoneDto(message.Routing, false, new ExceptionDto("Invoke request timed out.", null, null));
-                await ReadyInvokeAsync(state);
+                try
+                {
+                    await ReadyInvokeAsync(state);
+                }
+                finally
+                {
+                    state.CompletedTargets[state.Caller.FabricConnectionId] = new InvokeRequestDoneDto(message.Routing, false, new ExceptionDto("Invoke request timed out.", null, null));
+                    await CompleteInvokeAsync(state);
+                }
             });
 
             foreach (var host in fabricHosts)
@@ -725,10 +731,10 @@ public class FabricManager : IDashboardSnapshotGetter
             if (!OpenBusSendRequests.TryAdd(request.Routing.RequestId, state))
                 return;
 
-            state.StartTimeout(request.Routing.Timeout, () =>
+            state.StartTimeout(request.Routing.Timeout, async () =>
             {
                 state.CompletedTargets[state.Caller.FabricBusConnectionId] = new BusSendRequestDoneDto(request.Routing, false, new ExceptionDto("Invoke request timed out.", null, Environment.StackTrace));
-                _ = CompleteBusRequestAsync(state);
+                await CompleteBusRequestAsync(state);
             });
 
             foreach (var host in fabricHosts)
@@ -865,7 +871,15 @@ public class FabricManager : IDashboardSnapshotGetter
                     false,
                     false,
                     new ExceptionDto("Invoke request timed out.", null, Environment.StackTrace));
-                await ReadyBusInvokeAsync(state);
+                try
+                {
+                    await ReadyBusInvokeAsync(state);
+                }
+                finally
+                {
+                    state.CompletedTargets[state.Caller.FabricBusConnectionId] = new BusInvokeRequestDoneDto(request.Routing, false, new ExceptionDto("Invoke request timed out.", null, null));
+                    await CompleteBusInvokeAsync(state);
+                }
             });
 
             if (fabricHosts.Length == 0)
