@@ -11,6 +11,7 @@
   <ItemGroup>
 	<ProjectReference Include="..\gAPI.Example.Fabric\gAPI.Example.Fabric.csproj" />
 	<ProjectReference Include="..\gAPI.Example.WssServer\gAPI.Example.WssServer.csproj" />
+      <ProjectReference Include="../gAPI.Example.ApiServer/gAPI.Example.ApiServer.csproj" />
   </ItemGroup>
 
 </Project>

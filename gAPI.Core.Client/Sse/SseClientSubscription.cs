@@ -606,7 +606,7 @@ public class SseClientSubscription : IDisposable
 
         if (StreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
         {
-            var response = await handler.Invoke(message.StreamId, false, ct);
+            var response = await handler.Invoke(message.StreamId, message.Cancelled, ct);
 
             var stateIsChanged = HttpClient.IsStateDataChanged();
             var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
@@ -681,7 +681,7 @@ public class SseClientSubscription : IDisposable
 
         if (StreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
         {
-            var response = await handler.Invoke(message.StreamId, false, ct);
+            var response = await handler.Invoke(message.StreamId, message.Cancelled, ct);
             var stateIsChanged = HttpClient.IsStateDataChanged();
             var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync() : null;
             var streamingResponseClient = new StreamingResponseClientDto(

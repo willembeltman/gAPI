@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
 	<TargetFramework>net11.0</TargetFramework>
@@ -21,7 +21,8 @@
 
   <ItemGroup>
 	<ProjectReference Include="..\gAPI.Example.Shared.BusPrivate\gAPI.Example.Shared.BusPrivate.csproj" />
-	<ProjectReference Include="..\gAPI.Example.WssClient\gAPI.Example.WssClient.csproj" />
+	<ProjectReference Include="../gAPI.Example.ApiClient/gAPI.Example.ApiClient.csproj" Aliases="AutoApiExample" />
+    <ProjectReference Include="..\gAPI.Example.WssClient\gAPI.Example.WssClient.csproj" />
 	<ProjectReference Include="..\gAPI.Test.Integration.AppHost\gAPI.Test.Integration.AppHost.csproj" />
 	<ProjectReference Include="..\gAPI.AutoBus\gAPI.AutoBus.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>

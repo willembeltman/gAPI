@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Dtos;
+using gAPI.Core.Dtos;
 using gAPI.Core.Ids;
 using gAPI.Core.Server.Collections;
 using gAPI.Core.Server.Fabric;
@@ -20,6 +20,7 @@ public class SseServiceSubscription
     private readonly ServiceSubscriptionCollection ServiceSubscriptionCollection;
     private readonly IServerAuthenticationService AuthenticationService;
     private readonly FabricClient FabricClient;
+    private readonly ServerConnectionCollection ServerConnections;
     private byte closed;
 
     IServerConnection IServiceSubscription.Connection => this;
@@ -46,6 +47,7 @@ public class SseServiceSubscription
         SessionId sessionId)
     {
         AuthenticationService = authenticationService;
+        ServerConnections = serverConnectionCollection;
         ServiceSubscriptionCollection = serviceSubscriptionCollection;
         FabricClient = fabricClient;
         ServiceId = serviceId;
@@ -60,10 +62,9 @@ public class SseServiceSubscription
     public async IAsyncEnumerable<SseItem<string>> ReadAllAsync([EnumeratorCancellation] CancellationToken ct)
     {
         //Console.WriteLine($"SseServiceSubscription {Id} started");
-        await FabricClient.SubscribeAsync(this, ct);
-
         try
         {
+            await FabricClient.SubscribeAsync(this, ct);
             yield return new SseItem<string>(ClientConnectionId.Value.ToString(), "ClientConnectionId");
             yield return new SseItem<string>(FabricClient.FabricConnectionId.Value.ToString(), "FabricConnectionId");
             yield return new SseItem<string>(FabricClient.FabricManagerId.Value.ToString(), "FabricManagerId");
@@ -92,9 +93,16 @@ public class SseServiceSubscription
         {
             if (Interlocked.Exchange(ref closed, 1) == 0)
             {
-                await FabricClient.UnsubscribeAsync(this, ct);
                 ServiceSubscriptionCollection.Remove(this);
+                ServerConnections.RemoveConnection(ClientConnectionId);
+                Channel.Writer.TryComplete();
                 Cts.Dispose();
+                if (FabricClient.IsConnected)
+                {
+                    using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    try { await FabricClient.UnsubscribeAsync(this, cleanup.Token); }
+                    catch (Exception ex) when (ex is IOException or OperationCanceledException) { }
+                }
             }
         }
     }

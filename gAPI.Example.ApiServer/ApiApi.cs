@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Ids;
+using gAPI.Core.Ids;
 using gAPI.Example.Shared.Private;
 using gAPI.Example.Shared.ApiPublic;
 using gAPI.Generated;
@@ -19,6 +19,20 @@ public class ApiApi(
 {
     private readonly ILogger Logger = loggerFactory.CreateLogger<ApiApi>();
 
+
+    public async IAsyncEnumerable<ReadOnlyMemory<byte>> EchoUpload(
+        IAsyncEnumerable<ReadOnlyMemory<byte>> chunks, [EnumeratorCancellation] CancellationToken ct)
+    {
+        await foreach (var chunk in chunks.WithCancellation(ct))
+            yield return chunk;
+    }
+
+    public async Task<int> SumUpload(int initial, IAsyncEnumerable<int> values, CancellationToken ct)
+    {
+        await foreach (var value in values.WithCancellation(ct))
+            initial += value;
+        return initial;
+    }
 
     private async IAsyncEnumerable<string> MyList()
     {

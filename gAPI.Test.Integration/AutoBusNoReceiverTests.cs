@@ -12,6 +12,7 @@ using Xunit;
 namespace gAPI.Test.Integration;
 
 [Collection(ExampleFabricCollection.Name)]
+// Bus2 is implemented only by the MicroService2 example, which this AppHost does not start.
 public sealed class AutoBusNoReceiverTests
 {
     private readonly AutoBusFabricFixture fixture;
@@ -27,7 +28,7 @@ public sealed class AutoBusNoReceiverTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var results = new List<string>();
 
-        await foreach (var result in fixture.BusContext.ApiBus
+        await foreach (var result in fixture.BusContext.Bus2
             .ToAll(TimeSpan.FromSeconds(10), throwIfNoReceiver: false)
             .InvokeList("no receiver", cts.Token))
         {
@@ -44,7 +45,7 @@ public sealed class AutoBusNoReceiverTests
 
         await Assert.ThrowsAsync<RemoteException>(async () =>
         {
-            await foreach (var _ in fixture.BusContext.ApiBus
+            await foreach (var _ in fixture.BusContext.Bus2
                 .ToAll(TimeSpan.FromSeconds(10))
                 .InvokeList("no receiver", cts.Token))
             {
@@ -72,6 +73,12 @@ public sealed class AutoBusFabricFixture : IAsyncLifetime
     {
         await application!.ResourceNotifications.WaitForResourceAsync("wssserver", KnownResourceStates.Running, ct);
         return application.GetEndpoint("wssserver", "http");
+    }
+
+    public async Task<Uri> GetApiServerAsync(CancellationToken ct)
+    {
+        await application!.ResourceNotifications.WaitForResourceAsync("apiserver", KnownResourceStates.Running, ct);
+        return application.GetEndpoint("apiserver", "http");
     }
 
     public async Task RestartFabricAsync(CancellationToken ct)

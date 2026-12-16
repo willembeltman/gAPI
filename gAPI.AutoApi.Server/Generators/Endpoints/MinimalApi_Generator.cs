@@ -113,9 +113,17 @@ public static class {Name}
                 _ =>
                     $"MapGet(\"{nameLower}\", "
             };
+            var streamArgs = method.Arguments.Where(a => a.ParameterType.IsIAsyncEnumerable).ToArray();
+            var streamResponse = method.ResponseType.IsIAsyncEnumerable;
+            var streamParameters = streamArgs.Length == 0 ? "" : @",
+                [FromForm(Name = ""__gapiStreamSubscription"")] string ___streamSubscription,
+                [FromForm(Name = ""__gapiStreamRequest"")] string ___streamRequest,
+                [FromServices] global::gAPI.Core.Server.Collections.ServiceSubscriptionCollection ___subscriptions,
+                [FromServices] global::gAPI.Core.Server.Collections.StreamingCache ___streamingCache,
+                [FromServices] global::gAPI.Core.Server.Fabric.FabricClient ___fabric";
             var methodArguments = string.Join(", ",
             [
-                ..method.Arguments.Select(arg =>
+                ..method.Arguments.Where(a => !a.ParameterType.IsIAsyncEnumerable).Select(arg =>
                     (method, arg) switch
                     {
                         // IFormFile is altijd body
@@ -168,7 +176,16 @@ public static class {Name}
                 $@"
             [FromServices] {Interface} {Interface.CleanName.ToCamelCase()}"
             ]);
-            var methodCallArguments = string.Join(", ", method.Arguments.Select(a => $"{a.Name}"));
+            var methodCallArguments = string.Join(", ", method.Arguments.Select(a =>
+                a.ParameterType.IsIAsyncEnumerable
+                    ? $"___streams.Read<{a.ParameterType.UnderlayingTypes[0].Name}>({Array.IndexOf(streamArgs, a)})"
+                    : a.Name));
+            var openStreams = streamArgs.Length == 0 ? "" : $@"
+            var ___streams = global::gAPI.Core.Server.Sse.ApiInputStreamCall.Open(
+                ___authentication, ___subscriptions, ___streamingCache, ___fabric,
+                ___streamSubscription, ___streamRequest, ""{method.Name}"", ___httpContext.RequestAborted);
+            if (___streams == null) return Results.NotFound();
+            ___httpContext.Response.RegisterForDispose(___streams);";
 
             var underlaying = method.ResponseType.UnderlayingTypes.FirstOrDefault();
 
@@ -184,11 +201,14 @@ public static class {Name}
             return $@"
     public static IEndpointRouteBuilder Map{Interface.CleanName}{method}(this IEndpointRouteBuilder app)
     {{
-        app.{methodAttribute}async ({methodArguments}) =>
+        app.{methodAttribute}async ({methodArguments}{streamParameters}) =>
         {{
             var initializeResult = await Initialize(___sessionId, ___stateData, ___authentication, ___httpContext, {ct?.Name ?? "default"});
             if (initializeResult.Forbidden == true) return Results.Forbid();{(method.IsAuthorized ? $@"
-            if (initializeResult.Authenticated == false) return Results.Unauthorized();" : "")}{(
+            if (initializeResult.Authenticated == false) return Results.Unauthorized();" : "")}{openStreams}{(
+            streamResponse ? $@"
+            await SetupResponse(___authentication, ___hostEnvironment, ___httpContext, ___dateTime, {ct?.Name ?? "default"});
+            return Results.Json({Interface.CleanName.ToCamelCase()}.{method.Name}({methodCallArguments}));" :
             underlaying == null
             ? $@"
             await {Interface.CleanName.ToCamelCase()}.{method.Name}({methodCallArguments});

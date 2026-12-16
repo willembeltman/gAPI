@@ -1,4 +1,4 @@
-﻿using gAPI.AutoApi.Server.Helpers;
+using gAPI.AutoApi.Server.Helpers;
 using gAPI.AutoApi.Server.Models;
 using System;
 using System.Linq;
@@ -34,6 +34,7 @@ public class ControllerApi_Generator : BaseGenerator
         Reg("Microsoft.AspNetCore.Mvc");
         Reg("gAPI.Core.Dtos");
         Reg("Microsoft.AspNetCore.Authorization");
+        RegRange(Interface.Methods.SelectMany(m => m.Arguments.SelectMany(a => a.ParameterType.Namespaces)));
 
         foreach (var method in Interface.Methods)
         {
@@ -110,9 +111,17 @@ public class {Name}(
                 : "";
 
 
+            var streamArgs = method.Arguments.Where(a => a.ParameterType.IsIAsyncEnumerable).ToArray();
+            var streamResponse = method.ResponseType.IsIAsyncEnumerable;
+            var streamParameters = streamArgs.Length == 0 ? "" : @",
+                [FromForm(Name = ""__gapiStreamSubscription"")] string ___streamSubscription,
+                [FromForm(Name = ""__gapiStreamRequest"")] string ___streamRequest,
+                [FromServices] global::gAPI.Core.Server.Collections.ServiceSubscriptionCollection ___subscriptions,
+                [FromServices] global::gAPI.Core.Server.Collections.StreamingCache ___streamingCache,
+                [FromServices] global::gAPI.Core.Server.Fabric.FabricClient ___fabric";
             var methodArguments = string.Join(", ",
             [
-                ..method.Arguments.Select(arg => (method, arg) switch
+                ..method.Arguments.Where(a => !a.ParameterType.IsIAsyncEnumerable).Select(arg => (method, arg) switch
         {
             // IFormFile is altijd body
             (_, { IsIFormFile: true }) =>
@@ -144,7 +153,18 @@ public class {Name}(
         }),
         "[FromHeader(Name = \"X-SessionId\")] string ___sessionId"
             ]);
-            var methodCallArguments = string.Join(", ", method.Arguments.Select(a => $"{a.Name}"));
+            var methodCallArguments = string.Join(", ", method.Arguments.Select(a =>
+                a.ParameterType.IsIAsyncEnumerable
+                    ? $"___streams.Read<{a.ParameterType.UnderlayingTypes[0].Name}>({Array.IndexOf(streamArgs, a)})"
+                    : a.Name));
+            var openStreams = streamArgs.Length == 0 ? "" : @"
+        var ___streams = global::gAPI.Core.Server.Sse.ApiInputStreamCall.Open(
+            ___streamAuth, ___subscriptions, ___streamingCache, ___fabric,
+            ___streamSubscription, ___streamRequest, " + "\"" + method.Name + "\"" + @", HttpContext.RequestAborted);
+        if (___streams == null) return NotFound();
+        Response.RegisterForDispose(___streams);";
+            if (streamArgs.Length != 0)
+                streamParameters += ", [FromServices] global::gAPI.Core.Server.Interfaces.IServerAuthenticationService ___streamAuth";
 
             var underlaying = method.ResponseType.UnderlayingTypes.FirstOrDefault();
 
@@ -155,11 +175,19 @@ public class {Name}(
                     ? underlaying.Name
                     : $"BaseResponseT<{underlaying.Name}>";
 
+            if (streamResponse)
+                return $@"
+    {methodAttribute}{authAttribute}
+    public IActionResult {method.Name}({methodArguments}{streamParameters})
+    {{
+        if (!ModelState.IsValid) return BadRequest(ModelState);{openStreams}
+        return new JsonResult({Service.Name.ToCamelCase()}.{method.Name}({methodCallArguments}));
+    }}";
             return $@"
     {methodAttribute}{authAttribute}
-    public async Task<ActionResult<{responseType}>> {method.Name}({methodArguments})
+    public async Task<ActionResult<{responseType}>> {method.Name}({methodArguments}{streamParameters})
     {{
-        if (!ModelState.IsValid) return BadRequest(ModelState);{(
+        if (!ModelState.IsValid) return BadRequest(ModelState);{openStreams}{(
         underlaying == null
 
         ? method.ResponseType.IsVoid ? $@"

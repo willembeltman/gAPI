@@ -10,4 +10,10 @@ builder.AddProject<Projects.gAPI_Example_WssServer>("wssserver", launchProfileNa
     .WithEnvironment("ConnectionStrings__FabricConnection", "Server=localhost;Port=30494")
     .WithEnvironment("ConnectionStrings__ServiceBus", "Server=localhost;Port=30696");
 
+builder.AddProject<Projects.gAPI_Example_ApiServer>("apiserver", launchProfileName: "http")
+    .WaitFor(fabric)
+    .WithEnvironment("UseMemoryDatabase", "true")
+    .WithEnvironment("ConnectionStrings__FabricConnection", "Server=localhost;Port=30494")
+    .WithEnvironment("ConnectionStrings__ServiceBus", "Server=localhost;Port=30696");
+
 builder.Build().Run();

@@ -1,4 +1,4 @@
-﻿using gAPI.AutoApi.Server.Helpers;
+using gAPI.AutoApi.Server.Helpers;
 using Microsoft.CodeAnalysis;
 using System.Collections.Generic;
 using System.Linq;
@@ -97,12 +97,8 @@ public class ServiceContext
     {
         var methodIdentifier = $"Method '{method}' on interface '{apiInterface}'";
 
-        if (method.Arguments.Any(a => a.ParameterType.IsIAsyncEnumerable))
-        {
-            errors.Add(
-                $"{methodIdentifier} uses an IAsyncEnumerable argument, which is currently not supported for standard REST calls in AutoApi. " +
-                "Need this feature? Please open an issue or reach out to let me know!");
-        }
+        if (responseType.IsVoid && method.Arguments.Any(a => a.ParameterType.IsIAsyncEnumerable))
+            errors.Add($"{methodIdentifier} must return Task or IAsyncEnumerable when accepting a stream.");
 
         if (!responseType.IsTaskT && !responseType.IsTask && !responseType.IsIAsyncEnumerable && !responseType.IsVoid)
         {

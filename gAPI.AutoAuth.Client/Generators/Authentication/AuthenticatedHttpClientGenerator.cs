@@ -245,6 +245,23 @@ public class {Name}(
         await TryUpdateStateAsync(response, ct);
         return response;
     }}
+    public async Task<HttpResponseMessage> OpenStreamingResponseAsync(string url, MultipartFormDataContent? content, CancellationToken ct)
+    {{
+        using var request = CreateRequest(content == null ? HttpMethod.Get : HttpMethod.Post, url);
+        request.Content = content;
+        global::gAPI.Core.Client.Sse.ApiInputStreams.EnableResponseStreaming(request);
+        var response = await HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        try
+        {{
+            await TryUpdateStateAsync(response, ct);
+            return response;
+        }}
+        catch
+        {{
+            response.Dispose();
+            throw;
+        }}
+    }}
     public async Task<HttpResponseMessage> PutAsync(string url, MultipartFormDataContent content, CancellationToken ct)
     {{
         using var request = CreateRequest(HttpMethod.Put, url);

@@ -1,4 +1,4 @@
-﻿using gAPI.AutoApi.Server.Models;
+using gAPI.AutoApi.Server.Models;
 using System.Linq;
 
 namespace gAPI.AutoApi.Server.Generators.Endpoints;
@@ -37,7 +37,9 @@ public class SseResponseController_Generator : BaseGenerator
     public override void GenerateCode()
     {
         if (Context.ServiceContext.HubInterfaces.Any(a => a.Methods.Any(b => b.Arguments.Any(c => c.ParameterType.IsIAsyncEnumerable))) == false &&
-            Context.ServiceContext.HubInterfaces.Any(a => a.Methods.Any(b => b.ResponseType.IsVoid == false)) == false)
+            Context.ServiceContext.HubInterfaces.Any(a => a.Methods.Any(b => b.ResponseType.IsVoid == false)) == false &&
+            !Context.ServiceContext.ApiInterfaces.Concat(Context.ServiceContext.MinimalApiInterfaces)
+                .Any(api => api.Methods.Any(m => m.Arguments.Any(a => a.ParameterType.IsIAsyncEnumerable))))
         {
             Code = "";
             return;
@@ -66,7 +68,8 @@ namespace {Namespace};
 [Route(""sseservicesubscription"")]
 public class SseResponseController(
     {IServerAuthenticationService} authenticationService,
-    {FabricClient} fabricClient)
+    {FabricClient} fabricClient,
+    global::gAPI.Core.Server.Collections.StreamingCache streamingCache)
     : ControllerBase
 {{
     [HttpPost(""sendRequestDone"")]
@@ -119,6 +122,13 @@ public class SseResponseController(
         var message = JsonSerializer.Deserialize<{StreamingResponseClientDto}>(messageJson);
         if (message == null)
             return NotFound();
+
+        if (!authenticationService.Initialized || authenticationService.Result.Forbidden ||
+            !streamingCache.CanAcceptStreamingResponse(message.Routing, authenticationService.SessionId, authenticationService.UserId))
+        {{
+            message.Dispose();
+            return NotFound();
+        }}
 
         if (message.StateIsChanged)
             await authenticationService.UpdateStateDataAsync(message.StateData, ct);

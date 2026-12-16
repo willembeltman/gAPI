@@ -1,4 +1,4 @@
-﻿using gAPI.AutoApi.Client.Models;
+using gAPI.AutoApi.Client.Models;
 using gAPI.AutoSerializer;
 using Microsoft.CodeAnalysis;
 using System.Collections.Generic;
@@ -47,6 +47,10 @@ public class ApiClientGenerator : _BaseGenerator
         Reg("gAPI.Core.Dtos");
         Reg("System.Globalization");
 
+        var hasStreamingInput = Interface.Methods.Any(method => method.Arguments.Any(a => a.ParameterType.IsIAsyncEnumerable));
+        var streamDependencies = hasStreamingInput ? @",
+    global::Microsoft.Extensions.Logging.ILoggerFactory ___streamLogger,
+    global::gAPI.Core.Client.Interfaces.ISseClientConnection ___sseClientConnection" : "";
         var methods = string.Join("", Interface.Methods.Select(method => GenerateMethod(method)));
 
         Code = $@"{GetNamespacesCode()}
@@ -56,7 +60,7 @@ namespace {Namespace};
 
 [{IsApiProxyAttribute}]
 public class {Name}(
-    {IClientAuthenticatedHttpClient.FullName} clientAuthenticationService) 
+    {IClientAuthenticatedHttpClient.FullName} clientAuthenticationService{streamDependencies})
     : {Interface.Name}
     , IDisposable
 {{
@@ -84,6 +88,13 @@ public class {Name}(
 
         var args = method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false).ToArray();
         var cancellationToken = method.Arguments.FirstOrDefault(a => a.ParameterType.IsCancellationToken);
+        var ct = cancellationToken?.Name ?? "Cts.Token";
+        var streamArgs = args.Where(a => a.ParameterType.IsIAsyncEnumerable).ToArray();
+        var streamSetup = streamArgs.Length == 0 ? "" : $@"
+        await using var ___inputs = await global::gAPI.Core.Client.Sse.ApiInputStreams.OpenAsync(
+            ___streamLogger, clientAuthenticationService, ___sseClientConnection, ""{method.Name}"", {ct});{string.Join("", streamArgs.Select((a, i) => $@"
+        ___inputs.Add({i}, {a.Name});"))}
+        ___inputs.WriteControls(___content);";
 
 
         var skipTakeQueryItems = method.Arguments
@@ -92,7 +103,7 @@ public class {Name}(
 
         var responseType = method.ResponseType.IsVoid ? "void" : method.ResponseType.ToString();
         var arguments = string.Join(",", method.Arguments.Select(arg => $@"
-        {arg.ParameterType} {arg}"));
+        {(method.ResponseType.IsIAsyncEnumerable && arg.ParameterType.IsCancellationToken ? "[global::System.Runtime.CompilerServices.EnumeratorCancellation] " : "")}{arg.ParameterType} {arg}"));
         var writeProps =
                 method.IsList || method.IsListBy || method.IsListNotBy
                 ? $@"
@@ -101,7 +112,7 @@ public class {Name}(
             queryItems.Add($""{a.Name}={{{a.Name}}}"");"))}"
                 : string.Join(
             "",
-            args.Select(arg =>
+            args.Where(arg => !arg.ParameterType.IsIAsyncEnumerable).Select(arg =>
             {
                 Reg(arg.ParameterType.Type);
                 var code = PropertyHelper.GenerateMultipartFormDataContentWriteCode(
@@ -114,19 +125,27 @@ public class {Name}(
                 );
                 return code;
             }));
-        var responseCode = GenerateResponse(method, args, cancellationToken);
-        var returnCode = GenerateReturn(method, args, cancellationToken);
+        var responseCode = method.ResponseType.IsIAsyncEnumerable
+            ? $@"        using var ___response = await clientAuthenticationService.OpenStreamingResponseAsync(
+            ""/{Interface.CleanName}/{method.Name}"", {(args.Length == 0 ? "null" : "___content")}, {ct});"
+            : GenerateResponse(method, args, cancellationToken);
+        var returnCode = method.ResponseType.IsIAsyncEnumerable
+            ? $@"
+        ___response.EnsureSuccessStatusCode();
+        await foreach (var ___item in ___response.Content.ReadFromJsonAsAsyncEnumerable<{method.ResponseType.UnderlayingTypes[0]}>(cancellationToken: {ct}))
+            yield return ___item!;"
+            : GenerateReturn(method, args, cancellationToken);
 
         return $@"
 
     public async {responseType} {method}({arguments})
     {{
-        var ___content = new MultipartFormDataContent();{writeProps}
+        using var ___content = new MultipartFormDataContent();{writeProps}{streamSetup}
 
 {responseCode}{returnCode}
     }}";
     }
-    private string GenerateResponse(InterfaceMethod method, InterfaceMethodArgument[] args, InterfaceMethodArgument cancellationToken)
+    private string GenerateResponse(InterfaceMethod method, InterfaceMethodArgument[] args, InterfaceMethodArgument? cancellationToken)
     {
 
         var code = "";
@@ -176,7 +195,7 @@ public class {Name}(
         }
         return code;
     }
-    private string GenerateReturn(InterfaceMethod method, InterfaceMethodArgument[] args, InterfaceMethodArgument cancellationToken)
+    private string GenerateReturn(InterfaceMethod method, InterfaceMethodArgument[] args, InterfaceMethodArgument? cancellationToken)
     {
         var orderByQueryItem = method.Arguments
             .Where(a => a.Name == "orderby")

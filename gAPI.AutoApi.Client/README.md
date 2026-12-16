@@ -391,3 +391,23 @@ Beta
 		}
 	}
 ```
+## Streaming arguments
+
+Use `IAsyncEnumerable<T>` in an AutoAPI contract, for example:
+
+```csharp
+IAsyncEnumerable<ReadOnlyMemory<byte>> EchoUpload(
+    IAsyncEnumerable<ReadOnlyMemory<byte>> chunks, CancellationToken ct);
+```
+
+The generated client registers each input with the existing SSE subscription.
+The ordinary API request sends metadata and scalar arguments, not the stream
+contents. The server's remote enumerator asks for each item over SSE; the client
+answers through the existing SSE response controller. Byte buffers use the
+existing binary-payload DTO (encoded in its JSON envelope), not a new wire
+protocol. For a streaming result, the invocation responds with an incremental
+JSON array. An upload can therefore continue as results arrive.
+
+The paired invocation, SSE subscription, and response POSTs must reach the same
+API instance. If deploying multiple API replicas, configure affinity for these
+requests. The existing per-request authentication flow still applies.
