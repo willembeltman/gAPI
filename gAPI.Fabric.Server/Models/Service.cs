@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Ids;
+using gAPI.Core.Ids;
 using gAPI.Fabric.Server.Helpers;
 using gAPI.Fabric.Server.Interfaces;
 using gAPI.Fabric.Server.Services;
@@ -8,6 +8,7 @@ namespace gAPI.Fabric.Server.Models;
 
 public class Service(ServiceId Id, FabricManager FabricManager) : PerformanceCounter, IActor
 {
+    private readonly object busSubscriptionsLock = new();
     public ServiceId Id { get; } = Id;
     public FabricManager FabricManager { get; } = FabricManager;
     public ConcurrentDictionary<UserId, UserSubsciption> Users { get; } = new();
@@ -56,23 +57,42 @@ public class Service(ServiceId Id, FabricManager FabricManager) : PerformanceCou
         Connections.TryRemove(connection.FabricConnectionId, out _);
         EnqueueReceive(receiveSize);
     }
-    public async Task BusSubscribe(FabricBusHost connection, BusConnectionId busConnectionId, ServiceSubscriptionId serviceSubscriptionId, long receiveSize)
+    public Task BusSubscribe(FabricBusHost connection, BusConnectionId busConnectionId, ServiceSubscriptionId serviceSubscriptionId, long receiveSize)
     {
-        BusConnections.AddOrUpdate(busConnectionId,
-            (busConnectionId) => new BusConnection(busConnectionId, connection),
-            (busConnectionId, busConnection) => busConnection);
-        BusServiceSubscriptions.AddOrUpdate(serviceSubscriptionId,
-            (serviceSubscriptionId) => new BusServiceSubscription(serviceSubscriptionId, connection),
-            (serviceSubscriptionId, busConnection) => busConnection);
+        lock (busSubscriptionsLock)
+        {
+            BusConnections.AddOrUpdate(busConnectionId,
+                id => new BusConnection(id, connection),
+                (id, current) => current.Connection == connection ? current : new BusConnection(id, connection));
+            BusServiceSubscriptions.AddOrUpdate(serviceSubscriptionId,
+                id => new BusServiceSubscription(id, busConnectionId, connection),
+                (id, current) => current.Connection == connection && current.BusConnectionId == busConnectionId
+                    ? current
+                    : new BusServiceSubscription(id, busConnectionId, connection));
+        }
         EnqueueReceive(receiveSize);
-    }
-    public async Task BusUnsubscribe(FabricBusHost connection, BusConnectionId busConnectionId, ServiceSubscriptionId serviceSubscriptionId, long receiveSize)
-    {
-        BusConnections.TryRemove(busConnectionId, out _);
-        BusServiceSubscriptions.TryRemove(serviceSubscriptionId, out _);
-        EnqueueReceive(receiveSize);
+        return Task.CompletedTask;
     }
 
+    public Task BusUnsubscribe(FabricBusHost connection, BusConnectionId busConnectionId, ServiceSubscriptionId serviceSubscriptionId, long receiveSize)
+    {
+        lock (busSubscriptionsLock)
+        {
+            if (BusServiceSubscriptions.TryGetValue(serviceSubscriptionId, out var subscription) &&
+                subscription.Connection == connection && subscription.BusConnectionId == busConnectionId)
+            {
+                BusServiceSubscriptions.TryRemove(serviceSubscriptionId, out _);
+                // Multiple instances of a service (e.g. active cameras) share one bus connection.
+                if (BusConnections.TryGetValue(busConnectionId, out var route) && route.Connection == connection &&
+                    !BusServiceSubscriptions.Values.Any(s => s.Connection == connection && s.BusConnectionId == busConnectionId))
+                {
+                    BusConnections.TryRemove(busConnectionId, out _);
+                }
+            }
+        }
+        EnqueueReceive(receiveSize);
+        return Task.CompletedTask;
+    }
     internal void RemoveConnection(FabricHost host)
     {
         foreach (var user in Users.Values)
@@ -88,15 +108,21 @@ public class Service(ServiceId Id, FabricManager FabricManager) : PerformanceCou
 
     internal void RemoveBusConnection(FabricBusHost host)
     {
-        var busConnection = BusConnections.Values
-            .FirstOrDefault(a => a.Connection.FabricBusConnectionId == host.FabricBusConnectionId);
-        if (busConnection == null)
+        lock (busSubscriptionsLock)
         {
-            return;
-        }
-        BusConnections.TryRemove(busConnection.BusConnectionId, out _);
-    }
+            foreach (var subscription in BusServiceSubscriptions.Values)
+            {
+                if (subscription.Connection == host)
+                    BusServiceSubscriptions.TryRemove(subscription.ServiceSubscriptionId, out _);
+            }
 
+            foreach (var route in BusConnections.Values)
+            {
+                if (route.Connection == host)
+                    BusConnections.TryRemove(route.BusConnectionId, out _);
+            }
+        }
+    }
     public (IEnumerable<FabricHost>, IActor) GetFabricHosts(UserId? userId, SessionId? sessionId)
     {
         if (userId != null)
