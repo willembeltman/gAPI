@@ -12,19 +12,22 @@ public class BusFabricClientSender(
     ILoggerFactory loggerFactory)
 {
     private readonly ILogger Logger = loggerFactory.CreateLogger<FabricClientSender>();
-    private Channel<SendQueueItem>? SendQueue;
+    private Channel<BusSendQueueItem>? SendQueue;
 
     public bool Ready => Volatile.Read(ref SendQueue) != null;
 
     public async Task SendKernel(BinaryWriter writer, CancellationToken ct)
     {
-        Channel<SendQueueItem>? sendQueue = null;
+        Channel<BusSendQueueItem>? sendQueue = null;
         try
         {
-            sendQueue = Channel.CreateUnbounded<SendQueueItem>();
+            sendQueue = Channel.CreateUnbounded<BusSendQueueItem>();
             Volatile.Write(ref SendQueue, sendQueue);
             await foreach (var item in sendQueue.Reader.ReadAllAsync(ct))
             {
+                if (!item.TryBeginWrite())
+                    continue;
+
                 try
                 {
                     item.Write(writer);
@@ -53,31 +56,38 @@ public class BusFabricClientSender(
                 CompleteQueue(sendQueue, ex);
         }
     }
-    private void CompleteQueue(Channel<SendQueueItem> sendQueue, Exception error)
+    private void CompleteQueue(Channel<BusSendQueueItem> sendQueue, Exception error)
     {
         Interlocked.CompareExchange(ref SendQueue, null, sendQueue);
 
         sendQueue.Writer.TryComplete(error);
 
         while (sendQueue.Reader.TryRead(out var item))
-            item.Sent?.TrySetException(error);
+            item.FailBeforeWrite(error);
     }
 
     private async Task EnqueueAsync(Action<BinaryWriter> write, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var sendQueue = Volatile.Read(ref SendQueue);
-        if (sendQueue?.Writer.TryWrite(new SendQueueItem(write, null)) != true)
+        if (sendQueue?.Writer.TryWrite(new BusSendQueueItem(write, null)) != true)
             throw new Exception("Not connected");
     }
     private async Task EnqueueAndWaitAsync(Action<BinaryWriter> write, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var item = new BusSendQueueItem(write, completion);
         var sendQueue = Volatile.Read(ref SendQueue);
 
-        if (sendQueue?.Writer.TryWrite(new SendQueueItem(write, completion)) != true)
-            throw new Exception("Not connected");
+        if (sendQueue?.Writer.TryWrite(item) != true)
+            throw new IOException("Fabric sender is not connected.");
 
-        await completion.Task.WaitAsync(ct).ConfigureAwait(false);
+        // Do not release the caller's payload once serialization has begun.
+        using var cancel = ct.UnsafeRegister(static (state, token) =>
+            ((BusSendQueueItem)state!).CancelBeforeWrite(token), item);
+        await completion.Task.ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
     }
 
     public async Task Send_BusSubscribe_ToFabricAsync(BusSubscribeDto message, CancellationToken ct)
@@ -253,7 +263,4 @@ public class BusFabricClientSender(
         }, ct);
     }
 
-    record SendQueueItem(
-        Action<BinaryWriter> Write,
-        TaskCompletionSource? Sent);
 }

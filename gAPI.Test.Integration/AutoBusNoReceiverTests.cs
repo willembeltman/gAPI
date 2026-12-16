@@ -1,4 +1,4 @@
-﻿using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting;
 using Aspire.Hosting.Testing;
 using gAPI.Core.Helpers;
@@ -70,6 +70,14 @@ public sealed class AutoBusFabricFixture : IAsyncLifetime
     {
         await application!.ResourceNotifications.WaitForResourceAsync("wssserver", KnownResourceStates.Running, ct);
         return application.GetEndpoint("wssserver", "http");
+    }
+
+    public async Task RestartFabricAsync(CancellationToken ct)
+    {
+        var commands = application!.Services.GetRequiredService<ResourceCommandService>();
+        var result = await commands.ExecuteCommandAsync("backbus", KnownResourceCommands.RestartCommand, ct);
+        Assert.True(result.Success, result.ErrorMessage);
+        await application.ResourceNotifications.WaitForResourceAsync("backbus", KnownResourceStates.Running, ct);
     }
 
     public async Task InitializeAsync()

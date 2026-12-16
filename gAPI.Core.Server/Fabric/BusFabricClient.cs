@@ -238,7 +238,9 @@ public sealed class BusFabricClient
         {
             try
             {
-                Tcp = new TcpClient();
+                // The sender writes a frame synchronously. A blocked socket must not retain
+                // an in-flight pooled message indefinitely after caller cancellation.
+                Tcp = new TcpClient { SendTimeout = 15_000 };
                 Tcp.Connect(Host, Port);
                 Stream = Tcp.GetStream();
                 var writer = new BinaryWriter(Stream);
