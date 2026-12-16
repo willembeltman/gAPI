@@ -545,6 +545,10 @@ public sealed class FabricClient
 
                 switch (messageType)
                 {
+                    case FabricHostToClientMessageEnum.RequestConnectionDisplayName:
+                        await Sender.SendConnectionDisplayNameAsync(ct);
+                        break;
+
                     case FabricHostToClientMessageEnum.SynchronizeFabricIds:
                         var synchronizeFabricIds = BinaryReader.ReadSynchronizeFabricIdsDto(Config.MaxPackageSize ?? 512 * 1024);
                         Receive_SynchronizeFabricIds_FromFabricAsync(synchronizeFabricIds, ct);

@@ -15,6 +15,13 @@ public class FabricClientSender(
     private Channel<QueuedWrite<Action<BinaryWriter>>>? SendQueue;
     public bool Ready => Volatile.Read(ref SendQueue) != null;
 
+    internal Task SendConnectionDisplayNameAsync(CancellationToken ct)
+        => EnqueueAsync(writer =>
+        {
+            FabricConverter.WriteClientToHostMessageType(writer, FabricClientToHostMessageEnum.ConnectionDisplayName);
+            FabricConnectionDisplayName.WriteLocal(writer);
+        }, ct);
+
     public async Task SendKernel(BinaryWriter writer, CancellationToken ct)
     {
         Channel<QueuedWrite<Action<BinaryWriter>>>? sendQueue = null;

@@ -1184,7 +1184,7 @@ public class FabricManager : IDashboardSnapshotGetter
                     send.bytes,
                     receive.bytes,
                     send.count,
-                    receive.count);
+                    receive.count) { DisplayName = connection.DisplayName };
             });
         var connections2 = AllBusConnections
             .Select(connection =>
@@ -1196,7 +1196,7 @@ public class FabricManager : IDashboardSnapshotGetter
                     send.bytes,
                     receive.bytes,
                     send.count,
-                    receive.count);
+                    receive.count) { DisplayName = connection.DisplayName };
             });
 
         var connections = connections1

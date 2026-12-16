@@ -13,7 +13,10 @@ public sealed record FabricConnectionSnapshot(
     long SentBytesPerSecond,
     long ReceivedBytesPerSecond,
     int SentCount,
-    int ReceivedCount);
+    int ReceivedCount)
+{
+    public string? DisplayName { get; init; }
+}
 
 public sealed record FabricServiceSnapshot(
     string ServiceId,

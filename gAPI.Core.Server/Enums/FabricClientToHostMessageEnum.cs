@@ -26,4 +26,5 @@ public enum FabricClientToHostMessageEnum
 
     //Log
 
+    ConnectionDisplayName = 64,
 }

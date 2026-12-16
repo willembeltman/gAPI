@@ -18,4 +18,5 @@ public enum BusFabricClientToHostMessageEnum
 
     BusStreamingRequest,
     BusStreamingResponse,
+    ConnectionDisplayName = 64,
 }

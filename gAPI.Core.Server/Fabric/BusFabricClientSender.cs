@@ -16,6 +16,13 @@ public class BusFabricClientSender(
 
     public bool Ready => Volatile.Read(ref SendQueue) != null;
 
+    internal Task SendConnectionDisplayNameAsync(CancellationToken ct)
+        => EnqueueControlFrameAsync(writer =>
+        {
+            BusFabricConverter.WriteClientToHostMessageType(writer, BusFabricClientToHostMessageEnum.ConnectionDisplayName);
+            FabricConnectionDisplayName.WriteLocal(writer);
+        }, ct);
+
     public async Task SendKernel(BinaryWriter writer, CancellationToken ct)
     {
         Channel<BusSendQueueItem>? sendQueue = null;

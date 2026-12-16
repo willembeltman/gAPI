@@ -144,7 +144,7 @@ public sealed class DashboardConsoleOutput : IHostedService
         [
             .. snapshot.Connections.Select(connection => new ColorLine
             {
-                Text = $"Node {connection.ConnectionId} S:{FormatSpeed(connection.SentBytesPerSecond)} R:{FormatSpeed(connection.ReceivedBytesPerSecond)}"
+                Text = $"Node {connection.ConnectionId} S:{FormatSpeed(connection.SentBytesPerSecond)} R:{FormatSpeed(connection.ReceivedBytesPerSecond)} {connection.DisplayName}"
             })
         ]);
 

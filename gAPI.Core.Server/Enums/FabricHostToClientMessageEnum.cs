@@ -21,4 +21,5 @@ public enum FabricHostToClientMessageEnum
 
     StreamingRequest,
     StreamingResponse,
+    RequestConnectionDisplayName = 64,
 }

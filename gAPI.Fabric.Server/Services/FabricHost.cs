@@ -24,6 +24,7 @@ public sealed class FabricHost : IActor
     private readonly CancellationTokenSource Cts;
 
     public FabricConnectionId FabricConnectionId { get; }
+    public string? DisplayName { get; private set; }
     public ILogger<FabricHost> Logger { get; }
     public Stopwatch Stopwatch { get; } = Stopwatch.StartNew();
 
@@ -198,6 +199,8 @@ public sealed class FabricHost : IActor
         {
             FabricConverter.WriteHostToClientMessageType(writer, FabricHostToClientMessageEnum.SynchronizeFabricIds);
             writer.Write(message);
+            // Legacy clients safely ignore this single byte (there is no payload).
+            FabricConverter.WriteHostToClientMessageType(writer, FabricHostToClientMessageEnum.RequestConnectionDisplayName);
         }, actor);
     }
 
@@ -273,6 +276,10 @@ public sealed class FabricHost : IActor
                 //    Logger.LogTrace("{now}: ReceiveLoop({messageType})", DateTime.Now.ToString("HH:mm:ss.fff"), messageType);
                 switch (messageType)
                 {
+                    case FabricClientToHostMessageEnum.ConnectionDisplayName:
+                        DisplayName = FabricConnectionDisplayName.Read(reader);
+                        break;
+
                     case FabricClientToHostMessageEnum.Subscribe:
                         {
                             var subscribe = reader.ReadSubscribeDto(Manager.Config.MaxPackageSize ?? 512 * 1024);

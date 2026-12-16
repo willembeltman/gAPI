@@ -187,6 +187,10 @@ public sealed partial class BusFabricClient
 
                 switch (messageType)
                 {
+                    case BusFabricHostToClientMessageEnum.RequestConnectionDisplayName:
+                        await Sender.SendConnectionDisplayNameAsync(ct);
+                        break;
+
                     case BusFabricHostToClientMessageEnum.SynchronizeFabricIds:
                         var synchronizeFabricIds = binaryReader.ReadSynchronizeBusFabricIdsDto(Config.MaxPackageSize ?? 512 * 1024);
                         Receive_SynchronizeFabricIds_FromFabricAsync(synchronizeFabricIds, ct);
