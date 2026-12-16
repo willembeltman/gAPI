@@ -58,4 +58,10 @@
 		<None Include="README.md" Pack="true" PackagePath="" />
 	</ItemGroup>
 
+    <ItemGroup>
+        <InternalsVisibleTo Include="gAPI.Core.Client" />
+        <InternalsVisibleTo Include="gAPI.Core.Server" />
+        <InternalsVisibleTo Include="gAPI.Test.Integration" />
+    </ItemGroup>
+
 </Project>

@@ -1,6 +1,7 @@
 using gAPI.Core.Dtos;
 using gAPI.Core.Enums;
 using gAPI.Core.Ids;
+using gAPI.Core.Helpers;
 using gAPI.Core.Serializers;
 using Microsoft.Extensions.Logging;
 using System.Buffers;
@@ -14,7 +15,7 @@ public class WssServerConnectionSender(
     ILoggerFactory loggerFactory)
 {
     private byte[] SendBuffer = new byte[wssServerConnection.Config.MaxPackageSize ?? 512 * 1024];
-    readonly Channel<SendQueueItem> SendQueue = Channel.CreateUnbounded<SendQueueItem>();
+    readonly Channel<QueuedWrite<Func<Span<byte>, int>>> SendQueue = Channel.CreateUnbounded<QueuedWrite<Func<Span<byte>, int>>>();
     public ILogger<WssServerConnection> Logger { get; } = loggerFactory.CreateLogger<WssServerConnection>();
 
     public async Task SendKernel(WebSocket socket, CancellationTokenSource cts)
@@ -46,20 +47,22 @@ public class WssServerConnectionSender(
 
             await foreach (var item in SendQueue.Reader.ReadAllAsync(ct))
             {
-                span = SendBuffer.AsSpan();
+                if (!item.TryBeginWrite()) continue;
 
-                // 🚀 direct serializen in pooled buffer
-                offset = item.Write(span);
-
-                // 🚀 direct versturen zonder kopie
-                await socket.SendAsync(
-                    new ArraySegment<byte>(SendBuffer, 0, offset),
-                    WebSocketMessageType.Binary,
-                    true,
-                    ct);
-
-                wssServerConnection.EnqueueSend(offset);
-                item.Sent?.TrySetResult();
+                try
+                {
+                    offset = item.Write(SendBuffer.AsSpan());
+                    await socket.SendAsync(
+                        new ArraySegment<byte>(SendBuffer, 0, offset),
+                        WebSocketMessageType.Binary, true, ct);
+                    wssServerConnection.EnqueueSend(offset);
+                    item.Sent?.TrySetResult();
+                }
+                catch (Exception ex)
+                {
+                    item.Sent?.TrySetException(ex);
+                    throw;
+                }
             }
         }
         catch (OperationCanceledException ex)
@@ -79,36 +82,32 @@ public class WssServerConnectionSender(
     }
     private void CompleteQueue(CancellationTokenSource cts, Exception error)
     {
-        cts.Cancel();
-
         SendQueue.Writer.TryComplete(error);
 
         while (SendQueue.Reader.TryRead(out var item))
-            item.Sent?.TrySetException(error);
+            item.FailBeforeWrite(error);
+        cts.Cancel();
     }
 
     private async Task EnqueueAsync(Func<Span<byte>, int> write, CancellationToken ct)
     {
-        if (!SendQueue.Writer.TryWrite(new SendQueueItem(write, null)))
+        if (ct.IsCancellationRequested || !SendQueue.Writer.TryWrite(new QueuedWrite<Func<Span<byte>, int>>(write, null)))
         {
             return;
         }
     }
     private async Task EnqueueAndWaitAsync(Func<Span<byte>, int> write, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var item = new QueuedWrite<Func<Span<byte>, int>>(write, completion);
+        using var cancel = item.RegisterCancellation(ct);
+        if (!SendQueue.Writer.TryWrite(item))
+            throw new IOException("WebSocket sender is not connected.");
 
-        if (!SendQueue.Writer.TryWrite(new SendQueueItem(write, completion)))
-        {
-            return;
-        }
-
-        await completion.Task.WaitAsync(ct).ConfigureAwait(false);
+        await completion.Task.ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
     }
-
-    private sealed record SendQueueItem(
-        Func<Span<byte>, int> Write,
-        TaskCompletionSource? Sent);
 
     public async Task Send_FabricSendAndForgetRequest_ToClientAsync(SendRequestClientDto message, CancellationToken ct)
     {

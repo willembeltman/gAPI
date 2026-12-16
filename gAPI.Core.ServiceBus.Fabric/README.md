@@ -27,6 +27,10 @@ Register AutoBus in your host:
 builder.Services.AddAutoBus(builder.Configuration);
 ```
 
+## Connection and request lifetime
+
+See [Fabric internals](../gAPI.Core.Server/Fabric/README.md) for buffer ownership, timeout behavior and reconnects.
+
 ## 🛠 Part of the gAPI Ecosystem
 
 `gAPI.Core.ServiceBus.Fabric` is part of the `gAPI` distributed application framework.

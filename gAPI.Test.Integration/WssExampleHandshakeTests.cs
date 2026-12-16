@@ -50,6 +50,26 @@ public sealed class WssExampleHandshakeTests(AutoBusFabricFixture fixture)
             await AssertExampleStreamAsync(api, ct);
         });
 
+    [Fact]
+    public Task CallerCancellation_DuringStreaming_LeavesTheSameSocketUsable()
+        => RunWithClientAsync(async (api, connection, _, ct) =>
+        {
+            var connectionId = connection.ClientConnectionId;
+            using var requestCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var active = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var request = api.InvokeTaskWithList(HeldInput(active), requestCancellation.Token);
+            await active.Task.WaitAsync(ct);
+            Assert.False(request.IsCompleted);
+
+            await requestCancellation.CancelAsync();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => request.WaitAsync(TimeSpan.FromSeconds(8)));
+            Assert.True(request.IsCompleted);
+            await AssertExampleStreamAsync(api, ct);
+            Assert.Equal(connectionId, connection.ClientConnectionId);
+        });
+
     private async Task RunWithClientAsync(
         Func<IWssApi, WssClientConnection, LoopbackSocketRelay, CancellationToken, Task> test)
     {

@@ -8,6 +8,51 @@ namespace gAPI.Test.Integration;
 public sealed class FabricStreamRecoveryTests(AutoBusFabricFixture fixture)
 {
     [Fact]
+    public async Task RequestTimeout_DoesNotDisconnectFabric()
+    {
+        using var overall = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = overall.Token;
+        await fixture.GetWssServerAsync(ct);
+        var bus = fixture.BusContext.WssBus;
+        var connected = await WaitForExampleAsync();
+        Assert.Equal("Hoi terug", connected);
+        var connectionId = fixture.BusFabricConnectionId;
+
+        var inputRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var timedCall = bus.ToAny(TimeSpan.FromSeconds(3)).InvokeTaskWithList(HeldInput(inputRequested), ct);
+        await inputRequested.Task.WaitAsync(ct);
+        Assert.False(timedCall.IsCompleted, "The call must still be waiting for input.");
+
+        var outcome = await Record.ExceptionAsync(() => timedCall.WaitAsync(TimeSpan.FromSeconds(8), ct));
+        Assert.True(timedCall.IsCompleted, $"The request did not time out itself: {outcome}");
+        Assert.True(outcome is OperationCanceledException or TimeoutException, $"Unexpected error: {outcome}");
+        Assert.Equal("Hoi terug", await bus.ToAny(TimeSpan.FromSeconds(3)).InvokeTask("after timeout", ct));
+        Assert.Equal(connectionId, fixture.BusFabricConnectionId);
+
+        async Task<string> WaitForExampleAsync()
+        {
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                try { return await bus.ToAny(TimeSpan.FromSeconds(3)).InvokeTask("ready", ct); }
+                catch (gAPI.Core.Helpers.RemoteException) when (!ct.IsCancellationRequested)
+                {
+                    await Task.Delay(150, ct);
+                }
+            }
+        }
+    }
+
+    private static async IAsyncEnumerable<string> HeldInput(
+        TaskCompletionSource inputRequested,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    {
+        yield return "first";
+        inputRequested.TrySetResult();
+        await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+    }
+
+    [Fact]
     public async Task ActiveServerStream_EndsAndCanBeReopened_AfterTwoFabricRestarts()
     {
         using var overall = new CancellationTokenSource(TimeSpan.FromSeconds(90));

@@ -170,7 +170,8 @@ public sealed class FabricClient
         {
             try
             {
-                Tcp = new TcpClient();
+                Tcp = new TcpClient { SendTimeout = 15_000 };
+                var connectionSocket = Tcp;
                 Tcp.Connect(Host, Port);
                 Stream = Tcp.GetStream();
                 var reader = new BinaryReader(Stream);
@@ -193,6 +194,8 @@ public sealed class FabricClient
                         {
                             await Task.WhenAny(senderTask, receiverTask, loggerTask);
                             connectedCts.Cancel();
+                            // Wake a synchronous read if the sender or logger ended first.
+                            connectionSocket.Dispose();
                             await Task.WhenAll(senderTask, receiverTask, loggerTask);
                         }
                         catch (Exception ex)

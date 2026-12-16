@@ -3,6 +3,7 @@ namespace gAPI.Core.Helpers;
 public sealed class CancellationTokenSourceDispose : IDisposable
 {
     private readonly CancellationTokenSource _cts;
+    private readonly CancellationToken _parentToken;
     private readonly object _disposeLock = new();
     private readonly List<Action> _onDispose = [];
     private readonly List<Func<Task>> _onDisposeAsync = [];
@@ -14,6 +15,7 @@ public sealed class CancellationTokenSourceDispose : IDisposable
 
     public CancellationTokenSourceDispose(TimeSpan timeoutDuration, CancellationToken? ct = null)
     {
+        _parentToken = ct.GetValueOrDefault();
         _cts = ct?.CanBeCanceled == true
             ? CancellationTokenSource.CreateLinkedTokenSource(ct.Value)
             : new CancellationTokenSource();
@@ -27,7 +29,8 @@ public sealed class CancellationTokenSourceDispose : IDisposable
     public CancellationToken Token { get; }
     public bool IsCancellationRequested => Token.IsCancellationRequested;
     public TimeSpan TimeoutDuration { get; }
-    public bool IsTimedOut => Volatile.Read(ref _cancelled) == 0;
+    public bool IsTimedOut => Token.IsCancellationRequested &&
+        Volatile.Read(ref _cancelled) == 0 && !_parentToken.IsCancellationRequested;
 
     public void Reset() => CancelAfter(TimeoutDuration);
     public void CancelAfter(TimeSpan timeSpan) => WhileActive(() => _cts.CancelAfter(timeSpan));

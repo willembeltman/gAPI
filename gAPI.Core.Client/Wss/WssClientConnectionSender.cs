@@ -3,6 +3,7 @@ using gAPI.Core.Client.Logs;
 using gAPI.Core.Dtos;
 using gAPI.Core.Enums;
 using gAPI.Core.Ids;
+using gAPI.Core.Helpers;
 using gAPI.Core.Serializers;
 using Microsoft.Extensions.Logging;
 using System.Buffers;
@@ -18,14 +19,14 @@ public class WssClientConnectionSender(
 {
     private readonly ILogger<WssClientConnectionSender> Logger = LoggerFactory.CreateLogger<WssClientConnectionSender>();
     private readonly byte[] SendBuffer = new byte[config.MaxPackageSize ?? 512 * 1024];
-    private Channel<SendQueueItem>? SendQueue;
+    private Channel<QueuedWrite<Func<Span<byte>, int>>>? SendQueue;
 
     public async Task SendKernel(WebSocket socket, InitializeDto initialize, CancellationToken ct)
     {
-        Channel<SendQueueItem>? sendQueue = null;
+        Channel<QueuedWrite<Func<Span<byte>, int>>>? sendQueue = null;
         try
         {
-            sendQueue = Channel.CreateUnbounded<SendQueueItem>();
+            sendQueue = Channel.CreateUnbounded<QueuedWrite<Func<Span<byte>, int>>>();
             Volatile.Write(ref SendQueue, sendQueue);
 
             var span = SendBuffer.AsSpan();
@@ -42,6 +43,7 @@ public class WssClientConnectionSender(
 
             await foreach (var item in sendQueue.Reader.ReadAllAsync(ct))
             {
+                if (!item.TryBeginWrite()) continue;
                 try
                 {
                     span = SendBuffer.AsSpan();
@@ -81,43 +83,47 @@ public class WssClientConnectionSender(
                 CompleteQueue(sendQueue, ex);
         }
     }
-    private void CompleteQueue(Channel<SendQueueItem> sendQueue, Exception error)
+    private void CompleteQueue(Channel<QueuedWrite<Func<Span<byte>, int>>> sendQueue, Exception error)
     {
         Interlocked.CompareExchange(ref SendQueue, null, sendQueue);
 
         sendQueue.Writer.TryComplete(error);
 
         while (sendQueue.Reader.TryRead(out var item))
-            item.Sent?.TrySetException(error);
+            item.FailBeforeWrite(error);
     }
 
     private async Task EnqueueAsync(Func<Span<byte>, int> write, CancellationToken ct)
     {
-        var sendQueue = SendQueue;
+        var sendQueue = Volatile.Read(ref SendQueue);
         while (sendQueue == null)
         {
             ct.ThrowIfCancellationRequested();
             await Task.Delay(100, ct);
-            sendQueue = SendQueue;
+            sendQueue = Volatile.Read(ref SendQueue);
         }
 
-        await sendQueue.Writer.WriteAsync(new SendQueueItem(write, null), ct);
+        await sendQueue.Writer.WriteAsync(new QueuedWrite<Func<Span<byte>, int>>(write, null), ct);
     }
     private async Task EnqueueAndWaitAsync(Func<Span<byte>, int> write, CancellationToken ct)
     {
-        var sendQueue = SendQueue;
+        var sendQueue = Volatile.Read(ref SendQueue);
         while (sendQueue == null)
         {
             ct.ThrowIfCancellationRequested();
             await Task.Delay(100, ct);
-            sendQueue = SendQueue;
+            sendQueue = Volatile.Read(ref SendQueue);
         }
 
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        await sendQueue.Writer.WriteAsync(new SendQueueItem(write, completion), ct);
+        var item = new QueuedWrite<Func<Span<byte>, int>>(write, completion);
+        using var cancel = item.RegisterCancellation(ct);
+        await sendQueue.Writer.WriteAsync(item, ct);
 
-        await completion.Task.WaitAsync(ct).ConfigureAwait(false);
+        // Only serialization (or skipping the queued frame) releases the caller's payload.
+        await completion.Task.ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
     }
 
     public async Task Send_Subscribe_ToServerAsync(SubscribeDto message, CancellationToken ct)
@@ -372,9 +378,5 @@ public class WssClientConnectionSender(
             return offset;
         }, ct);
     }
-
-    private sealed record SendQueueItem(
-        Func<Span<byte>, int> Write,
-        TaskCompletionSource? Sent);
 
 }

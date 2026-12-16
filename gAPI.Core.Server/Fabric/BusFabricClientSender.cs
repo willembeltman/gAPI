@@ -11,7 +11,7 @@ public class BusFabricClientSender(
     BusFabricClient fabricClient,
     ILoggerFactory loggerFactory)
 {
-    private readonly ILogger Logger = loggerFactory.CreateLogger<FabricClientSender>();
+    private readonly ILogger Logger = loggerFactory.CreateLogger<BusFabricClientSender>();
     private Channel<BusSendQueueItem>? SendQueue;
 
     public bool Ready => Volatile.Read(ref SendQueue) != null;
@@ -66,26 +66,27 @@ public class BusFabricClientSender(
             item.FailBeforeWrite(error);
     }
 
-    private async Task EnqueueAsync(Action<BinaryWriter> write, CancellationToken ct)
+    private Task EnqueueControlFrameAsync(Action<BinaryWriter> write, CancellationToken ct)
     {
-        ct.ThrowIfCancellationRequested();
         var sendQueue = Volatile.Read(ref SendQueue);
+        ct.ThrowIfCancellationRequested();
         if (sendQueue?.Writer.TryWrite(new BusSendQueueItem(write, null)) != true)
-            throw new Exception("Not connected");
+            throw new IOException("Fabric sender is not connected.");
+        return Task.CompletedTask;
     }
-    private async Task EnqueueAndWaitAsync(Action<BinaryWriter> write, CancellationToken ct)
+    private async Task BorrowPayloadUntilWrittenAsync(Action<BinaryWriter> write, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var item = new BusSendQueueItem(write, completion);
         var sendQueue = Volatile.Read(ref SendQueue);
 
-        if (sendQueue?.Writer.TryWrite(item) != true)
-            throw new IOException("Fabric sender is not connected.");
-
-        // Do not release the caller's payload once serialization has begun.
+        // Register before publishing the item so a cancelled queued write is skipped.
+        // Once the writer starts, only its completion can release the caller's payload.
         using var cancel = ct.UnsafeRegister(static (state, token) =>
             ((BusSendQueueItem)state!).CancelBeforeWrite(token), item);
+        if (sendQueue?.Writer.TryWrite(item) != true)
+            throw new IOException("Fabric sender is not connected.");
         await completion.Task.ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
     }
@@ -95,7 +96,7 @@ public class BusFabricClientSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_BusSubscribe_ToFabricAsync({message})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
-        await EnqueueAsync(writer =>
+        await EnqueueControlFrameAsync(writer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_BusSubscribe_ToFabricAsync({message})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
@@ -109,7 +110,7 @@ public class BusFabricClientSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_BusUnsubscribe_ToFabricAsync({message})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
-        await EnqueueAsync(writer =>
+        await EnqueueControlFrameAsync(writer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_BusUnsubscribe_ToFabricAsync({message})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
@@ -124,7 +125,7 @@ public class BusFabricClientSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_BusSendAndForgetRequest_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAndWaitAsync(writer =>
+        await BorrowPayloadUntilWrittenAsync(writer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_BusSendAndForgetRequest_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
@@ -139,7 +140,7 @@ public class BusFabricClientSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_BusSendRequest_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAndWaitAsync(writer =>
+        await BorrowPayloadUntilWrittenAsync(writer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_BusSendRequest_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
@@ -153,7 +154,7 @@ public class BusFabricClientSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_FabricStreSend_BusSubscribe_ToFabricAsyncamingRequest_ToServerAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAsync(writer =>
+        await EnqueueControlFrameAsync(writer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_BusSubscribe_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
@@ -167,7 +168,7 @@ public class BusFabricClientSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_BusSendRequestDone_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAsync(writer =>
+        await EnqueueControlFrameAsync(writer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_BusSendRequestDone_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
@@ -182,7 +183,7 @@ public class BusFabricClientSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_BusInvokeRequest_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAndWaitAsync(writer =>
+        await BorrowPayloadUntilWrittenAsync(writer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_BusInvokeRequest_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
@@ -196,7 +197,7 @@ public class BusFabricClientSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_BusInvokeRequestCancelled_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAsync(writer =>
+        await EnqueueControlFrameAsync(writer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_BusInvokeRequestCancelled_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
@@ -210,7 +211,7 @@ public class BusFabricClientSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_BusInvokeRequestAck_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAsync(writer =>
+        await EnqueueControlFrameAsync(writer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_BusInvokeRequestAck_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
@@ -224,7 +225,7 @@ public class BusFabricClientSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_BusInvokeRequestDone_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAsync(writer =>
+        await EnqueueControlFrameAsync(writer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_BusInvokeRequestDone_ToFabricAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
@@ -239,7 +240,7 @@ public class BusFabricClientSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_BusStreamingRequest_ToFabricAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
-        await EnqueueAsync(writer =>
+        await EnqueueControlFrameAsync(writer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_BusStreamingRequest_ToFabricAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
@@ -253,7 +254,7 @@ public class BusFabricClientSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_BusStreamingResponse_ToFabricAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
-        await EnqueueAndWaitAsync(writer =>
+        await BorrowPayloadUntilWrittenAsync(writer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_BusStreamingResponse_ToFabricAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);

@@ -1,5 +1,6 @@
 using gAPI.Core.Dtos;
 using gAPI.Core.Ids;
+using gAPI.Core.Helpers;
 using gAPI.Core.Server.Enums;
 using Microsoft.Extensions.Logging;
 using System.Threading.Channels;
@@ -11,18 +12,20 @@ public class FabricClientSender(
     ILoggerFactory loggerFactory)
 {
     private readonly ILogger Logger = loggerFactory.CreateLogger<FabricClientSender>();
-    private Channel<SendQueueItem>? SendQueue;
-    public bool Ready => SendQueue != null;
+    private Channel<QueuedWrite<Action<BinaryWriter>>>? SendQueue;
+    public bool Ready => Volatile.Read(ref SendQueue) != null;
 
     public async Task SendKernel(BinaryWriter writer, CancellationToken ct)
     {
+        Channel<QueuedWrite<Action<BinaryWriter>>>? sendQueue = null;
         try
         {
-            var sendQueue = Channel.CreateUnbounded<SendQueueItem>();
-            SendQueue = sendQueue;
+            sendQueue = Channel.CreateUnbounded<QueuedWrite<Action<BinaryWriter>>>();
+            Volatile.Write(ref SendQueue, sendQueue);
 
             await foreach (var item in sendQueue.Reader.ReadAllAsync(ct))
             {
+                if (!item.TryBeginWrite()) continue;
                 try
                 {
                     item.Write(writer);
@@ -41,41 +44,49 @@ public class FabricClientSender(
         catch (OperationCanceledException ex)
         {
             // Hier komt de cancel vanuit cts.Cancel() bij disconnect, gewoon negeren
-            var sendQueue = SendQueue;
             if (sendQueue != null)
                 CompleteQueue(sendQueue, ex);
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "WSS sender stopped for client {FabricConnectionId}", fabricClient.FabricConnectionId);
-            var sendQueue = SendQueue;
             if (sendQueue != null)
                 CompleteQueue(sendQueue, ex);
         }
     }
-    private void CompleteQueue(Channel<SendQueueItem> sendQueue, Exception error)
+    private void CompleteQueue(Channel<QueuedWrite<Action<BinaryWriter>>> sendQueue, Exception error)
     {
-        SendQueue = null;
+        Interlocked.CompareExchange(ref SendQueue, null, sendQueue);
 
         sendQueue.Writer.TryComplete(error);
 
         while (sendQueue.Reader.TryRead(out var item))
-            item.Sent?.TrySetException(error);
+            item.FailBeforeWrite(error);
     }
 
-    private async Task EnqueueAsync(Action<BinaryWriter> write, CancellationToken ct)
+    private Task EnqueueAsync(Action<BinaryWriter> write, CancellationToken ct)
     {
-        if (SendQueue?.Writer.TryWrite(new SendQueueItem(write, null)) != true)
-            throw new Exception("Not connected");
+        var queue = Volatile.Read(ref SendQueue);
+        ct.ThrowIfCancellationRequested();
+        if (queue?.Writer.TryWrite(new(write, null)) != true)
+            throw new IOException("Fabric sender is not connected.");
+        return Task.CompletedTask;
     }
+
     private async Task EnqueueAndWaitAsync(Action<BinaryWriter> write, CancellationToken ct)
     {
+        var queue = Volatile.Read(ref SendQueue);
+        ct.ThrowIfCancellationRequested();
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var item = new QueuedWrite<Action<BinaryWriter>>(write, completion);
+        using var cancel = item.RegisterCancellation(ct);
 
-        if (SendQueue?.Writer.TryWrite(new SendQueueItem(write, completion)) != true)
-            throw new Exception("Not connected");
+        if (queue?.Writer.TryWrite(item) != true)
+            throw new IOException("Fabric sender is not connected.");
 
-        await completion.Task.WaitAsync(ct).ConfigureAwait(false);
+        // Wait for the writer to release the borrowed payload even after cancellation.
+        await completion.Task.ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
     }
 
     public async Task Send_UpdateSession_ToFabricAsync(UpdateSessionDto message, CancellationToken ct)
@@ -303,7 +314,4 @@ public class FabricClientSender(
     //    }, ct);
     //}
 
-    record SendQueueItem(
-        Action<BinaryWriter> Write,
-        TaskCompletionSource? Sent);
 }

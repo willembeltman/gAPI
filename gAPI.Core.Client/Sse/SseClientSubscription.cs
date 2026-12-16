@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Client.Helpers;
+using gAPI.Core.Client.Helpers;
 using gAPI.Core.Client.Interfaces;
 using gAPI.Core.Dtos;
 using gAPI.Core.Helpers;
@@ -16,7 +16,10 @@ namespace gAPI.Core.Client.Sse;
 public class SseClientSubscription : IDisposable
 {
     private readonly SseClientSender Sender;
-    private CancellationTokenSource Cts = new(); // Roleert elke disconnect
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly CancellationToken lifetimeToken;
+    private int connecting;
+    private int disposed;
 
     public ILogger<SseClientSubscription> Logger { get; }
     public IClientAuthenticatedHttpClient HttpClient { get; }
@@ -49,280 +52,309 @@ public class SseClientSubscription : IDisposable
         ServiceId = serviceId;
         ServiceSubscriptionId = serviceSubscriptionId;
         Sender = new(loggerFactory, this);
+        lifetimeToken = lifetime.Token;
     }
 
     #region Connection
     public async Task ConnectAsync()
     {
-        while (!Cts.IsCancellationRequested)
+        if (lifetimeToken.IsCancellationRequested || Interlocked.CompareExchange(ref connecting, 1, 0) != 0)
+            return;
+
+        try
         {
-            await Cts.CancelAsync();
-            Cts.Dispose();
-            Cts = new();
-
-            try
+            while (!lifetimeToken.IsCancellationRequested)
             {
-                var url = $"/SseServiceSubscription/connect/{WebUtility.UrlEncode(ServiceId.Value)}_{WebUtility.UrlEncode(ServiceSubscriptionId.Value)}";
-                using var stream = await HttpClient.GetStreamAsync(url, Cts.Token);
-                using var streamReader = new StreamReader(stream);
-
-                var buffer = new StringBuilder();
-                var chunk = new char[64 * 1024];
-
-                while (!Cts.IsCancellationRequested)
+                using var connection = CancellationTokenSource.CreateLinkedTokenSource(lifetimeToken);
+                var connectionToken = connection.Token;
+                try
                 {
-                    var read = await streamReader.ReadAsync(chunk.AsMemory(0, chunk.Length), Cts.Token);
-                    if (read <= 0) break;
-
-                    buffer.Append(chunk, 0, read);
-
-                    while (!Cts.IsCancellationRequested && TryExtractFrame(buffer, out var frame))
-                    {
-                        if (!ParseFrame(frame, out string eventName, out string eventData))
-                            continue;
-
-                        switch (eventName)
-                        {
-                            case "ClientConnectionId":
-                                if (long.TryParse(eventData, out var clientConnectionId))
-                                {
-                                    ClientConnectionId = new ClientConnectionId(clientConnectionId);
-                                }
-                                break;
-                            case "FabricConnectionId":
-                                if (long.TryParse(eventData, out var fabricConnectionId))
-                                {
-                                    FabricConnectionId = new FabricConnectionId(fabricConnectionId);
-                                }
-                                break;
-                            case "FabricManagerId":
-                                FabricManagerId = new FabricManagerId(eventData);
-                                break;
-
-                            case "SendAndForgetRequestClientDto":
-                                var sendAndForgetRequest = JsonSerializer.Deserialize<SendRequestClientDto>(eventData);
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        if (sendAndForgetRequest != null)
-                                            await Receive_SendAndForgetRequest_FromServerAsync(sendAndForgetRequest, Cts.Token);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
-
-                                    }
-                                });
-                                break;
-                            case "SendRequestClientDto":
-                                var sendRequest = JsonSerializer.Deserialize<SendRequestClientDto>(eventData);
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        if (sendRequest != null)
-                                            await Receive_SendRequest_FromServerAsync(sendRequest, Cts.Token);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
-
-                                    }
-                                });
-                                break;
-                            case "SendRequestCancelledClientDto":
-                                var sendRequestCancelled = JsonSerializer.Deserialize<SendRequestCancelledClientDto>(eventData);
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        if (sendRequestCancelled != null)
-                                            await Receive_SendRequestCancelled_FromServerAsync(sendRequestCancelled, Cts.Token);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
-
-                                    }
-                                });
-                                break;
-
-                            case "InvokeRequestClientDto":
-                                var invokeRequest = JsonSerializer.Deserialize<InvokeRequestClientDto>(eventData);
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        if (invokeRequest != null)
-                                            await Receive_InvokeRequest_FromServerAsync(invokeRequest, Cts.Token);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
-
-                                    }
-                                });
-                                break;
-                            case "InvokeRequestCancelledClientDto":
-                                var invokeRequestCancelled = JsonSerializer.Deserialize<InvokeRequestCancelledClientDto>(eventData);
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        if (invokeRequestCancelled != null)
-                                            await Receive_InvokeRequestCancelled_FromServerAsync(invokeRequestCancelled, Cts.Token);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
-
-                                    }
-                                });
-                                break;
-
-                            case "StreamingRequestClientDto":
-                                var streamingRequest = JsonSerializer.Deserialize<StreamingRequestClientDto>(eventData);
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        if (streamingRequest != null)
-                                            // Converteer naar fabric call
-                                            await Receive_StreamingRequest_FromServerAsync(streamingRequest, Cts.Token);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
-
-                                    }
-                                });
-                                break;
-                            case "StreamingResponseClientDto":
-                                var streamingResponse = JsonSerializer.Deserialize<StreamingResponseClientDto>(eventData);
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        if (streamingResponse != null)
-                                            // Converteer naar fabric call
-                                            await Receive_StreamingResponse_FromServerAsync(streamingResponse, Cts.Token);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
-
-                                    }
-                                });
-                                break;
-
-                            case "FabricStreamingRequestClientDto":
-                                var fabricStreamingRequest = JsonSerializer.Deserialize<StreamingRequestClientDto>(eventData);
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        if (fabricStreamingRequest != null)
-                                            await Receive_FabricStreamingRequest_FromServerAsync(fabricStreamingRequest, Cts.Token);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
-
-                                    }
-                                });
-                                break;
-                            case "FabricStreamingResponseClientDto":
-                                var fabricStreamingResponse = JsonSerializer.Deserialize<StreamingResponseClientDto>(eventData);
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        if (fabricStreamingResponse != null)
-                                            await Receive_FabricStreamingResponse_FromServerAsync(fabricStreamingResponse, Cts.Token);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
-
-                                    }
-                                });
-                                break;
-
-                            case "FabricDisconnectedDto":
-                                var fabricDisconnectedDto = JsonSerializer.Deserialize<FabricDisconnectedDto>(eventData);
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        if (fabricDisconnectedDto != null)
-                                            await Receive_FabricDisconnected_FromServerAsync(fabricDisconnectedDto, Cts.Token);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
-
-                                    }
-                                });
-                                break;
-                            case "FabricRestoreSubscriptionsDto":
-                                var fabricRestoreSubscriptionsDto = JsonSerializer.Deserialize<FabricRestoreSubscriptionsDto>(eventData);
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        if (fabricRestoreSubscriptionsDto != null)
-                                            await Receive_FabricRestoreSubscriptions_FromServerAsync(fabricRestoreSubscriptionsDto, Cts.Token);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
-
-                                    }
-                                });
-                                break;
-                            case "SubscribeAckDto":
-                                var subscribeAckDto = JsonSerializer.Deserialize<SubscribeAckDto>(eventData);
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        if (subscribeAckDto != null)
-                                            await Receive_SubscribeAck_FromServerAsync(subscribeAckDto, Cts.Token);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
-
-                                    }
-                                });
-                                break;
-                            case "UnsubscribeAckDto":
-                                var unsubscribeAckDto = JsonSerializer.Deserialize<UnsubscribeAckDto>(eventData);
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        if (unsubscribeAckDto != null)
-                                            await Receive_UnsubscribeAck_FromServerAsync(unsubscribeAckDto, Cts.Token);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
-
-                                    }
-                                });
-                                break;
-                        }
-                    }
+                    await ReadConnectionAsync(connectionToken);
                 }
+                catch (OperationCanceledException) when (lifetimeToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "SSE subscription disconnected");
+                }
+                finally
+                {
+                    await connection.CancelAsync();
+                    ResetConnectionIds();
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(1), lifetimeToken);
             }
-            catch (Exception ex)
+        }
+        catch (OperationCanceledException) when (lifetimeToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            Volatile.Write(ref connecting, 0);
+        }
+    }
+
+    private async Task ReadConnectionAsync(CancellationToken connectionToken)
+    {
+        var url = $"/SseServiceSubscription/connect/{WebUtility.UrlEncode(ServiceId.Value)}_{WebUtility.UrlEncode(ServiceSubscriptionId.Value)}";
+        using var stream = await HttpClient.GetStreamAsync(url, connectionToken);
+        using var streamReader = new StreamReader(stream);
+
+        var buffer = new StringBuilder();
+        var chunk = new char[64 * 1024];
+
+        while (!connectionToken.IsCancellationRequested)
+        {
+            var read = await streamReader.ReadAsync(chunk.AsMemory(0, chunk.Length), connectionToken);
+            if (read <= 0) break;
+
+            buffer.Append(chunk, 0, read);
+
+            while (!connectionToken.IsCancellationRequested && TryExtractFrame(buffer, out var frame))
             {
-                Logger.LogError(ex, $"Error with SSE");
+                if (!ParseFrame(frame, out string eventName, out string eventData))
+                    continue;
+
+                switch (eventName)
+                {
+                    case "ClientConnectionId":
+                        if (long.TryParse(eventData, out var clientConnectionId))
+                        {
+                            ClientConnectionId = new ClientConnectionId(clientConnectionId);
+                        }
+                        break;
+                    case "FabricConnectionId":
+                        if (long.TryParse(eventData, out var fabricConnectionId))
+                        {
+                            FabricConnectionId = new FabricConnectionId(fabricConnectionId);
+                        }
+                        break;
+                    case "FabricManagerId":
+                        FabricManagerId = new FabricManagerId(eventData);
+                        break;
+
+                    case "SendAndForgetRequestClientDto":
+                        var sendAndForgetRequest = JsonSerializer.Deserialize<SendRequestClientDto>(eventData);
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (sendAndForgetRequest != null)
+                                    await Receive_SendAndForgetRequest_FromServerAsync(sendAndForgetRequest, connectionToken);
+                            }
+                            catch (Exception ex)
+                            {
+                                Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                            }
+                        });
+                        break;
+                    case "SendRequestClientDto":
+                        var sendRequest = JsonSerializer.Deserialize<SendRequestClientDto>(eventData);
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (sendRequest != null)
+                                    await Receive_SendRequest_FromServerAsync(sendRequest, connectionToken);
+                            }
+                            catch (Exception ex)
+                            {
+                                Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                            }
+                        });
+                        break;
+                    case "SendRequestCancelledClientDto":
+                        var sendRequestCancelled = JsonSerializer.Deserialize<SendRequestCancelledClientDto>(eventData);
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (sendRequestCancelled != null)
+                                    await Receive_SendRequestCancelled_FromServerAsync(sendRequestCancelled, connectionToken);
+                            }
+                            catch (Exception ex)
+                            {
+                                Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                            }
+                        });
+                        break;
+
+                    case "InvokeRequestClientDto":
+                        var invokeRequest = JsonSerializer.Deserialize<InvokeRequestClientDto>(eventData);
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (invokeRequest != null)
+                                    await Receive_InvokeRequest_FromServerAsync(invokeRequest, connectionToken);
+                            }
+                            catch (Exception ex)
+                            {
+                                Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                            }
+                        });
+                        break;
+                    case "InvokeRequestCancelledClientDto":
+                        var invokeRequestCancelled = JsonSerializer.Deserialize<InvokeRequestCancelledClientDto>(eventData);
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (invokeRequestCancelled != null)
+                                    await Receive_InvokeRequestCancelled_FromServerAsync(invokeRequestCancelled, connectionToken);
+                            }
+                            catch (Exception ex)
+                            {
+                                Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                            }
+                        });
+                        break;
+
+                    case "StreamingRequestClientDto":
+                        var streamingRequest = JsonSerializer.Deserialize<StreamingRequestClientDto>(eventData);
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (streamingRequest != null)
+                                    // Converteer naar fabric call
+                                    await Receive_StreamingRequest_FromServerAsync(streamingRequest, connectionToken);
+                            }
+                            catch (Exception ex)
+                            {
+                                Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                            }
+                        });
+                        break;
+                    case "StreamingResponseClientDto":
+                        var streamingResponse = JsonSerializer.Deserialize<StreamingResponseClientDto>(eventData);
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (streamingResponse != null)
+                                    // Converteer naar fabric call
+                                    await Receive_StreamingResponse_FromServerAsync(streamingResponse, connectionToken);
+                            }
+                            catch (Exception ex)
+                            {
+                                Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                            }
+                        });
+                        break;
+
+                    case "FabricStreamingRequestClientDto":
+                        var fabricStreamingRequest = JsonSerializer.Deserialize<StreamingRequestClientDto>(eventData);
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (fabricStreamingRequest != null)
+                                    await Receive_FabricStreamingRequest_FromServerAsync(fabricStreamingRequest, connectionToken);
+                            }
+                            catch (Exception ex)
+                            {
+                                Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                            }
+                        });
+                        break;
+                    case "FabricStreamingResponseClientDto":
+                        var fabricStreamingResponse = JsonSerializer.Deserialize<StreamingResponseClientDto>(eventData);
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (fabricStreamingResponse != null)
+                                    await Receive_FabricStreamingResponse_FromServerAsync(fabricStreamingResponse, connectionToken);
+                            }
+                            catch (Exception ex)
+                            {
+                                Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                            }
+                        });
+                        break;
+
+                    case "FabricDisconnectedDto":
+                        var fabricDisconnectedDto = JsonSerializer.Deserialize<FabricDisconnectedDto>(eventData);
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (fabricDisconnectedDto != null)
+                                    await Receive_FabricDisconnected_FromServerAsync(fabricDisconnectedDto, connectionToken);
+                            }
+                            catch (Exception ex)
+                            {
+                                Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                            }
+                        });
+                        break;
+                    case "FabricRestoreSubscriptionsDto":
+                        var fabricRestoreSubscriptionsDto = JsonSerializer.Deserialize<FabricRestoreSubscriptionsDto>(eventData);
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (fabricRestoreSubscriptionsDto != null)
+                                    await Receive_FabricRestoreSubscriptions_FromServerAsync(fabricRestoreSubscriptionsDto, connectionToken);
+                            }
+                            catch (Exception ex)
+                            {
+                                Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                            }
+                        });
+                        break;
+                    case "SubscribeAckDto":
+                        var subscribeAckDto = JsonSerializer.Deserialize<SubscribeAckDto>(eventData);
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (subscribeAckDto != null)
+                                    await Receive_SubscribeAck_FromServerAsync(subscribeAckDto, connectionToken);
+                            }
+                            catch (Exception ex)
+                            {
+                                Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                            }
+                        });
+                        break;
+                    case "UnsubscribeAckDto":
+                        var unsubscribeAckDto = JsonSerializer.Deserialize<UnsubscribeAckDto>(eventData);
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (unsubscribeAckDto != null)
+                                    await Receive_UnsubscribeAck_FromServerAsync(unsubscribeAckDto, connectionToken);
+                            }
+                            catch (Exception ex)
+                            {
+                                Logger.LogError(ex, "Receive_SendAndForgetRequest_FromServerAsync");
+
+                            }
+                        });
+                        break;
+                }
             }
         }
     }
+
     private static bool TryExtractFrame(StringBuilder buffer, out string frame)
     {
         for (int i = 0; i < buffer.Length - 1; i++)
@@ -1141,8 +1173,16 @@ public class SseClientSubscription : IDisposable
 
     public void Dispose()
     {
-        Cts.Cancel();
-        Cts.Dispose();
+        if (Interlocked.Exchange(ref disposed, 1) != 0)
+            return;
+
+        lifetime.Cancel();
+        lifetime.Dispose();
+        ResetConnectionIds();
+    }
+
+    private void ResetConnectionIds()
+    {
         ClientConnectionId = null;
         FabricConnectionId = null;
         FabricManagerId = null;

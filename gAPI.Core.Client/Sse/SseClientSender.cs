@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Client.Interfaces;
+using gAPI.Core.Client.Interfaces;
 using gAPI.Core.Dtos;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
@@ -19,7 +19,7 @@ public class SseClientSender(
             Logger.LogTrace("Send_SendRequestDone_ToServerAsync({message})", message);
         try
         {
-            var content = new MultipartFormDataContent();
+            using var content = new MultipartFormDataContent();
             content.Write("message", message);
 
             using var response = await HttpClient.PostAsync("/SseServiceSubscription/SendRequestDone", content, ct);
@@ -37,7 +37,7 @@ public class SseClientSender(
             Logger.LogTrace("Send_InvokeRequestAck_ToServerAsync({message})", message);
         try
         {
-            var content = new MultipartFormDataContent();
+            using var content = new MultipartFormDataContent();
             content.Write("message", message);
 
             using var response = await HttpClient.PostAsync("/SseServiceSubscription/InvokeRequestAck", content, ct);
@@ -55,7 +55,7 @@ public class SseClientSender(
             Logger.LogTrace("Send_InvokeRequestDone_ToServerAsync({message})", message);
         try
         {
-            var content = new MultipartFormDataContent();
+            using var content = new MultipartFormDataContent();
             content.Write("message", message);
 
             using var response = await HttpClient.PostAsync("/SseServiceSubscription/InvokeRequestDone", content, ct);
@@ -73,7 +73,7 @@ public class SseClientSender(
             Logger.LogTrace("Send_StreamingRequest_ToServerAsync({message})", message);
         try
         {
-            var content = new MultipartFormDataContent();
+            using var content = new MultipartFormDataContent();
             content.Write("message", message);
 
             using var response = await HttpClient.PostAsync("/SseServiceSubscription/StreamingRequest", content, ct);
@@ -91,7 +91,7 @@ public class SseClientSender(
             Logger.LogTrace("Send_StreamingRequest_ToServerAsync({message})", message);
         try
         {
-            var content = new MultipartFormDataContent();
+            using var content = new MultipartFormDataContent();
             content.Write("message", message);
 
             using var response = await HttpClient.PostAsync("/SseServiceSubscription/FabricStreamingRequest", content, ct);
@@ -110,7 +110,7 @@ public class SseClientSender(
         try
         {
             var json = JsonSerializer.Serialize(message);
-            var content = new MultipartFormDataContent
+            using var content = new MultipartFormDataContent
             {
                 { new StringContent(json), $"messageJson" }
             };
@@ -132,7 +132,7 @@ public class SseClientSender(
         try
         {
             var json = JsonSerializer.Serialize(message);
-            var content = new MultipartFormDataContent
+            using var content = new MultipartFormDataContent
             {
                 { new StringContent(json), $"messageJson" }
             };

@@ -65,6 +65,8 @@ public sealed class AutoBusFabricFixture : IAsyncLifetime
     private IHost? clientHost;
 
     public IBusContext BusContext { get; private set; } = null!;
+    public gAPI.Core.Ids.FabricBusConnectionId BusFabricConnectionId =>
+        clientHost!.Services.GetRequiredService<BusFabricClient>().FabricConnectionId;
 
     public async Task<Uri> GetWssServerAsync(CancellationToken ct)
     {
@@ -76,7 +78,7 @@ public sealed class AutoBusFabricFixture : IAsyncLifetime
     {
         var commands = application!.Services.GetRequiredService<ResourceCommandService>();
         var result = await commands.ExecuteCommandAsync("backbus", KnownResourceCommands.RestartCommand, ct);
-        Assert.True(result.Success, result.ErrorMessage);
+        Assert.True(result.Success, result.Message);
         await application.ResourceNotifications.WaitForResourceAsync("backbus", KnownResourceStates.Running, ct);
     }
 
