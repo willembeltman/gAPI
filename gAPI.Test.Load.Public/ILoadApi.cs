@@ -1,0 +1,10 @@
+using gAPI.Core.Attributes;
+
+namespace gAPI.Test.Load.Public;
+
+[GenerateApi]
+public interface ILoadApi
+{
+    [IsAuthorized]
+    Task<string> Probe(string runId, string payload, CancellationToken ct);
+}

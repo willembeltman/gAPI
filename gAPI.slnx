@@ -44,4 +44,10 @@
     <Project Path="gAPI.Example.Storage/gAPI.Example.Storage.csproj" />
     <Project Path="gAPI.Test.Integration/gAPI.Test.Integration.csproj" />
     <Project Path="gAPI.Test.Integration.AppHost/gAPI.Test.Integration.AppHost.csproj" />
+    <Project Path="gAPI.Test.Load/gAPI.Test.Load.csproj" />
+    <Project Path="gAPI.Test.Load.Server/gAPI.Test.Load.Server.csproj" />
+    <Project Path="gAPI.Test.Load.Public/gAPI.Test.Load.Public.csproj" />
+    <Project Path="gAPI.Test.Load.Private/gAPI.Test.Load.Private.csproj" />
+    <Project Path="gAPI.Test.Load.Worker/gAPI.Test.Load.Worker.csproj" />
+    <Project Path="gAPI.Test.Load.AppHost/gAPI.Test.Load.AppHost.csproj" />
 </Solution>

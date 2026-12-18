@@ -397,6 +397,12 @@ public abstract class WssServerConnection : IServerConnection
             Logger.LogError(ex, "Disconnected");
             // Hier komt de cancel vanuit cts.Cancel() bij disconnect, gewoon negeren
         }
+        catch (WebSocketException ex) when (Config.QuietPrematureWebSocketClose &&
+            ex.WebSocketErrorCode == WebSocketError.ConnectionClosedPrematurely)
+        {
+            // The load harness aborts its sockets after measuring. It counts any dropped connection separately.
+            Logger.LogDebug(ex, "WebSocket disconnected without a close handshake");
+        }
         catch (Exception ex)
         {
             Logger.LogError(ex, "ReceiverKernel");

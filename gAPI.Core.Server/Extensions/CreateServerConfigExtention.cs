@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Server.Config;
+using gAPI.Core.Server.Config;
 using Microsoft.Extensions.Configuration;
 
 namespace gAPI.Core.Server.Extensions;
@@ -23,7 +23,10 @@ public static class CreateServerConfigExtension
             m.Properties.ContainsKey("ChangePasswordMaxAttempt") ? (int.TryParse(m.Properties["ChangePasswordMaxAttempt"].ToString(), out var ChangePasswordMaxAttempt) ? ChangePasswordMaxAttempt : 5) : 5,
             m.Properties.ContainsKey("ChangePasswordMaxAttemptTimeout") ? (long.TryParse(m.Properties["ChangePasswordMaxAttemptTimeout"].ToString(), out var ChangePasswordMaxAttemptTimeout) ? ChangePasswordMaxAttemptTimeout : 24) : 24,
             m.Properties.ContainsKey("ShortHoursAgo") ? (int.TryParse(m.Properties["ShortHoursAgo"].ToString(), out var ShortHoursAgo) ? ShortHoursAgo : -1) : -1,
-            m.Properties.ContainsKey("LongHoursAgo") ? (int.TryParse(m.Properties["LongHoursAgo"].ToString(), out var LongHoursAgo) ? LongHoursAgo : -72) : -72);
+            m.Properties.ContainsKey("LongHoursAgo") ? (int.TryParse(m.Properties["LongHoursAgo"].ToString(), out var LongHoursAgo) ? LongHoursAgo : -72) : -72)
+        {
+            QuietPrematureWebSocketClose = bool.TryParse(m["QuietPrematureWebSocketClose"], out var quiet) && quiet
+        };
 
         return config;
     }

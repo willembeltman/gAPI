@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Server.Dashboard;
+using gAPI.Core.Server.Dashboard;
 using gAPI.Fabric.Server.Config;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -28,7 +28,7 @@ public sealed class FabricBusServer : IHostedService, IAsyncDisposable
         Manager = manager;
         Logger = loggerFactory.CreateLogger<FabricBusServer>();
 
-        Listener = new TcpListener(IPAddress.Any, Config.BusPort);
+        Listener = new TcpListener(Config.ListenAddress, Config.BusPort);
     }
 
 

@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "gAPI.Test.Load": {
+      "commandName": "Project",
+      "commandLineArgs": "--clients 1000 --hold 1 --seconds 2 --connect-parallelism 1"
+    }
+  }
+}

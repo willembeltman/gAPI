@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Server.Dashboard;
+using gAPI.Core.Server.Dashboard;
 
 namespace gAPI.Core.Server.Config;
 
@@ -21,6 +21,8 @@ public record ServerConfig(
     int LongHoursAgo = -72
 ) : IDashboardName
 {
+
+    public bool QuietPrematureWebSocketClose { get; init; }
 
     public string DashboardName => $"FrontendUrl {FrontendUrl}";
 }

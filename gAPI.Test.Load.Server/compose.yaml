@@ -1,0 +1,44 @@
+name: gapi-load
+x-load-image: &load-image
+  image: gapi-load-stack:local
+  pull_policy: never
+services:
+  fabric:
+    <<: *load-image
+    build:
+      context: ..
+      dockerfile: gAPI.Test.Load.Server/Dockerfile
+    working_dir: /opt/gapi/fabric
+    command: ["dotnet", "gAPI.Example.Fabric.dll"]
+    environment:
+      Port: "30494"
+      BusPort: "30696"
+      Logging__LogLevel__Default: Warning
+  worker:
+    <<: *load-image
+    depends_on: [fabric]
+    working_dir: /opt/gapi/worker
+    command: ["dotnet", "gAPI.Test.Load.Worker.dll"]
+    environment:
+      LoadTest__RunId: ${GAPI_LOAD_RUN_ID:?Set a random run key}
+      ConnectionStrings__ServiceBus: "Server=fabric;Port=30696"
+      ConnectionStrings__ServiceBusConnection: "Server=fabric;Port=30696"
+      Logging__LogLevel__Default: Warning
+  wss:
+    <<: *load-image
+    depends_on: [fabric, worker]
+    working_dir: /opt/gapi/server
+    command: ["dotnet", "gAPI.Test.Load.Server.dll"]
+    environment:
+      ASPNETCORE_URLS: "http://+:8080"
+      ASPNETCORE_ENVIRONMENT: Development # The isolated HTTP test uses disposable development cookies.
+      FrontendUrl: "http://${GAPI_LOAD_BIND_IP:-127.0.0.1}:${GAPI_LOAD_PORT:-18080}"
+      UseMemoryDatabase: "true"
+      LoadTest__RunId: ${GAPI_LOAD_RUN_ID:?Set a random run key}
+      ConnectionStrings__FabricConnection: "Server=fabric;Port=30494"
+      ConnectionStrings__ServiceBus: "Server=fabric;Port=30696"
+      ConnectionStrings__ServiceBusConnection: "Server=fabric;Port=30696"
+      QuietPrematureWebSocketClose: "true"
+      Logging__LogLevel__Default: Warning
+    ports:
+      - "${GAPI_LOAD_BIND_IP:-127.0.0.1}:${GAPI_LOAD_PORT:-18080}:8080"

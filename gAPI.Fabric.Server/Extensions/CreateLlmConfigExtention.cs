@@ -29,6 +29,8 @@ public static class CreateFabricConfigExtention
         {
             Port = port,
             BusPort = busPort,
+            ListenAddress = m["FabricListenAddress"] is { Length: > 0 } address
+                ? System.Net.IPAddress.Parse(address) : System.Net.IPAddress.Any,
             LogLevel = logLevel
         };
         return config;
