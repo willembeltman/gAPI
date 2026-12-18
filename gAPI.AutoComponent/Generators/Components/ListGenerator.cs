@@ -214,7 +214,7 @@ else
                     <div class=""col"">
                         <div class=""card shadow-sm"">
                             <div class=""card-body"">
-                                <div class=""d-flex align-items-center"">{string.Join("", displayProps.Select(p =>
+                                <div class=""d-flex flex-column gap-1"">{string.Join("", displayProps.Select(p =>
             {
                 if (p.IsStorageFileUrlProperty)
                 {
@@ -222,7 +222,7 @@ else
                                     @if (!string.IsNullOrWhiteSpace(item.Model!.{p.Name}) && 
                                         HideColumnNames.Contains(""{p.Name}"") == false)
                                     {{
-                                        <img src=""@(item.Model!.{p.Name})"" style=""max-height: 32px; margin-right: 8px;"" />
+                                        <img src=""@(item.Model!.{p.Name})"" class=""img-fluid align-self-start"" style=""max-height: 32px;"" />
                                     }}";
                 }
                 else
@@ -230,7 +230,7 @@ else
                     return $@"
                                     @if (HideColumnNames.Contains(""{p.Name}"") == false)
                                     {{
-                                        <div class=""text-muted"">@(item.Model!.{p.Name})</div>
+                                        <div class=""text-muted text-break"">@(item.Model!.{p.Name})</div>
                                     }}";
                 }
             }))}
