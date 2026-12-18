@@ -7,4 +7,7 @@ public interface ILoadApi
 {
     [IsAuthorized]
     Task<string> Probe(string runId, string payload, CancellationToken ct);
+
+    [IsAuthorized]
+    Task<string> ProbeDirect(string runId, string payload, CancellationToken ct);
 }

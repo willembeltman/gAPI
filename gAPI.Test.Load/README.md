@@ -14,3 +14,13 @@ The first command is a smoke run; the second is an explicit capacity run, never 
 A single-PC run includes load-generator overhead (the default WebSocket receive buffer alone is about 5 GiB at 10,000 clients, before server-side buffers). It is a useful baseline, not evidence that 20,000 clients fit, nor that the same number fit across Kubernetes nodes. Collect per-process CPU, working set and network metrics with your OS monitoring during the run.
 
 For the separate Docker server and a load generator on a second PC, see [two-machine load test](../gAPI.Test.Load.Server/README.md).
+
+### Compare direct WebSocket and Fabric under load
+
+Use `--route both` to run a direct WebSocket echo on the test server, followed by the existing WebSocket-to-Fabric-to-worker echo. Both phases reuse the same authenticated sockets, send the same size of request and response, and get their own throughput, percentiles and error totals. Each phase has the same idle hold and traffic duration. Fabric stays connected in both cases; only the direct test call skips sending work to the bus. Run either phase alone with `--route direct` or `--route fabric` (the default).
+
+```powershell
+dotnet run --project gAPI.Test.Load -- --clients 4 --hold 1 --seconds 2 --route both
+```
+
+For the two-machine test, add `--route both` to the LAN client command. Build the client and rebuild/recreate the test-server stack from the same revision before comparing.

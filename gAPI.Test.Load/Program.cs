@@ -20,7 +20,8 @@ try
 {
     if (args.Contains("--help"))
     {
-        Console.WriteLine("Local gAPI load test: --clients 8 --hold 3 --seconds 5 --connect-parallelism 8");
+        Console.WriteLine("gAPI load test: --clients 8 --hold 3 --seconds 5 --connect-parallelism 8");
+        Console.WriteLine("--route fabric (default), direct, or both (direct then fabric, same clients).");
         Console.WriteLine("Default: start a local Aspire test stack. To use the Docker test stack on a private IPv4 address, pass --server http://IP:PORT and set GAPI_LOAD_RUN_ID.");
         return 0;
     }
@@ -125,6 +126,7 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
         using var readiness = CancellationTokenSource.CreateLinkedTokenSource(ct);
         readiness.CancelAfter(TimeSpan.FromMinutes(1));
         await prepared[0].ConnectAsync(lifecycle.Token, readiness.Token);
+        var warmupRoute = options.Route == LoadRoute.Fabric ? LoadRoute.Fabric : LoadRoute.Direct;
         var probeReady = false;
         while (!probeReady)
         {
@@ -133,7 +135,7 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
             {
                 using var call = CancellationTokenSource.CreateLinkedTokenSource(readiness.Token);
                 call.CancelAfter(TimeSpan.FromSeconds(6));
-                probeReady = await prepared[0].Api.Probe(runId, "ready", call.Token) == "worker:ready";
+                probeReady = await ProbeAsync(prepared[0], warmupRoute, runId, "ready", call.Token) == Prefix(warmupRoute) + "ready";
             }
             catch (Exception) when (!readiness.IsCancellationRequested)
             {
@@ -163,55 +165,19 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
             });
         var connected = prepared.Where(client => client.Admitted).ToArray();
         Console.WriteLine($"Authenticated: {connected.Length:N0}/{options.Clients:N0} in {connectTime.Elapsed.TotalSeconds:F2}s");
-        var minConnected = await HoldAsync(connected, options.HoldSeconds, ct);
-        Console.WriteLine($"Idle hold: minimum {minConnected:N0} connected across {options.HoldSeconds}s.");
-        Console.WriteLine($"Traffic: {options.Seconds}s, one request in flight per connected client.");
-
-        var results = new LatencyHistogram();
-        long failures = 0;
-        var traffic = Stopwatch.StartNew();
-        using var trafficStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        trafficStop.CancelAfter(TimeSpan.FromSeconds(options.Seconds));
-        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var workers = connected.Select(async client =>
-        {
-            await start.Task;
-            var ordinal = 0;
-            while (!trafficStop.IsCancellationRequested)
-            {
-                var payload = $"{client.Index}:{++ordinal}";
-                var started = Stopwatch.GetTimestamp();
-                try
-                {
-                    // Let the last in-flight request finish; don't count the harness stop as an application failure.
-                    using var call = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    call.CancelAfter(TimeSpan.FromSeconds(6));
-                    var response = await client.Api.Probe(runId, payload, call.Token);
-                    if (!string.Equals(response, "worker:" + payload, StringComparison.Ordinal))
-                        throw new InvalidOperationException("Worker returned an unexpected response.");
-                    results.Record(Stopwatch.GetElapsedTime(started));
-                }
-                catch (Exception ex) when (!ct.IsCancellationRequested)
-                {
-                    Interlocked.Increment(ref failures);
-                    errors.AddOrUpdate("request:" + ex.GetType().Name, 1, (_, n) => n + 1);
-                    await Task.Delay(50, ct);
-                }
-            }
-        }).ToArray();
-        start.SetResult();
-        await Task.WhenAll(workers);
-        var seconds = traffic.Elapsed.TotalSeconds;
-        var online = connected.Count(c => c.Connection.IsConnected);
-        var changed = connected.Count(c => c.Connection.ClientConnectionId != c.InitialConnectionId);
-        Console.WriteLine($"Completed {results.Count:N0}; failed {failures:N0}; {results.Count / seconds:N1} successful/s over {seconds:F2}s.");
-        Console.WriteLine(results.Count == 0 ? "No successful latency samples." :
-            $"Latency ms: p50={results.Percentile(0.50):F1}, p95={results.Percentile(0.95):F1}, p99={results.Percentile(0.99):F1}.");
-        Console.WriteLine($"Final connected: {online:N0}; reconnected since admission: {changed:N0}.");
         foreach (var error in errors.OrderBy(pair => pair.Key))
             Console.WriteLine($"{error.Key}: {error.Value:N0}");
-        return connected.Length == options.Clients && minConnected == options.Clients &&
-            online == options.Clients && changed == 0 && failures == 0 && results.Count > 0 ? 0 : 1;
+        var routes = options.Route == LoadRoute.Both
+            ? new[] { LoadRoute.Direct, LoadRoute.Fabric }
+            : new[] { options.Route };
+        var passed = connected.Length == options.Clients;
+        foreach (var route in routes)
+        {
+            // Complete each measurement before the next, reusing the same admitted clients and workload shape.
+            passed &= await MeasureRouteAsync(connected, options, route, runId, ct);
+        }
+
+        return passed ? 0 : 1;
     }
     finally
     {
@@ -219,6 +185,66 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
         foreach (var client in clients.OfType<LoadClient>())
             await client.DisposeAsync();
     }
+}
+
+static Task<string> ProbeAsync(LoadClient client, LoadRoute route, string runId, string payload, CancellationToken ct) =>
+    route == LoadRoute.Direct ? client.Api.ProbeDirect(runId, payload, ct) : client.Api.Probe(runId, payload, ct);
+
+static string Prefix(LoadRoute route) => route == LoadRoute.Direct ? "server:" : "worker:";
+
+static async Task<bool> MeasureRouteAsync(LoadClient[] connected, LoadOptions options, LoadRoute route, string runId, CancellationToken ct)
+{
+    Console.WriteLine(route == LoadRoute.Direct ? "Route: direct WebSocket echo (test server)" : "Route: WebSocket via Fabric and worker");
+    var minConnected = await HoldAsync(connected, options.HoldSeconds, ct);
+    Console.WriteLine($"Idle hold: minimum {minConnected:N0} connected across {options.HoldSeconds}s.");
+    Console.WriteLine($"Traffic: {options.Seconds}s, one request in flight per connected client.");
+
+    var results = new LatencyHistogram();
+    var errors = new ConcurrentDictionary<string, long>(StringComparer.Ordinal);
+    long failures = 0;
+    using var trafficStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+    var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var prefix = Prefix(route);
+    var workers = connected.Select(async client =>
+    {
+        await start.Task;
+        var ordinal = 0;
+        while (!trafficStop.IsCancellationRequested)
+        {
+            var payload = FormattableString.Invariant($"{client.Index:D5}:{++ordinal:D8}");
+            var started = Stopwatch.GetTimestamp();
+            try
+            {
+                // In-flight requests may finish after the traffic window ends.
+                using var call = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                call.CancelAfter(TimeSpan.FromSeconds(6));
+                var response = await ProbeAsync(client, route, runId, payload, call.Token);
+                if (!string.Equals(response, prefix + payload, StringComparison.Ordinal))
+                    throw new InvalidOperationException("The selected route returned an unexpected response.");
+                results.Record(Stopwatch.GetElapsedTime(started));
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                Interlocked.Increment(ref failures);
+                errors.AddOrUpdate("request:" + ex.GetType().Name, 1, (_, n) => n + 1);
+                await Task.Delay(50, ct);
+            }
+        }
+    }).ToArray();
+    var traffic = Stopwatch.StartNew();
+    trafficStop.CancelAfter(TimeSpan.FromSeconds(options.Seconds));
+    start.SetResult();
+    await Task.WhenAll(workers);
+    var seconds = traffic.Elapsed.TotalSeconds;
+    var online = connected.Count(c => c.Connection.IsConnected);
+    var changed = connected.Count(c => c.Connection.ClientConnectionId != c.InitialConnectionId);
+    Console.WriteLine($"Completed {results.Count:N0}; failed {failures:N0}; {results.Count / seconds:N1} successful/s over {seconds:F2}s.");
+    Console.WriteLine(results.Count == 0 ? "No successful latency samples." :
+        $"Latency ms: p50={results.Percentile(0.50):F1}, p95={results.Percentile(0.95):F1}, p99={results.Percentile(0.99):F1}.");
+    Console.WriteLine($"Final connected: {online:N0}; reconnected since admission: {changed:N0}.");
+    foreach (var error in errors.OrderBy(pair => pair.Key))
+        Console.WriteLine($"{error.Key}: {error.Value:N0}");
+    return minConnected == options.Clients && online == options.Clients && changed == 0 && failures == 0 && results.Count > 0;
 }
 
 static async Task<int> HoldAsync(LoadClient[] clients, int seconds, CancellationToken ct)
@@ -241,7 +267,9 @@ static (int Fabric, int Bus) GetTwoLocalPorts()
     return (((IPEndPoint)fabric.LocalEndpoint).Port, ((IPEndPoint)bus.LocalEndpoint).Port);
 }
 
-internal sealed record LoadOptions(int Clients, int HoldSeconds, int Seconds, int ConnectParallelism, Uri? Server)
+internal enum LoadRoute { Fabric, Direct, Both }
+
+internal sealed record LoadOptions(int Clients, int HoldSeconds, int Seconds, int ConnectParallelism, Uri? Server, LoadRoute Route)
 {
     public static LoadOptions Parse(string[] args)
     {
@@ -250,8 +278,21 @@ internal sealed record LoadOptions(int Clients, int HoldSeconds, int Seconds, in
             ["--clients"] = 8, ["--hold"] = 3, ["--seconds"] = 5, ["--connect-parallelism"] = 8
         };
         Uri? server = null;
+        LoadRoute? route = null;
         for (var i = 0; i < args.Length; i += 2)
         {
+            if (args[i] == "--route" && i + 1 < args.Length && route is null)
+            {
+                route = args[i + 1] switch
+                {
+                    "fabric" => LoadRoute.Fabric,
+                    "direct" => LoadRoute.Direct,
+                    "both" => LoadRoute.Both,
+                    _ => throw new ArgumentException("--route must be fabric, direct, or both.")
+                };
+                continue;
+            }
+
             if (args[i] == "--server" && i + 1 < args.Length && server is null)
             {
                 server = ParseTestEndpoint(args[i + 1]);
@@ -269,7 +310,7 @@ internal sealed record LoadOptions(int Clients, int HoldSeconds, int Seconds, in
             throw new ArgumentOutOfRangeException(name, $"Expected a value between {min} and {max}.");
 
         return new(Check(values, "--clients", 1, 10_000), Check(values, "--hold", 0, 120),
-            Check(values, "--seconds", 1, 120), Check(values, "--connect-parallelism", 1, 128), server);
+            Check(values, "--seconds", 1, 120), Check(values, "--connect-parallelism", 1, 128), server, route ?? LoadRoute.Fabric);
     }
 
     private static Uri ParseTestEndpoint(string value)
