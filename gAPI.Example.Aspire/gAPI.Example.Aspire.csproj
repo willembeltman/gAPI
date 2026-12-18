@@ -1,4 +1,4 @@
-﻿<Project Sdk="Aspire.AppHost.Sdk/17.0.0">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
@@ -18,14 +18,18 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\gAPI.Example.Fabric\gAPI.Example.Fabric.csproj" />
-		<ProjectReference Include="..\gAPI.Example.ApiServer\gAPI.Example.ApiServer.csproj" />
-		<ProjectReference Include="..\gAPI.Example.ApiClient\gAPI.Example.ApiClient.csproj" />
-		<ProjectReference Include="..\gAPI.Example.MicroService1\gAPI.Example.MicroService1.csproj" />
-		<ProjectReference Include="..\gAPI.Example.Microservice2\gAPI.Example.Microservice2.csproj" />
-		<ProjectReference Include="..\gAPI.Example.Storage\gAPI.Example.Storage.csproj" />
-		<ProjectReference Include="..\gAPI.Example.WssClient\gAPI.Example.WssClient.csproj" />
-		<ProjectReference Include="..\gAPI.Example.WssServer\gAPI.Example.WssServer.csproj" />
+		<ProjectReference Include="..\gAPI.Example.Fabric\gAPI.Example.Fabric.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\gAPI.Example.ApiServer\gAPI.Example.ApiServer.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\gAPI.Example.ApiClient\gAPI.Example.ApiClient.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\gAPI.Example.MicroService1\gAPI.Example.MicroService1.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\gAPI.Example.MicroService2\gAPI.Example.Microservice2.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\gAPI.Example.Storage\gAPI.Example.Storage.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\gAPI.Example.WssClient\gAPI.Example.WssClient.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\gAPI.Example.WssServer\gAPI.Example.WssServer.csproj" ReferenceOutputAssembly="false" />
 	</ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.1" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
+  </ItemGroup>
 </Project>

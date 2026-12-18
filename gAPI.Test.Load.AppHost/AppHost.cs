@@ -5,18 +5,18 @@ if (!Guid.TryParseExact(runId, "N", out var key) || key == Guid.Empty)
 var fabricPort = builder.Configuration["LoadTestFabricPort"]!;
 var busPort = builder.Configuration["LoadTestBusPort"]!;
 var busAddress = $"Server=127.0.0.1;Port={busPort}";
-var fabric = builder.AddProject<Projects.gAPI_Example_Fabric>("backbus")
+var fabric = builder.AddDotnetProject("backbus", "../gAPI.Example.Fabric/gAPI.Example.Fabric.csproj")
     .WithEnvironment("Port", fabricPort)
     .WithEnvironment("BusPort", busPort)
     .WithEnvironment("FabricListenAddress", "127.0.0.1")
     .WithEnvironment("Logging__LogLevel__gAPI", "Warning");
-var worker = builder.AddProject<Projects.gAPI_Test_Load_Worker>("loadworker")
+var worker = builder.AddDotnetProject("loadworker", "../gAPI.Test.Load.Worker/gAPI.Test.Load.Worker.csproj")
     .WaitFor(fabric)
     .WithEnvironment("LoadTest__RunId", runId)
     .WithEnvironment("ConnectionStrings__ServiceBusConnection", busAddress)
     .WithEnvironment("ConnectionStrings__ServiceBus", busAddress)
     .WithEnvironment("Logging__LogLevel__gAPI", "Warning");
-builder.AddProject<Projects.gAPI_Test_Load_Server>("wssserver", launchProfileName: "http")
+builder.AddDotnetProject("wssserver", "../gAPI.Test.Load.Server/gAPI.Test.Load.Server.csproj", options => options.LaunchProfileName = "http")
     .WaitFor(worker)
     .WithEnvironment("LoadTest__RunId", runId)
     .WithEnvironment("UseMemoryDatabase", "true")

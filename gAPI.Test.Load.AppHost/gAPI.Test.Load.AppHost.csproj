@@ -1,8 +1,12 @@
-<Project Sdk="Aspire.AppHost.Sdk/17.0.0">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AspireUseCliBundle>true</AspireUseCliBundle></PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../gAPI.Example.Fabric/gAPI.Example.Fabric.csproj" />
-    <ProjectReference Include="../gAPI.Test.Load.Server/gAPI.Test.Load.Server.csproj" />
-    <ProjectReference Include="../gAPI.Test.Load.Worker/gAPI.Test.Load.Worker.csproj" />
+    <ProjectReference Include="../gAPI.Example.Fabric/gAPI.Example.Fabric.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../gAPI.Test.Load.Server/gAPI.Test.Load.Server.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../gAPI.Test.Load.Worker/gAPI.Test.Load.Worker.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.1" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
   </ItemGroup>
 </Project>

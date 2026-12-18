@@ -69,20 +69,26 @@ public class ListDataSource<T, TKey>(
 
     public async Task AfterRenderAsync()
     {
-        // We forceren elke keer een her-registratie op het (mogelijk nieuwe) DOM-element
-        await RegisterAsync();
-        Registered = true;
-        await EnsureVisibleAsync(); //
+        // The sentinel can be replaced during rendering, so reattach its observer.
+        Registered = await RegisterAsync();
+        if (Registered)
+            await EnsureVisibleAsync();
     }
 
-    private async Task RegisterAsync()
+    private async Task<bool> RegisterAsync()
     {
-        DotNetRef ??= DotNetObjectReference.Create(this); //
-
-        // VERWIJDER de check: if (!IsRegistrated)
-        // We moeten JS áltijd aanroepen om het element opnieuw te observeren
-        await JS.InvokeVoidAsync("intersectionObserver.register", DotNetRef, SentinelId); //
-        IsRegistrated = true; //
+        DotNetRef ??= DotNetObjectReference.Create(this);
+        try
+        {
+            await JS.InvokeVoidAsync("intersectionObserver.register", DotNetRef, SentinelId);
+            IsRegistrated = true;
+            return true;
+        }
+        catch (JSDisconnectedException)
+        {
+            IsRegistrated = false;
+            return false;
+        }
     }
 
     public async Task OnHandleFileSelected(ItemDataSource<T, TKey> item, InputFileChangeEventArgs e)
@@ -165,10 +171,15 @@ public class ListDataSource<T, TKey>(
     {
         if (DotNetRef != null)
         {
-            await JS.InvokeVoidAsync(
-                "intersectionObserver.ensureVisible",
-                DotNetRef,
-                SentinelId);
+            try
+            {
+                await JS.InvokeVoidAsync("intersectionObserver.ensureVisible", DotNetRef, SentinelId);
+            }
+            catch (JSDisconnectedException)
+            {
+                IsRegistrated = false;
+                Registered = false;
+            }
         }
     }
 
@@ -176,8 +187,18 @@ public class ListDataSource<T, TKey>(
     {
         if (IsRegistrated)
         {
-            await JS.InvokeVoidAsync("intersectionObserver.unregister", SentinelId);
-            IsRegistrated = false;
+            try
+            {
+                await JS.InvokeVoidAsync("intersectionObserver.unregister", SentinelId);
+            }
+            catch (JSDisconnectedException)
+            {
+                // No interop calls can be sent after the Blazor circuit disconnects.
+            }
+            finally
+            {
+                IsRegistrated = false;
+            }
         }
     }
     private async Task LoadMoreAsync()

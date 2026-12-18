@@ -1,15 +1,15 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
 // OPTIE 1: Fabric (gAPI Fabric Server)
-var backbus = builder.AddProject<Projects.gAPI_Example_Fabric>("backbus")
+var backbus = builder.AddDotnetProject("backbus", "../gAPI.Example.Fabric/gAPI.Example.Fabric.csproj")
     .WithEnvironment("Port", "30494")
     .WithEnvironment("BusPort", "30696");
 
-var storage = builder.AddProject<Projects.gAPI_Example_Storage>("storage")
+var storage = builder.AddDotnetProject("storage", "../gAPI.Example.Storage/gAPI.Example.Storage.csproj")
     .WithEnvironment("BaseUrl", "https://localhost:7275")
     .WithEnvironment("ConnectionStrings__ServiceBus", "Server=localhost;Port=30696");
 
-var apiServer = builder.AddProject<Projects.gAPI_Example_ApiServer>("apiserver")
+var apiServer = builder.AddDotnetProject("apiserver", "../gAPI.Example.ApiServer/gAPI.Example.ApiServer.csproj")
     .WithReference(backbus)
     .WithReference(storage)
     .WaitFor(backbus)
@@ -22,13 +22,13 @@ var apiServer = builder.AddProject<Projects.gAPI_Example_ApiServer>("apiserver")
     .WithEnvironment("ConnectionStrings__FabricConnection", "Server=localhost;Port=30494")
     .WithEnvironment("ConnectionStrings__ServiceBus", "Server=localhost;Port=30696");
 
-var apiClient = builder.AddProject<Projects.gAPI_Example_ApiClient>("apiclient")
+var apiClient = builder.AddDotnetProject("apiclient", "../gAPI.Example.ApiClient/gAPI.Example.ApiClient.csproj")
     .WithReference(apiServer)
     .WaitFor(apiServer)
     .WithEnvironment("ApiBackendUrl", "https://localhost:7048")
     .WithEnvironment("WssBackendUrl", "wss://127.0.0.1:7048");
 
-var wssServer = builder.AddProject<Projects.gAPI_Example_WssServer>("wssserver")
+var wssServer = builder.AddDotnetProject("wssserver", "../gAPI.Example.WssServer/gAPI.Example.WssServer.csproj")
     .WithReference(backbus)
     .WithReference(storage)
     .WaitFor(backbus)
@@ -41,40 +41,40 @@ var wssServer = builder.AddProject<Projects.gAPI_Example_WssServer>("wssserver")
     .WithEnvironment("ConnectionStrings__FabricConnection", "Server=localhost;Port=30494")
     .WithEnvironment("ConnectionStrings__ServiceBus", "Server=localhost;Port=30696");
 
-var wssClient = builder.AddProject<Projects.gAPI_Example_WssClient>("wssclient")
+var wssClient = builder.AddDotnetProject("wssclient", "../gAPI.Example.WssClient/gAPI.Example.WssClient.csproj")
     .WithReference(wssServer)
     .WaitFor(wssServer)
     .WithEnvironment("ApiBackendUrl", "https://localhost:7049")
     .WithEnvironment("WssBackendUrl", "wss://127.0.0.1:7049");
 
-var microService1 = builder.AddProject<Projects.gAPI_Example_MicroService1>("microservice1")
+var microService1 = builder.AddDotnetProject("microservice1", "../gAPI.Example.MicroService1/gAPI.Example.MicroService1.csproj")
     .WithReference(backbus)
     .WaitFor(backbus)
     .WithEnvironment("ConnectionStrings__ServiceBus", "Server=localhost;Port=30696")
     .WithEnvironment("QueueName", "Standard");
 
-var microService2 = builder.AddProject<Projects.gAPI_Example_Microservice2>("microservice2")
+var microService2 = builder.AddDotnetProject("microservice2", "../gAPI.Example.MicroService2/gAPI.Example.Microservice2.csproj")
     .WithReference(backbus)
     .WaitFor(backbus)
     .WithEnvironment("ConnectionStrings__ServiceBus", "Server=localhost;Port=30696")
     .WithEnvironment("QueueName", "Standard");
 
-builder.AddProject<Projects.gAPI_Example_Storage>("gapi-test-storage");
+builder.AddDotnetProject("gapi-test-storage", "../gAPI.Example.Storage/gAPI.Example.Storage.csproj");
 
 builder.Build().Run();
 
 //// OPTIE 2: RabbitMQ
 //var rabbitMq = builder.AddRabbitMQ("ServiceBusConnection")
 //                      .WithManagementPlugin();
-//var mainApp = builder.AddProject<Projects.gAPI_Example_MainApp>("mainapp")
+//var mainApp = builder.AddDotnetProject("mainapp", "../gAPI.Example.MainApp/gAPI.Example.MainApp.csproj")
 //    .WithReference(rabbitMq)
 //    .WaitFor(rabbitMq)
 //    .WithEnvironment("QueueName", "Standard");
-//var microService1 = builder.AddProject<Projects.gAPI_Example_MicroService1>("microservice1")
+//var microService1 = builder.AddDotnetProject("microservice1", "../gAPI.Example.MicroService1/gAPI.Example.MicroService1.csproj")
 //    .WithReference(rabbitMq)
 //    .WaitFor(rabbitMq)
 //    .WithEnvironment("QueueName", "Standard");
-//var microService2 = builder.AddProject<Projects.gAPI_Example_MicroService2>("microservice2")
+//var microService2 = builder.AddDotnetProject("microservice2", "../gAPI.Example.MicroService2/gAPI.Example.Microservice2.csproj")
 //    .WithReference(rabbitMq)
 //    .WaitFor(rabbitMq)
 //    .WithEnvironment("QueueName", "Standard");
@@ -88,17 +88,17 @@ builder.Build().Run();
 //                             .RunAsEmulator();
 
 //// 2. Koppel de applicaties. Aspire injecteert nu AUTOMATISCH de juiste lokale connectiestring.
-//var mainApp = builder.AddProject<Projects.gAPI_Example_MainApp>("mainapp")
+//var mainApp = builder.AddDotnetProject("mainapp", "../gAPI.Example.MainApp/gAPI.Example.MainApp.csproj")
 //    .WithReference(AzureServiceBus)
 //    .WaitFor(AzureServiceBus)
 //    .WithEnvironment("QueueName", "Standard");
 
-//var microService1 = builder.AddProject<Projects.gAPI_Example_MicroService1>("microservice1")
+//var microService1 = builder.AddDotnetProject("microservice1", "../gAPI.Example.MicroService1/gAPI.Example.MicroService1.csproj")
 //    .WithReference(AzureServiceBus)
 //    .WaitFor(AzureServiceBus)
 //    .WithEnvironment("QueueName", "Standard");
 
-//var microService2 = builder.AddProject<Projects.gAPI_Example_MicroService2>("microservice2")
+//var microService2 = builder.AddDotnetProject("microservice2", "../gAPI.Example.MicroService2/gAPI.Example.Microservice2.csproj")
 //    .WithReference(AzureServiceBus)
 //    .WaitFor(AzureServiceBus)
 //    .WithEnvironment("QueueName", "Standard");
