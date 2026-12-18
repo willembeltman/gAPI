@@ -1,0 +1,26 @@
+name: gapi-load-registration
+services:
+  registration-db:
+    image: postgres:18
+    command: ["postgres", "-c", "max_connections=150"]
+    environment:
+      POSTGRES_DB: gapi_registration_test
+      POSTGRES_USER: gapi_registration_test
+      POSTGRES_PASSWORD: ${GAPI_LOAD_DB_PASSWORD:?Set a disposable database password}
+    volumes:
+      - registration-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "gapi_registration_test", "-d", "gapi_registration_test"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  wss:
+    depends_on:
+      registration-db:
+        condition: service_healthy
+    environment:
+      UseMemoryDatabase: "false"
+      LoadTest__PostgresRegistration: "true"
+      LoadTest__DatabasePassword: ${GAPI_LOAD_DB_PASSWORD:?Set a disposable database password}
+volumes:
+  registration-data:

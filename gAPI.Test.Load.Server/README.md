@@ -28,3 +28,64 @@ Tear down the test stack and discard the in-memory accounts:
 ```powershell
 docker compose -f gAPI.Test.Load.Server/compose.yaml down
 ```
+
+## PostgreSQL registration benchmark
+
+The ordinary WebSocket load test still defaults to the in-memory database.
+The registration variant uses a separate PostgreSQL 18 database with a Docker
+volume and no published database port. It opens no WebSockets and sends no
+Fabric calls. The client must verify a PostgreSQL-specific, run-key-signed
+proof before calling the real gAPI registration API.
+
+From the gAPI solution directory, on the **test server**:
+
+```powershell
+$env:GAPI_LOAD_RUN_ID = [guid]::NewGuid().ToString('N')
+$env:GAPI_LOAD_DB_PASSWORD = [guid]::NewGuid().ToString('N')
+$env:GAPI_LOAD_PORT = '18081'
+# Only for a trusted second PC: set GAPI_LOAD_BIND_IP to the server's private IPv4.
+docker compose -p gapi-load-registration -f gAPI.Test.Load.Server/compose.yaml -f gAPI.Test.Load.Server/compose.registration.yaml build fabric
+docker compose -p gapi-load-registration -f gAPI.Test.Load.Server/compose.yaml -f gAPI.Test.Load.Server/compose.registration.yaml up -d --no-build
+```
+
+On the **load client** (use the same run key, not the database password):
+
+```powershell
+$env:GAPI_LOAD_RUN_ID = Read-Host 'Run key'
+dotnet run -c Release --no-launch-profile --project gAPI.Test.Load -- --server http://127.0.0.1:18081 --registrations 32 --registration-parallelism 8
+```
+
+For a second PC, replace localhost with the configured server LAN address.
+Keep this HTTP test stack on an isolated network. The runner creates one
+unmeasured warm-up account, then makes the requested number of registrations
+with no retries. It reports peak in-flight attempts at the client, successful
+registrations per second, latency percentiles and failures grouped by reason.
+To find the knee, keep the same attempt count and vary the concurrency, for
+example 1, 4, 8, 16 and 32. Recreate the test database between comparison runs
+if prior account count or registration allowance would affect the result.
+
+Stop only this benchmark and remove its disposable database volume:
+
+```powershell
+docker compose -p gapi-load-registration -f gAPI.Test.Load.Server/compose.yaml -f gAPI.Test.Load.Server/compose.registration.yaml down -v
+```
+
+### Phased comparison in one run
+
+Use the PostgreSQL stack above, then run:
+
+```powershell
+dotnet run -c Release --no-launch-profile --project gAPI.Test.Load -- --server http://127.0.0.1:18081 --scenario phased --clients 4 --registrations 32 --registration-parallelism 8 --hold 1 --seconds 2
+```
+
+The runner prepares baseline accounts and authenticates outside the timing.
+It then measures direct WebSocket and WebSocket through Fabric, closes the
+baseline sockets, and runs the separate PostgreSQL registration workload.
+It connects a same-sized group from the newly registered accounts, waits
+for authentication, and makes one unmeasured call per route on each socket.
+Finally it measures direct, Fabric, and direct again, in that order. All
+WebSocket rounds have the same message sizes, timing, and one in-flight
+request per client. If a full cohort cannot be connected and warmed, no
+partial comparison is reported. Use at least as many registrations as
+WebSocket clients. The standalone registration and WebSocket modes are
+unchanged.

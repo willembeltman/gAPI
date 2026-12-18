@@ -15,6 +15,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Text;
 
 try
 {
@@ -22,6 +23,8 @@ try
     {
         Console.WriteLine("gAPI load test: --clients 8 --hold 3 --seconds 5 --connect-parallelism 8");
         Console.WriteLine("--route fabric (default), direct, or both (direct then fabric, same clients).");
+        Console.WriteLine("Add --scenario phased and --registrations N to compare direct/Fabric before and after registration.");
+        Console.WriteLine("PostgreSQL registration only: --registrations 100 --registration-parallelism 8 --server http://IP:PORT.");
         Console.WriteLine("Default: start a local Aspire test stack. To use the Docker test stack on a private IPv4 address, pass --server http://IP:PORT and set GAPI_LOAD_RUN_ID.");
         return 0;
     }
@@ -50,7 +53,11 @@ static async Task<int> RunAsync(LoadOptions options, CancellationToken ct)
         var key = Environment.GetEnvironmentVariable("GAPI_LOAD_RUN_ID");
         if (!Guid.TryParseExact(key, "N", out var runKey) || runKey == Guid.Empty)
             throw new ArgumentException("Set GAPI_LOAD_RUN_ID to the run key of the isolated Docker test server.");
-        await VerifyTestServerAsync(remote, runKey, ct);
+        await VerifyTestServerAsync(remote, runKey, options.Registrations.HasValue, ct);
+        if (options.Registrations is { } count)
+            return options.PhasedScenario
+                ? await RunPhasedScenarioAsync(options, remote, key!, count, ct)
+                : await RegistrationBenchmark.RunAsync(remote, count, options.RegistrationParallelism, ct);
         return await MeasureAsync(options, remote, key!, ct);
     }
 
@@ -71,49 +78,97 @@ static async Task<int> RunAsync(LoadOptions options, CancellationToken ct)
     return await MeasureAsync(options, endpoint, runId, ct);
 }
 
-static async Task VerifyTestServerAsync(Uri address, Guid key, CancellationToken ct)
+static async Task VerifyTestServerAsync(Uri address, Guid key, bool postgresRegistration, CancellationToken ct)
 {
     using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false };
     using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = 1024 };
     var challenge = Guid.NewGuid();
-    var proof = await http.GetStringAsync(new Uri(address, $"/_gapi_load/proof/{challenge:N}"), ct);
-    var expected = HMACSHA256.HashData(key.ToByteArray(), challenge.ToByteArray());
+    var path = postgresRegistration ? "postgres-proof" : "proof";
+    string proof;
+    try
+    {
+        proof = await http.GetStringAsync(new Uri(address, $"/_gapi_load/{path}/{challenge:N}"), ct);
+    }
+    catch (HttpRequestException ex) when (postgresRegistration && ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
+    {
+        throw new InvalidOperationException("This server is not running the PostgreSQL registration test stack.", ex);
+    }
+    var message = postgresRegistration
+        ? Encoding.ASCII.GetBytes("postgres-registration-v1:" + challenge.ToString("N"))
+        : challenge.ToByteArray();
+    var expected = HMACSHA256.HashData(key.ToByteArray(), message);
     if (proof.Length != 64 || !proof.All(Uri.IsHexDigit) ||
         !CryptographicOperations.FixedTimeEquals(Convert.FromHexString(proof), expected))
         throw new InvalidOperationException("Endpoint did not prove that it is the requested Docker load-test server.");
 }
 
-static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string runId, CancellationToken ct)
+static async Task<int> RunPhasedScenarioAsync(LoadOptions options, Uri endpoint, string runId, int registrationCount, CancellationToken ct)
+{
+    Console.WriteLine("Baseline: prepare and authenticate disposable accounts outside the measurements.");
+    if (await MeasureAsync(options, endpoint, runId, ct) != 0)
+    {
+        Console.Error.WriteLine("Baseline failed; registration and post-registration measurements were not started.");
+        return 1;
+    }
+
+    var accounts = new LoadClient?[options.Clients];
+    try
+    {
+        Console.WriteLine("Registration phase: PostgreSQL HTTP requests only, no WebSockets.");
+        var registrationExit = await RegistrationBenchmark.RunAsync(endpoint, registrationCount,
+            options.RegistrationParallelism, ct, accounts);
+        if (accounts.Any(account => account is null))
+        {
+            Console.Error.WriteLine("Not enough newly registered accounts for the same WebSocket load; skipping the post-registration comparison.");
+            return 1;
+        }
+
+        Console.WriteLine("Post-registration: connect and warm up WebSockets using the newly registered accounts.");
+        var trafficExit = await MeasureAsync(options, endpoint, runId, ct, accounts);
+        return registrationExit == 0 && trafficExit == 0 ? 0 : 1;
+    }
+    finally
+    {
+        foreach (var account in accounts.OfType<LoadClient>())
+            await account.DisposeAsync();
+    }
+}
+
+static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string runId, CancellationToken ct,
+    LoadClient?[]? newAccounts = null)
 {
     var ws = new UriBuilder(endpoint) { Scheme = "ws", Port = endpoint.Port };
     var config = new ClientConfig(endpoint.GetLeftPart(UriPartial.Authority), ws.Uri.GetLeftPart(UriPartial.Authority),
         MinimumLogLevel: LogLevel.Error);
     using var lifecycle = CancellationTokenSource.CreateLinkedTokenSource(ct);
-    var clients = new LoadClient?[options.Clients];
+    var clients = newAccounts ?? new LoadClient?[options.Clients];
     var errors = new ConcurrentDictionary<string, long>(StringComparer.Ordinal);
     try
     {
-        // Registration updates a shared per-IP counter. Provision sequentially, outside the measurements.
-        Console.WriteLine($"Registering {options.Clients:N0} disposable accounts.");
-        var registrationTime = Stopwatch.StartNew();
-        var registered = 0;
-        for (var index = 0; index < clients.Length; index++)
+        // Provision baseline/standalone users serially outside the measured requests.
+        if (newAccounts is null)
         {
-            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            attempt.CancelAfter(TimeSpan.FromSeconds(30));
-            try
+            Console.WriteLine($"Registering {options.Clients:N0} disposable accounts.");
+            var registrationTime = Stopwatch.StartNew();
+            var registered = 0;
+            for (var index = 0; index < clients.Length; index++)
             {
-                clients[index] = await LoadClient.RegisterAsync(config, index, attempt.Token);
-                registered++;
-                if (registered % 500 == 0) Console.WriteLine($"Registered: {registered:N0}");
+                using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                attempt.CancelAfter(TimeSpan.FromSeconds(30));
+                try
+                {
+                    clients[index] = await LoadClient.RegisterAsync(config, index, attempt.Token);
+                    registered++;
+                    if (registered % 500 == 0) Console.WriteLine($"Registered: {registered:N0}");
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    var cause = ex is LoadRegistrationException ? ex.Message : ex.GetType().Name;
+                    errors.AddOrUpdate("register:" + cause, 1, (_, n) => n + 1);
+                }
             }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
-            {
-                var cause = ex is LoadRegistrationException ? ex.Message : ex.GetType().Name;
-                errors.AddOrUpdate("register:" + cause, 1, (_, n) => n + 1);
-            }
+            Console.WriteLine($"Registered: {registered:N0}/{options.Clients:N0} in {registrationTime.Elapsed.TotalSeconds:F2}s");
         }
-        Console.WriteLine($"Registered: {registered:N0}/{options.Clients:N0} in {registrationTime.Elapsed.TotalSeconds:F2}s");
         var prepared = clients.OfType<LoadClient>().ToArray();
         if (prepared.Length == 0)
         {
@@ -126,7 +181,8 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
         using var readiness = CancellationTokenSource.CreateLinkedTokenSource(ct);
         readiness.CancelAfter(TimeSpan.FromMinutes(1));
         await prepared[0].ConnectAsync(lifecycle.Token, readiness.Token);
-        var warmupRoute = options.Route == LoadRoute.Fabric ? LoadRoute.Fabric : LoadRoute.Direct;
+        // Both paths are used in the phased scenario; establish that the worker is ready.
+        var warmupRoute = options.PhasedScenario || options.Route == LoadRoute.Fabric ? LoadRoute.Fabric : LoadRoute.Direct;
         var probeReady = false;
         while (!probeReady)
         {
@@ -167,14 +223,31 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
         Console.WriteLine($"Authenticated: {connected.Length:N0}/{options.Clients:N0} in {connectTime.Elapsed.TotalSeconds:F2}s");
         foreach (var error in errors.OrderBy(pair => pair.Key))
             Console.WriteLine($"{error.Key}: {error.Value:N0}");
-        var routes = options.Route == LoadRoute.Both
-            ? new[] { LoadRoute.Direct, LoadRoute.Fabric }
-            : new[] { options.Route };
-        var passed = connected.Length == options.Clients;
-        foreach (var route in routes)
+        if (options.PhasedScenario)
         {
-            // Complete each measurement before the next, reusing the same admitted clients and workload shape.
-            passed &= await MeasureRouteAsync(connected, options, route, runId, ct);
+            if (connected.Length != options.Clients)
+            {
+                Console.Error.WriteLine("Not all WebSockets were admitted; skipping this comparison.");
+                return 1;
+            }
+
+            var warmCount = await WarmUpClientsAsync(connected, options.ConnectParallelism, runId, ct);
+            if (warmCount != connected.Length)
+                return 1;
+        }
+
+        var routes = options.PhasedScenario
+            ? newAccounts is null
+                ? new[] { LoadRoute.Direct, LoadRoute.Fabric }
+                : new[] { LoadRoute.Direct, LoadRoute.Fabric, LoadRoute.Direct }
+            : options.Route == LoadRoute.Both ? new[] { LoadRoute.Direct, LoadRoute.Fabric } : new[] { options.Route };
+        var passed = connected.Length == options.Clients;
+        for (var index = 0; index < routes.Length; index++)
+        {
+            if (options.PhasedScenario)
+                Console.WriteLine($"{(newAccounts is null ? "Baseline" : "Post-registration")} WebSocket round {index + 1}/{routes.Length}.");
+            // Reuse the same admitted clients and workload shape within each cohort.
+            passed &= await MeasureRouteAsync(connected, options, routes[index], runId, ct);
         }
 
         return passed ? 0 : 1;
@@ -182,9 +255,43 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
     finally
     {
         await lifecycle.CancelAsync();
-        foreach (var client in clients.OfType<LoadClient>())
-            await client.DisposeAsync();
+        if (newAccounts is null)
+            foreach (var client in clients.OfType<LoadClient>())
+                await client.DisposeAsync();
     }
+}
+
+static async Task<int> WarmUpClientsAsync(LoadClient[] clients, int parallelism, string runId, CancellationToken ct)
+{
+    var elapsed = Stopwatch.StartNew();
+    var warmed = 0;
+    var errors = new ConcurrentDictionary<string, long>(StringComparer.Ordinal);
+    await Parallel.ForEachAsync(clients,
+        new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = ct },
+        async (client, token) =>
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(12));
+                const string payload = "00000:00000000";
+                foreach (var route in new[] { LoadRoute.Direct, LoadRoute.Fabric })
+                {
+                    if (await ProbeAsync(client, route, runId, payload, timeout.Token) != Prefix(route) + payload)
+                        throw new InvalidOperationException("Unexpected warm-up response.");
+                }
+                Interlocked.Increment(ref warmed);
+            }
+            catch (Exception ex) when (!token.IsCancellationRequested)
+            {
+                errors.AddOrUpdate(ex.GetType().Name, 1, (_, n) => n + 1);
+            }
+        });
+
+    Console.WriteLine($"WebSocket warm-up (excluded from traffic): {warmed:N0}/{clients.Length:N0} authenticated clients returned both probes in {elapsed.Elapsed.TotalSeconds:F2}s.");
+    foreach (var error in errors.OrderBy(pair => pair.Key))
+        Console.WriteLine($"warmup:{error.Key}: {error.Value:N0}");
+    return warmed;
 }
 
 static Task<string> ProbeAsync(LoadClient client, LoadRoute route, string runId, string payload, CancellationToken ct) =>
@@ -269,18 +376,29 @@ static (int Fabric, int Bus) GetTwoLocalPorts()
 
 internal enum LoadRoute { Fabric, Direct, Both }
 
-internal sealed record LoadOptions(int Clients, int HoldSeconds, int Seconds, int ConnectParallelism, Uri? Server, LoadRoute Route)
+internal sealed record LoadOptions(int Clients, int HoldSeconds, int Seconds, int ConnectParallelism, Uri? Server, LoadRoute Route,
+    int? Registrations, int RegistrationParallelism, bool PhasedScenario)
 {
     public static LoadOptions Parse(string[] args)
     {
         var values = new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            ["--clients"] = 8, ["--hold"] = 3, ["--seconds"] = 5, ["--connect-parallelism"] = 8
+            ["--clients"] = 8, ["--hold"] = 3, ["--seconds"] = 5, ["--connect-parallelism"] = 8,
+            ["--registrations"] = 0, ["--registration-parallelism"] = 8
         };
         Uri? server = null;
         LoadRoute? route = null;
+        var phasedScenario = false;
         for (var i = 0; i < args.Length; i += 2)
         {
+            if (args[i] == "--scenario" && i + 1 < args.Length && !phasedScenario)
+            {
+                if (args[i + 1] != "phased")
+                    throw new ArgumentException("--scenario must be phased.");
+                phasedScenario = true;
+                continue;
+            }
+
             if (args[i] == "--route" && i + 1 < args.Length && route is null)
             {
                 route = args[i + 1] switch
@@ -309,8 +427,22 @@ internal sealed record LoadOptions(int Clients, int HoldSeconds, int Seconds, in
             values[name] >= min && values[name] <= max ? values[name] :
             throw new ArgumentOutOfRangeException(name, $"Expected a value between {min} and {max}.");
 
-        return new(Check(values, "--clients", 1, 10_000), Check(values, "--hold", 0, 120),
-            Check(values, "--seconds", 1, 120), Check(values, "--connect-parallelism", 1, 128), server, route ?? LoadRoute.Fabric);
+        var optionNames = args.Where((_, index) => index % 2 == 0).ToHashSet(StringComparer.Ordinal);
+        int? registrations = optionNames.Contains("--registrations") ? Check(values, "--registrations", 1, 10_000) : null;
+        if (registrations.HasValue && server is null)
+            throw new ArgumentException("--registrations requires --server.");
+        if (registrations.HasValue && !phasedScenario &&
+            optionNames.Overlaps(new[] { "--clients", "--hold", "--seconds", "--connect-parallelism", "--route" }))
+            throw new ArgumentException("Combine --registrations with WebSocket load options only in --scenario phased.");
+        var clients = Check(values, "--clients", 1, 10_000);
+        if (phasedScenario && (!registrations.HasValue || registrations.Value < clients || route is not null))
+            throw new ArgumentException("--scenario phased requires --registrations >= --clients and defines its own route order.");
+        if (!registrations.HasValue && optionNames.Contains("--registration-parallelism"))
+            throw new ArgumentException("--registration-parallelism requires --registrations.");
+
+        return new(clients, Check(values, "--hold", 0, 120),
+            Check(values, "--seconds", 1, 120), Check(values, "--connect-parallelism", 1, 128), server,
+            route ?? LoadRoute.Fabric, registrations, Check(values, "--registration-parallelism", 1, 128), phasedScenario);
     }
 
     private static Uri ParseTestEndpoint(string value)
