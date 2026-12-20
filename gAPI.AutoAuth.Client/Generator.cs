@@ -5,6 +5,7 @@ using gAPI.AutoAuth.Client.Models;
 using gAPI.AutoSerializer;
 using gAPI.AutoSerializer.Generators;
 using Microsoft.CodeAnalysis;
+using gAPI.GeneratorCommon;
 using Microsoft.CodeAnalysis.Text;
 using System.Collections.Generic;
 using System.IO;
@@ -22,8 +23,11 @@ public class Generator
         CustomObject[] customSpanSerializers,
         CustomObjectMethod[] customComparers,
         CustomObjectMethod[] customCreateCopys,
-        CustomObjectMethod[] customMultipartFormDataContents)
+        CustomObjectMethod[] customMultipartFormDataContents,
+        string? endpoint = null)
     {
+        Endpoint = endpoint;
+        GeneratedNamespace = endpoint == null ? "gAPI.Generated" : WssEndpoints.NamespaceFor(endpoint) + ".Auth";
         ServiceContext = serviceContext;
         SharedReferences = sharedReferences;
         CustomSerializers = customSerializers;
@@ -39,6 +43,9 @@ public class Generator
         IAuthenticatedHttpClient = new IAuthenticatedHttpClientGenerator(this);
         AuthenticatedHttpClient = new AuthenticatedHttpClientGenerator(this);
     }
+    public string? Endpoint { get; }
+    public string GeneratedNamespace { get; }
+    private string SourcePath(string path) => Endpoint == null ? path : Endpoint + "/" + path;
     public ServiceContext ServiceContext { get; }
     public SharedReferences SharedReferences { get; }
     public CustomObject[] CustomSerializers { get; }
@@ -90,7 +97,7 @@ public class Generator
             serializerGenerator.Namespace = StateParser.Namespace!;
             var code = serializerGenerator.Generate();
             spc.AddSource(
-                serializerGenerator.FileName,
+                SourcePath(serializerGenerator.FileName),
                 SourceText.From(code, Encoding.UTF8));
         }
     }
@@ -111,7 +118,7 @@ public class Generator
             serializerGenerator.Namespace = StateParser.Namespace!;
             var code = serializerGenerator.Generate();
             spc.AddSource(
-                serializerGenerator.FileName,
+                SourcePath(serializerGenerator.FileName),
                 SourceText.From(code, Encoding.UTF8));
         }
     }
@@ -132,19 +139,19 @@ public class Generator
             serializerGenerator.Namespace = StateParser.Namespace!;
             var code = serializerGenerator.Generate();
             spc.AddSource(
-                serializerGenerator.FileName,
+                SourcePath(serializerGenerator.FileName),
                 SourceText.From(code, Encoding.UTF8));
         }
     }
 
-    private static void GenerateItem(SourceProductionContext spc, _BaseGenerator generator)
+    private void GenerateItem(SourceProductionContext spc, _BaseGenerator generator)
     {
         generator.GenerateCode();
 
         if (!string.IsNullOrEmpty(generator.Code))
         {
             var signalRHubFullName = Path.Combine(generator.Directory, generator.FileName);
-            spc.AddSource(signalRHubFullName, SourceText.From(generator.Code, Encoding.UTF8));
+            spc.AddSource(SourcePath(signalRHubFullName), SourceText.From(generator.Code, Encoding.UTF8));
         }
     }
 }

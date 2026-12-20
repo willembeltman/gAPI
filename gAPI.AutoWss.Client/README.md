@@ -484,3 +484,29 @@ Beta
 		}
 	}
 ```
+### Connecting to multiple servers
+
+When the app references WebSocket contracts from multiple assemblies, AutoWss
+generates a distinct client and an `Endpoint` type in each contract assembly's
+namesake namespace. Register both AutoAuth and AutoWss with the same endpoint type:
+
+```csharp
+using gAPI.Generated;
+using HomeEndpoint = Example.Home.Contracts.Endpoint;
+using LanEndpoint = Example.Lan.Contracts.Endpoint;
+
+services.AddAutoAuthClient<HomeEndpoint>(homeConfig, useForAuthorization: true);
+services.AddAutoWssClient<HomeEndpoint>(homeConfig);
+
+services.AddAutoAuthClient<LanEndpoint>(lanConfig);
+services.AddAutoWssClient<LanEndpoint>(lanConfig);
+```
+
+Each contract interface resolves to its own generated client. Each endpoint has
+its own auth session, HTTP client, and WebSocket lifecycle. For the shared account
+contract or a raw connection, use keyed DI with `typeof(TEndpoint)`.
+`useForAuthorization` optionally selects one endpoint for Blazor's app-wide auth
+state and unkeyed account client. The auth state DTO is selected from the endpoint's
+contract assembly when present; otherwise the standard auth state is used.
+
+Apps with one endpoint continue using the existing non-generic registration.

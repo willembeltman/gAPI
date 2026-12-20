@@ -13,7 +13,7 @@ public class ClientConnectionGenerator : _BaseGenerator
     {
         Context = context;
 
-        OwnClientConnection = context.SharedReferences.OwnClientConnection;
+        OwnClientConnection = context.Endpoint == null ? context.SharedReferences.OwnClientConnection : null;
         if (OwnClientConnection != null)
         {
             Namespace = OwnClientConnection.Namespace;
@@ -21,7 +21,7 @@ public class ClientConnectionGenerator : _BaseGenerator
         }
         else
         {
-            Namespace = "gAPI.Generated";
+            Namespace = context.GeneratedNamespace;
             Name = "ClientConnection";
         }
 
@@ -55,6 +55,7 @@ public class ClientConnectionGenerator : _BaseGenerator
 
     public override void GenerateCode()
     {
+        if (Context.Endpoint != null) Reg(Generator.SharedSerializerNamespace);
         if (OwnClientConnection != null)
         {
             Code = "";

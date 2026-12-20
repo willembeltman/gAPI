@@ -411,3 +411,21 @@ JSON array. An upload can therefore continue as results arrive.
 The paired invocation, SSE subscription, and response POSTs must reach the same
 API instance. If deploying multiple API replicas, configure affinity for these
 requests. The existing per-request authentication flow still applies.
+
+### Connecting to multiple servers
+
+When the app references contracts from multiple assemblies, AutoAuth generates an
+`Endpoint` type in each contract assembly's namesake namespace. Use that type
+when registering both authentication and the HTTP/SSE client:
+
+```csharp
+services.AddAutoAuthClient<Example.Home.Contracts.Endpoint>(homeConfig, useForAuthorization: true);
+services.AddAutoApiClient<Example.Home.Contracts.Endpoint>();
+
+services.AddAutoAuthClient<Example.Lan.Contracts.Endpoint>(lanConfig);
+services.AddAutoApiClient<Example.Lan.Contracts.Endpoint>();
+```
+
+API interfaces resolve to the client for their declaring assembly. Existing apps
+with one endpoint continue using the non-generic registration. Register only one
+transport for a given interface in the same service collection.

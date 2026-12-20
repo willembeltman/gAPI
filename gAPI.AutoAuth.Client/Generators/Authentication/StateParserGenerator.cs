@@ -12,7 +12,7 @@ public class StateParserGenerator : _BaseGenerator
         Context = context;
 
         Directory = "";
-        Namespace = "gAPI.Generated";
+        Namespace = context.GeneratedNamespace;
 
         Name = "StateParser";
         FileName = $"Authentication/{Name}.g.cs";

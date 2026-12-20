@@ -11,7 +11,7 @@ public class IClientConnectionGenerator : _BaseGenerator
         Context = context;
 
         Directory = "";
-        Namespace = "gAPI.Generated";
+        Namespace = context.GeneratedNamespace;
 
         Name = "IClientConnection";
         FileName = $"Wss/{Name}.g.cs";

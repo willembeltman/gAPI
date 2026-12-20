@@ -17,7 +17,7 @@ public class MinimalClientGenerator : _BaseGenerator
         CustomMultipartFormDataContentSerializers = customMultipartFormDataContentSerializers;
 
         Directory = "";
-        Namespace = @interface.Namespace;
+        Namespace = context.Endpoint == null ? @interface.Namespace : context.GeneratedNamespace;
 
         Name = Interface.CleanName;
         FileName = $"Clients/{Name}.g.cs";
@@ -44,6 +44,7 @@ public class MinimalClientGenerator : _BaseGenerator
 
     public override void GenerateCode()
     {
+        if (Context.Endpoint != null) Reg(Generator.SharedSerializerNamespace);
         Reg(Interface);
         Reg(IsApiProxyAttribute);
         Reg("Microsoft.Extensions.Logging");

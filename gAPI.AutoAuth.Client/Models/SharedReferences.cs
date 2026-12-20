@@ -1,11 +1,13 @@
 ﻿using gAPI.AutoAuth.Client.Helpers;
 using Microsoft.CodeAnalysis;
+using System;
+using System.Linq;
 
 namespace gAPI.AutoAuth.Client.Models;
 
 public class SharedReferences
 {
-    public SharedReferences(INamedTypeSymbol[] allSymbols)
+    public SharedReferences(INamedTypeSymbol[] allSymbols, string? endpoint = null)
     {
         SessionId = SharedReferenceFinder.Find("gAPI.Core.Ids.SessionId", allSymbols);
         UserId = SharedReferenceFinder.Find("gAPI.Core.Ids.UserId", allSymbols);
@@ -22,7 +24,16 @@ public class SharedReferences
         IStateParserT = new SharedReference("gAPI.Core.Interfaces.IStateParser");
 
         AuthStateDto = SharedReferenceFinder.Find("gAPI.Core.Dtos.AuthStateDto", allSymbols);
-        StateDto = SharedReferenceFinder.TryFindByBaseType(AuthStateDto, allSymbols);
+        if (endpoint == null)
+            StateDto = SharedReferenceFinder.TryFindByBaseType(AuthStateDto, allSymbols);
+        else
+        {
+            var states = allSymbols.Where(t => t.ContainingAssembly.Name == endpoint &&
+                    SharedReferenceFinder.InheritsFrom(t, AuthStateDto._NamedTypeSymbol!)).ToArray();
+            if (states.Length > 1)
+                throw new InvalidOperationException($"Endpoint '{endpoint}' contains multiple auth state DTOs.");
+            StateDto = states.Length == 1 ? new SharedReference(states[0]) : null;
+        }
         IClientAuthenticatedHttpClientImplementation = SharedReferenceFinder.TryFindByInterface(IClientAuthenticatedHttpClient, allSymbols);
 
     }

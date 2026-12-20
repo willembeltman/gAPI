@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" PrivateAssets="all" />
+    <ProjectReference Include="../gAPI.Core.Client/gAPI.Core.Client.csproj" />
+    <ProjectReference Include="../gAPI.AutoAuth.Client/gAPI.AutoAuth.Client.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../gAPI.AutoApi.Client/gAPI.AutoApi.Client.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../gAPI.Test.WssEndpoints.HomeContracts/gAPI.Test.WssEndpoints.HomeContracts.csproj" />
+    <ProjectReference Include="../gAPI.Test.WssEndpoints.LanContracts/gAPI.Test.WssEndpoints.LanContracts.csproj" />
+  </ItemGroup>
+</Project>

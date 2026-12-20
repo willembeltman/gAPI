@@ -9,7 +9,7 @@ public class AuthenticatedHttpClientGenerator : _BaseGenerator
         Context = context;
 
         Directory = "";
-        Namespace = "gAPI.Generated";
+        Namespace = context.GeneratedNamespace;
 
         Name = "AuthenticatedHttpClient";
         FileName = $"Authentication/{Name}.g.cs";
@@ -50,12 +50,12 @@ namespace {Namespace};
 public class {Name}(
     IHttpClientFactory httpClientFactory,
     {ClientConfig} clientConfig,
-    {IUriNavigationManager} navigation)
+    {IUriNavigationManager} navigation{(Context.Endpoint == null ? "" : ",\n    string httpClientName")})
     : AuthenticationStateProvider,
       {IAuthenticatedHttpClient}
 {{
     private readonly HttpClient HttpClient =
-        httpClientFactory.CreateClient(""WithCookies"");
+        httpClientFactory.CreateClient({(Context.Endpoint == null ? "\"WithCookies\"" : "httpClientName")});
 
     private readonly SemaphoreSlim StateLock = new(1, 1);
 

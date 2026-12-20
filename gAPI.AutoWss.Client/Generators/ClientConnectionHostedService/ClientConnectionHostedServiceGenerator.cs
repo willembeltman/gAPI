@@ -14,7 +14,7 @@ public class ClientConnectionHostedServiceGenerator : _BaseGenerator
         Context = context;
 
         Directory = "";
-        Namespace = "gAPI.Generated";
+        Namespace = context.GeneratedNamespace;
 
         Name = "ClientConnectionHostedService";
         FileName = $"Wss/{Name}.g.cs";

@@ -69,9 +69,9 @@ public abstract class _BaseGenerator : SharedReference
         if (Namespaces.Count == 0) return "";
 
         Namespaces = [.. Namespaces
-            .GroupBy(a => a)
-            .Select(a => a.Key)
-            .Where(a => a != "System" && a != Namespace)
+            .GroupBy(a => a.Replace("@", ""))
+            .Select(a => a.First())
+            .Where(a => a != "System" && a.Replace("@", "") != Namespace?.Replace("@", ""))
             .OrderBy(a => a)];
 
         var code = string.Empty;
@@ -86,8 +86,8 @@ public abstract class _BaseGenerator : SharedReference
         if (Namespaces.Count == 0) return "";
 
         Namespaces = [.. Namespaces
-        .GroupBy(a => a)
-            .Select(a => a.Key)
+        .GroupBy(a => a.Replace("@", ""))
+            .Select(a => a.First())
             .Where(a => a != "System")
             .OrderBy(a => a)];
 
