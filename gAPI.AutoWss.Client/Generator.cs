@@ -9,6 +9,7 @@ using gAPI.AutoWss.Client.Generators.Hubs;
 using gAPI.AutoWss.Client.Generators.Startup;
 using gAPI.AutoWss.Client.Models;
 using Microsoft.CodeAnalysis;
+using gAPI.GeneratorCommon;
 using Microsoft.CodeAnalysis.Text;
 using System.Collections.Generic;
 using System.IO;
@@ -25,8 +26,11 @@ public class Generator
         CustomObject[] customSpanSerializers,
         CustomObjectMethod[] customComparers,
         CustomObjectMethod[] customCreateCopys,
-        CustomObjectMethod[] customMultipartFormDataContents)
+        CustomObjectMethod[] customMultipartFormDataContents,
+        string? endpoint = null)
     {
+        Endpoint = endpoint;
+        GeneratedNamespace = endpoint == null ? "gAPI.Generated" : WssEndpoints.NamespaceFor(endpoint);
         ServiceContext = serviceContext;
         SharedReferences = sharedReferences;
         CustomSpanSerializers = customSpanSerializers;
@@ -52,6 +56,9 @@ public class Generator
         FormFile = new FormFileGenerator(this);
         FormFileExtension = new FormFileExtensionGenerator(this);
     }
+    public string? Endpoint { get; }
+    public string GeneratedNamespace { get; }
+    private string SourcePath(string path) => Endpoint == null ? path : Endpoint + "/" + path;
     public ServiceContext ServiceContext { get; }
     public SharedReferences SharedReferences { get; }
     public CustomObject[] CustomSpanSerializers { get; }
@@ -85,11 +92,16 @@ public class Generator
         GenerateItem(spc, IClientConnection);
         GenerateItem(spc, ClientConnection);
         GenerateItem(spc, AddAutoWssExtension);
-        GenerateItem(spc, FormFile);
-        GenerateItem(spc, FormFileExtension);
+        if (Endpoint == null) GenerateFormFiles(spc);
 
         GenerateSpanSerializers(spc);
         GenerateMultipartSerializers(spc);
+    }
+
+    public void GenerateFormFiles(SourceProductionContext spc)
+    {
+        GenerateItem(spc, FormFile);
+        GenerateItem(spc, FormFileExtension);
     }
 
     private void GenerateSpanSerializers(SourceProductionContext spc)
@@ -120,7 +132,7 @@ public class Generator
                 fileNames.Add(serializerGenerator.FileName);
 
                 spc.AddSource(
-                    serializerGenerator.FileName,
+                    SourcePath(serializerGenerator.FileName),
                     SourceText.From(code, Encoding.UTF8));
 
             }
@@ -144,7 +156,7 @@ public class Generator
             fileNames.Add(serializerGenerator.FileName);
 
             spc.AddSource(
-                serializerGenerator.FileName,
+                SourcePath(serializerGenerator.FileName),
                 SourceText.From(code, Encoding.UTF8));
         }
     }
@@ -175,17 +187,17 @@ public class Generator
                 fileNames.Add(serializerGenerator.FileName);
 
                 spc.AddSource(
-                    serializerGenerator.FileName,
+                    SourcePath(serializerGenerator.FileName),
                     SourceText.From(code, Encoding.UTF8));
             }
         }
     }
 
-    private static void GenerateItem(SourceProductionContext spc, _BaseGenerator generator)
+    private void GenerateItem(SourceProductionContext spc, _BaseGenerator generator)
     {
         generator.GenerateCode();
 
         var signalRHubFullName = Path.Combine(generator.Directory, generator.FileName);
-        spc.AddSource(signalRHubFullName, SourceText.From(generator.Code, Encoding.UTF8));
+        spc.AddSource(SourcePath(signalRHubFullName), SourceText.From(generator.Code, Encoding.UTF8));
     }
 }

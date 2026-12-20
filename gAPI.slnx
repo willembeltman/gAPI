@@ -35,7 +35,7 @@
     <Project Path="gAPI.Example.Aspire/gAPI.Example.Aspire.csproj" />
     <Project Path="gAPI.Example.Fabric/gAPI.Example.Fabric.csproj" />
     <Project Path="gAPI.Example.MicroService1/gAPI.Example.MicroService1.csproj" />
-    <Project Path="gAPI.Example.MicroService2/gAPI.Example.MicroService2.csproj" />
+    <Project Path="gAPI.Example.MicroService2/gAPI.Example.Microservice2.csproj" />
     <Project Path="gAPI.Example.Shared.ApiPublic/gAPI.Example.Shared.ApiPublic.csproj" />
     <Project Path="gAPI.Example.Shared.BusPrivate/gAPI.Example.Shared.BusPrivate.csproj" />
     <Project Path="gAPI.Example.Shared.WssPublic/gAPI.Example.Shared.WssPublic.csproj" />
@@ -55,4 +55,11 @@
     <Project Path="gAPI.Test.Load.Server/gAPI.Test.Load.Server.csproj" />
     <Project Path="gAPI.Test.Load.Worker/gAPI.Test.Load.Worker.csproj" />
     <Project Path="gAPI.Test.Load/gAPI.Test.Load.csproj" />
+    <Folder Name="/Tests/WssEndpoints/">
+        <Project Path="gAPI.Test.WssEndpoints.HomeContracts/gAPI.Test.WssEndpoints.HomeContracts.csproj" />
+        <Project Path="gAPI.Test.WssEndpoints.LanContracts/gAPI.Test.WssEndpoints.LanContracts.csproj" />
+        <Project Path="gAPI.Test.WssEndpoints.Integration/gAPI.Test.WssEndpoints.Integration.csproj" />
+        <Project Path="gAPI.Test.WssEndpoints.Http/gAPI.Test.WssEndpoints.Http.csproj" />
+        <Project Path="gAPI.Test.WssEndpoints.Legacy/gAPI.Test.WssEndpoints.Legacy.csproj" />
+    </Folder>
 </Solution>

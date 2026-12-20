@@ -21,7 +21,7 @@ public class ApiClient_Generator : _BaseGenerator
         }
         else
         {
-            Namespace = "gAPI.Generated";
+            Namespace = context.GeneratedNamespace;
             Name = @interface.CleanName;
         }
 

@@ -8,6 +8,7 @@ using gAPI.AutoApi.Client.Models;
 using gAPI.AutoSerializer;
 using gAPI.AutoSerializer.Generators;
 using Microsoft.CodeAnalysis;
+using gAPI.GeneratorCommon;
 using Microsoft.CodeAnalysis.Text;
 using System.Collections.Generic;
 using System.IO;
@@ -24,8 +25,11 @@ public class Generator
         CustomObject[] customSpanSerializers,
         CustomObjectMethod[] customComparers,
         CustomObjectMethod[] customCreateCopys,
-        CustomObjectMethod[] customMultipartFormDataContents)
+        CustomObjectMethod[] customMultipartFormDataContents,
+        string? endpoint = null)
     {
+        Endpoint = endpoint;
+        GeneratedNamespace = endpoint == null ? "gAPI.Generated" : WssEndpoints.NamespaceFor(endpoint) + ".Http";
         ServiceContext = serviceContext;
         SharedReferences = sharedReferences;
 
@@ -56,6 +60,9 @@ public class Generator
         //AuthenticatedHttpClient = new AuthenticatedHttpClientGenerator(this);
     }
 
+    public string? Endpoint { get; }
+    public string GeneratedNamespace { get; }
+    private string SourcePath(string path) => Endpoint == null ? path : Endpoint + "/" + path;
     public ServiceContext ServiceContext { get; }
     public SharedReferences SharedReferences { get; }
     public CustomObject[] CustomSpanSerializers { get; }
@@ -83,6 +90,57 @@ public class Generator
         GenerateItem(spc, ClientConnectionHostedService);
         GenerateItem(spc, HostedHubServices);
 
+        if (Endpoint == null) GenerateFormFiles(spc);
+
+        foreach (var client in Clients)
+        {
+            client.GenerateCode();
+            var clientFullName = Path.Combine(client.Directory, client.FileName);
+            spc.AddSource(SourcePath(clientFullName), SourceText.From(client.Code, Encoding.UTF8));
+        }
+
+        AddAutoClientServices.GenerateCode();
+        var addAutoClientServicesFullName = Path.Combine(AddAutoClientServices.Directory, AddAutoClientServices.FileName);
+        spc.AddSource(SourcePath(addAutoClientServicesFullName), SourceText.From(AddAutoClientServices.Code, Encoding.UTF8));
+
+        HashSet<string> added = [];
+
+        foreach (var api in Clients)
+        {
+            var items = FindAndCreateGenaratorsRecursive.FindAndCreateGenerators(api.NeededSerializers.ToArray(), CustomMultipartFormDataContentSerializers.Select(a => a.Type));
+            foreach (var item in items)
+            {
+                if (added.Add(item.Name))
+                {
+                    Helper.ReportWireRecordError(item, spc, ReportedWireRecords);
+                    var serializerGenerator = new MultipartFormDataContentSerializerGenerator(item, CustomMultipartFormDataContentSerializers);
+                    if (Endpoint != null) serializerGenerator.Namespace = GeneratedNamespace;
+                    var code = serializerGenerator.Generate();
+                    spc.AddSource(
+                        SourcePath(serializerGenerator.FileName),
+                        SourceText.From(code, Encoding.UTF8));
+                }
+            }
+        }
+
+
+        ClientConnection.GenerateCode();
+        spc.AddSource(SourcePath(Path.Combine(ClientConnection.Directory, ClientConnection.FileName)), SourceText.From(ClientConnection.Code, Encoding.UTF8));
+
+        IClientConnection.GenerateCode();
+        spc.AddSource(SourcePath(Path.Combine(IClientConnection.Directory, IClientConnection.FileName)), SourceText.From(IClientConnection.Code, Encoding.UTF8));
+
+        //GenerateItem(spc, StateParser);
+
+        //if (SharedReferences.IClientAuthenticatedHttpClientImplementation == null)
+        //{
+        //    GenerateItem(spc, IAuthenticatedHttpClient);
+        //    GenerateItem(spc, AuthenticatedHttpClient);
+        //}
+    }
+
+    public void GenerateFormFiles(SourceProductionContext spc)
+    {
         FormFile.GenerateCode();
         if (!string.IsNullOrEmpty(FormFile.Code))
         {
@@ -97,61 +155,16 @@ public class Generator
             spc.AddSource(toFormFileExtensionFullName, SourceText.From(IsFormFileExtension.Code, Encoding.UTF8));
         }
 
-        foreach (var client in Clients)
-        {
-            client.GenerateCode();
-            var clientFullName = Path.Combine(client.Directory, client.FileName);
-            spc.AddSource(clientFullName, SourceText.From(client.Code, Encoding.UTF8));
-        }
-
-        AddAutoClientServices.GenerateCode();
-        var addAutoClientServicesFullName = Path.Combine(AddAutoClientServices.Directory, AddAutoClientServices.FileName);
-        spc.AddSource(addAutoClientServicesFullName, SourceText.From(AddAutoClientServices.Code, Encoding.UTF8));
-
-        HashSet<string> added = [];
-
-        foreach (var api in Clients)
-        {
-            var items = FindAndCreateGenaratorsRecursive.FindAndCreateGenerators(api.NeededSerializers.ToArray(), CustomMultipartFormDataContentSerializers.Select(a => a.Type));
-            foreach (var item in items)
-            {
-                if (added.Add(item.Name))
-                {
-                    Helper.ReportWireRecordError(item, spc, ReportedWireRecords);
-                    var serializerGenerator = new MultipartFormDataContentSerializerGenerator(item, CustomMultipartFormDataContentSerializers);
-                    //serializerGenerator.Namespace = api.Namespace!;
-                    var code = serializerGenerator.Generate();
-                    spc.AddSource(
-                        serializerGenerator.FileName,
-                        SourceText.From(code, Encoding.UTF8));
-                }
-            }
-        }
-
-
-        ClientConnection.GenerateCode();
-        spc.AddSource(Path.Combine(ClientConnection.Directory, ClientConnection.FileName), SourceText.From(ClientConnection.Code, Encoding.UTF8));
-
-        IClientConnection.GenerateCode();
-        spc.AddSource(Path.Combine(IClientConnection.Directory, IClientConnection.FileName), SourceText.From(IClientConnection.Code, Encoding.UTF8));
-
-        //GenerateItem(spc, StateParser);
-
-        //if (SharedReferences.IClientAuthenticatedHttpClientImplementation == null)
-        //{
-        //    GenerateItem(spc, IAuthenticatedHttpClient);
-        //    GenerateItem(spc, AuthenticatedHttpClient);
-        //}
     }
 
-    private static void GenerateItem(SourceProductionContext spc, _BaseGenerator generator)
+    private void GenerateItem(SourceProductionContext spc, _BaseGenerator generator)
     {
         generator.GenerateCode();
 
         if (!string.IsNullOrEmpty(generator.Code))
         {
             var signalRHubFullName = Path.Combine(generator.Directory, generator.FileName);
-            spc.AddSource(signalRHubFullName, SourceText.From(generator.Code, Encoding.UTF8));
+            spc.AddSource(SourcePath(signalRHubFullName), SourceText.From(generator.Code, Encoding.UTF8));
         }
     }
 }

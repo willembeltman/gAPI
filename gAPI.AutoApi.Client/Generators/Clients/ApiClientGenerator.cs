@@ -14,7 +14,7 @@ public class ApiClientGenerator : _BaseGenerator
         Context = context;
 
         Directory = "";
-        Namespace = @interface.Namespace;
+        Namespace = context.Endpoint == null ? @interface.Namespace : context.GeneratedNamespace;
 
         Name = Interface.CleanName;
         FileName = $"Clients/{Name}.g.cs";

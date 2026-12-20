@@ -74,7 +74,7 @@ public static class SharedReferenceFinder
              .Select(classSymbol => new SharedReference(classSymbol))
              .FirstOrDefault();
     }
-    private static bool InheritsFrom(INamedTypeSymbol type, INamedTypeSymbol targetBaseType)
+    internal static bool InheritsFrom(INamedTypeSymbol type, INamedTypeSymbol targetBaseType)
     {
         var current = type.BaseType;
 

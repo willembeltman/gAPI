@@ -7,9 +7,10 @@ namespace gAPI.AutoApi.Client.Models;
 
 public class ServiceContext
 {
-    public ServiceContext(INamedTypeSymbol[] allSymbols)
+    public ServiceContext(INamedTypeSymbol[] allSymbols, string? endpoint = null)
     {
-        var hubInterfaceSymbols = allSymbols
+        var contracts = allSymbols.Where(t => endpoint == null || t.ContainingAssembly.Name == endpoint);
+        var hubInterfaceSymbols = contracts
             .Where(t =>
                 t.TypeKind == TypeKind.Interface &&
                 t.HasAttribute("gAPI.Core.Attributes.GenerateHubAttribute"))
@@ -20,7 +21,7 @@ public class ServiceContext
             .OrderBy(a => a.Name)
             .ToArray();
 
-        var apiInterfaceSymbols = allSymbols
+        var apiInterfaceSymbols = contracts
             .Where(t =>
                 t.TypeKind == TypeKind.Interface &&
                 t.HasAttribute("gAPI.Core.Attributes.GenerateApiAttribute"))
@@ -32,6 +33,8 @@ public class ServiceContext
             .ToArray();
 
         var minimalApiInterfaceSymbols = allSymbols
+            .Where(t => endpoint == null || t.ContainingAssembly.Name == endpoint ||
+                t.ToDisplayString() == "gAPI.Core.Interfaces.IAccountServiceApi")
             .Where(t =>
                 t.TypeKind == TypeKind.Interface &&
                 t.HasAttribute("gAPI.Core.Attributes.GenerateMinimalApiAttribute"))

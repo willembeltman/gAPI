@@ -17,7 +17,7 @@ public class MinimalClientGenerator : _BaseGenerator
         CustomMultipartFormDataContentSerializers = customMultipartFormDataContentSerializers;
 
         Directory = "";
-        Namespace = @interface.Namespace;
+        Namespace = context.Endpoint == null ? @interface.Namespace : context.GeneratedNamespace;
 
         Name = Interface.CleanName;
         FileName = $"Clients/{Name}.g.cs";

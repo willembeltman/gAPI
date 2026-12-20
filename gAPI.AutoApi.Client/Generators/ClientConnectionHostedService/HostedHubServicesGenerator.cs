@@ -11,7 +11,7 @@ public class HostedHubServicesGenerator : _BaseGenerator
         Context = context;
 
         Directory = "";
-        Namespace = "gAPI.Generated";
+        Namespace = context.GeneratedNamespace;
 
         Name = "HostedHubServices";
         FileName = $"Sse/{Name}.g.cs";

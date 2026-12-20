@@ -13,7 +13,7 @@ public class ClientConnectionGenerator : _BaseGenerator
         Context = context;
 
         Directory = "";
-        Namespace = "gAPI.Generated";
+        Namespace = context.GeneratedNamespace;
 
         Name = "ClientConnection";
         FileName = $"Sse/{Name}.g.cs";

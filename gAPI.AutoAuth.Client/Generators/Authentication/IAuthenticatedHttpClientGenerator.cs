@@ -9,7 +9,7 @@ public class IAuthenticatedHttpClientGenerator : _BaseGenerator
         Context = context;
 
         Directory = "";
-        Namespace = "gAPI.Generated";
+        Namespace = context.GeneratedNamespace;
 
         Name = "IAuthenticatedHttpClient";
         FileName = $"Authentication/{Name}.g.cs";

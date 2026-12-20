@@ -11,7 +11,7 @@ public class IStateParserGenerator : _BaseGenerator
         Context = context;
 
         Directory = "";
-        Namespace = "gAPI.Generated";
+        Namespace = context.GeneratedNamespace;
 
         Name = "IStateParser";
         FileName = $"Authentication/{Name}.g.cs";

@@ -11,7 +11,7 @@ public class HubDud_Generator : _BaseGenerator
         Context = context;
         Interface = @interface;
 
-        Namespace = "gAPI.Generated";
+        Namespace = context.GeneratedNamespace;
         Name = $"{Interface.CleanName}Dud";
 
         FileName = $"Hubs/{Name}.g.cs";
