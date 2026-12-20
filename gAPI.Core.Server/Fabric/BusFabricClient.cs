@@ -387,7 +387,9 @@ public sealed partial class BusFabricClient
         FabricConnectionId = synchronizeFabricIds.FabricConnectionId;
         FabricManagerId = synchronizeFabricIds.FabricManagerId;
 
-        Console.WriteLine($"{DateTime.Now.ToString("HH:mm:ss.fff")} BusFabricClient {FabricConnectionId.Value} started");
+        Volatile.Write(ref fabricConfirmed, true);
+        if (AnnounceConnectionOnConsole)
+            Console.WriteLine($"{DateTime.Now.ToString("HH:mm:ss.fff")} BusFabricClient {FabricConnectionId.Value} started");
     }
 
     private void Received_SubscribeAck_FromFabric(BusSubscribeAckDto message, CancellationToken connectionLifecycleCt)

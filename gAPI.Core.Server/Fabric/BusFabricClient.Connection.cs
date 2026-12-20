@@ -15,6 +15,9 @@ public sealed partial class BusFabricClient
     public FabricManagerId FabricManagerId { get; private set; } = new FabricManagerId("Local");
     public FabricBusConnectionId FabricConnectionId { get; private set; } = new FabricBusConnectionId(-1);
     public bool IsConnected => Tcp?.Connected == true && Sender.Ready;
+    public bool AnnounceConnectionOnConsole { get; set; } = true;
+    public bool IsFabricConfirmed => IsConnected && Volatile.Read(ref fabricConfirmed);
+    private bool fabricConfirmed;
 
     private CancellationToken? LifeCycleCt;
     private IFabricBaseBusConnection? BusConnection;
@@ -80,6 +83,7 @@ public sealed partial class BusFabricClient
             {
                 // The sender writes a frame synchronously. A blocked socket must not retain
                 // an in-flight pooled message indefinitely after caller cancellation.
+                Volatile.Write(ref fabricConfirmed, false);
                 Tcp = new TcpClient { SendTimeout = 15_000 };
                 Tcp.Connect(Host, Port);
                 Stream = Tcp.GetStream();
