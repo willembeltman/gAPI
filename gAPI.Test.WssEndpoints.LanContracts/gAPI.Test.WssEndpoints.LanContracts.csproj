@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../gAPI.Core/gAPI.Core.csproj" />
+    <ProjectReference Include="../gAPI.Test.WssEndpoints.HomeContracts/gAPI.Test.WssEndpoints.HomeContracts.csproj" />
   </ItemGroup>
 </Project>

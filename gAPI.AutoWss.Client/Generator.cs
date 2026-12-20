@@ -56,6 +56,7 @@ public class Generator
         FormFile = new FormFileGenerator(this);
         FormFileExtension = new FormFileExtensionGenerator(this);
     }
+    public const string SharedSerializerNamespace = "gAPI.Generated.WssEndpointSerializers";
     public string? Endpoint { get; }
     public string GeneratedNamespace { get; }
     private string SourcePath(string path) => Endpoint == null ? path : Endpoint + "/" + path;
@@ -92,16 +93,55 @@ public class Generator
         GenerateItem(spc, IClientConnection);
         GenerateItem(spc, ClientConnection);
         GenerateItem(spc, AddAutoWssExtension);
-        if (Endpoint == null) GenerateFormFiles(spc);
-
-        GenerateSpanSerializers(spc);
-        GenerateMultipartSerializers(spc);
+        if (Endpoint == null)
+        {
+            GenerateFormFiles(spc);
+            GenerateSpanSerializers(spc);
+            GenerateMultipartSerializers(spc);
+        }
     }
 
     public void GenerateFormFiles(SourceProductionContext spc)
     {
         GenerateItem(spc, FormFile);
         GenerateItem(spc, FormFileExtension);
+    }
+
+    public void GenerateEndpointSerializers(SourceProductionContext spc, IReadOnlyList<Generator> endpoints)
+    {
+        spc.AddSource("EndpointSerializers/Scope.g.cs", SourceText.From(
+            $"namespace {SharedSerializerNamespace}; internal static class SharedSerializerScope {{ }}", Encoding.UTF8));
+        var spanTypes = endpoints.SelectMany(endpoint => endpoint.Apis.SelectMany(api => api.NeededSpanSerializerTypes)
+            .Concat(endpoint.ClientConnection.NeededSpanSerializers)).ToArray();
+        var multipartTypes = endpoints.SelectMany(endpoint => endpoint.MinimalApis
+            .SelectMany(api => api.NeededMultipartFormSerializerTypes)).ToArray();
+        var names = new HashSet<string>();
+
+        foreach (var type in FindAndCreateGenaratorsRecursive.FindAndCreateGenerators(
+            spanTypes, CustomSpanSerializers.Select(serializer => serializer.Type))
+            .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default))
+        {
+            Helper.ReportWireRecordError(type, spc, ReportedWireRecords);
+            var generator = new SpanSerializerGenerator(type, CustomSpanSerializers) { Namespace = SharedSerializerNamespace };
+            Emit(generator.FileName, generator.Generate(), type);
+        }
+
+        foreach (var type in FindAndCreateGenaratorsRecursive.FindAndCreateGenerators(
+            multipartTypes, CustomMultipartFormDataContents.Select(serializer => serializer.Type))
+            .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default))
+        {
+            Helper.ReportWireRecordError(type, spc, ReportedWireRecords);
+            var generator = new MultipartFormDataContentSerializerGenerator(type, CustomMultipartFormDataContents)
+                { Namespace = SharedSerializerNamespace };
+            Emit(generator.FileName, generator.Generate(), type);
+        }
+
+        void Emit(string fileName, string code, INamedTypeSymbol type)
+        {
+            if (!names.Add(fileName))
+                throw new System.InvalidOperationException($"Generated serializer name collision for '{type}' ({fileName}).");
+            spc.AddSource("EndpointSerializers/" + fileName, SourceText.From(code, Encoding.UTF8));
+        }
     }
 
     private void GenerateSpanSerializers(SourceProductionContext spc)

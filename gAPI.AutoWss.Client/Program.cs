@@ -44,15 +44,18 @@ public class Program : IIncrementalGenerator
                     if (sharedReferences.OwnClientConnection != null)
                         throw new InvalidOperationException("A global custom WSS connection cannot be used with multiple endpoints.");
 
+                    var endpointGenerators = new System.Collections.Generic.List<Generator>();
                     foreach (var endpoint in endpoints)
                     {
                         var endpointContext = new ServiceContext(allSymbols, endpoint);
-                        new Generator(endpointContext, new SharedReferences(endpointContext, allSymbols),
-                            customSpanSerializers, customComparers, customCreateCopys, customMultipartFormDataContents, endpoint)
-                            .Generate(spc);
+                        var endpointGenerator = new Generator(endpointContext, new SharedReferences(endpointContext, allSymbols),
+                            customSpanSerializers, customComparers, customCreateCopys, customMultipartFormDataContents, endpoint);
+                        endpointGenerator.Generate(spc);
+                        endpointGenerators.Add(endpointGenerator);
                     }
 
                     generator.GenerateFormFiles(spc);
+                    generator.GenerateEndpointSerializers(spc, endpointGenerators);
                     var handlers = string.Join("\n", endpoints.Select(endpoint =>
                         $"if (typeof(TEndpoint) == typeof(global::{WssEndpoints.NamespaceFor(endpoint)}.Endpoint)) return global::{WssEndpoints.NamespaceFor(endpoint)}.AddAutoWssClientExtension.Register(services, config, dateTime);"));
                     spc.AddSource("Startup/AddAutoWssClientEndpoints.g.cs", SourceText.From($$"""

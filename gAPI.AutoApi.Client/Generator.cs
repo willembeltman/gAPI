@@ -60,6 +60,7 @@ public class Generator
         //AuthenticatedHttpClient = new AuthenticatedHttpClientGenerator(this);
     }
 
+    public const string SharedSerializerNamespace = "gAPI.Generated.ApiEndpointSerializers";
     public string? Endpoint { get; }
     public string GeneratedNamespace { get; }
     private string SourcePath(string path) => Endpoint == null ? path : Endpoint + "/" + path;
@@ -103,26 +104,8 @@ public class Generator
         var addAutoClientServicesFullName = Path.Combine(AddAutoClientServices.Directory, AddAutoClientServices.FileName);
         spc.AddSource(SourcePath(addAutoClientServicesFullName), SourceText.From(AddAutoClientServices.Code, Encoding.UTF8));
 
-        HashSet<string> added = [];
-
-        foreach (var api in Clients)
-        {
-            var items = FindAndCreateGenaratorsRecursive.FindAndCreateGenerators(api.NeededSerializers.ToArray(), CustomMultipartFormDataContentSerializers.Select(a => a.Type));
-            foreach (var item in items)
-            {
-                if (added.Add(item.Name))
-                {
-                    Helper.ReportWireRecordError(item, spc, ReportedWireRecords);
-                    var serializerGenerator = new MultipartFormDataContentSerializerGenerator(item, CustomMultipartFormDataContentSerializers);
-                    if (Endpoint != null) serializerGenerator.Namespace = GeneratedNamespace;
-                    var code = serializerGenerator.Generate();
-                    spc.AddSource(
-                        SourcePath(serializerGenerator.FileName),
-                        SourceText.From(code, Encoding.UTF8));
-                }
-            }
-        }
-
+        if (Endpoint == null)
+            GenerateLegacySerializers(spc);
 
         ClientConnection.GenerateCode();
         spc.AddSource(SourcePath(Path.Combine(ClientConnection.Directory, ClientConnection.FileName)), SourceText.From(ClientConnection.Code, Encoding.UTF8));
@@ -137,6 +120,49 @@ public class Generator
         //    GenerateItem(spc, IAuthenticatedHttpClient);
         //    GenerateItem(spc, AuthenticatedHttpClient);
         //}
+    }
+
+    private void GenerateLegacySerializers(SourceProductionContext spc)
+    {
+        HashSet<string> added = [];
+
+        foreach (var api in Clients)
+        {
+            var items = FindAndCreateGenaratorsRecursive.FindAndCreateGenerators(api.NeededSerializers.ToArray(), CustomMultipartFormDataContentSerializers.Select(a => a.Type));
+            foreach (var item in items)
+            {
+                if (added.Add(item.Name))
+                {
+                    Helper.ReportWireRecordError(item, spc, ReportedWireRecords);
+                    var serializerGenerator = new MultipartFormDataContentSerializerGenerator(item, CustomMultipartFormDataContentSerializers);
+                    var code = serializerGenerator.Generate();
+                    spc.AddSource(
+                        SourcePath(serializerGenerator.FileName),
+                        SourceText.From(code, Encoding.UTF8));
+                }
+            }
+        }
+
+
+    }
+
+    public void GenerateEndpointSerializers(SourceProductionContext spc, IReadOnlyList<Generator> endpoints)
+    {
+        spc.AddSource("EndpointSerializers/Scope.g.cs", SourceText.From(
+            $"namespace {SharedSerializerNamespace}; internal static class SharedSerializerScope {{ }}", Encoding.UTF8));
+        var types = endpoints.SelectMany(endpoint => endpoint.Clients.SelectMany(client => client.NeededSerializers)).ToArray();
+        var names = new HashSet<string>();
+        foreach (var type in FindAndCreateGenaratorsRecursive.FindAndCreateGenerators(
+            types, CustomMultipartFormDataContentSerializers.Select(serializer => serializer.Type))
+            .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default))
+        {
+            Helper.ReportWireRecordError(type, spc, ReportedWireRecords);
+            var serializer = new MultipartFormDataContentSerializerGenerator(type, CustomMultipartFormDataContentSerializers)
+                { Namespace = SharedSerializerNamespace };
+            if (!names.Add(serializer.FileName))
+                throw new System.InvalidOperationException($"Generated serializer name collision for '{type}' ({serializer.FileName}).");
+            spc.AddSource("EndpointSerializers/" + serializer.FileName, SourceText.From(serializer.Generate(), Encoding.UTF8));
+        }
     }
 
     public void GenerateFormFiles(SourceProductionContext spc)

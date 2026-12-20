@@ -8,6 +8,7 @@ using gAPI.Core.Dtos;
 using gAPI.Core.Ids;
 using gAPI.Core.Serializers;
 using gAPI.Generated;
+using gAPI.Generated.WssEndpointSerializers;
 using gAPI.Test.WssEndpoints.HomeContracts;
 using gAPI.Test.WssEndpoints.LanContracts;
 using Microsoft.AspNetCore.Builder;
@@ -58,6 +59,15 @@ public class MultipleWssEndpointTests
             var lanRequest = await lan.Requests.Reader.ReadAsync(ct);
             Assert.Equal(("home first", home.Session), homeRequest);
             Assert.Equal(("lan first", lan.Session), lanRequest);
+
+            homeProxy.SendShared(new(new("home nested")), ct);
+            lanProxy.SendShared(new(new("lan nested")), ct);
+            Assert.Equal(("home nested", home.Session), await home.Requests.Reader.ReadAsync(ct));
+            Assert.Equal(("lan nested", lan.Session), await lan.Requests.Reader.ReadAsync(ct));
+            Assert.Single(typeof(MultipleWssEndpointTests).Assembly.GetTypes(),
+                type => type.Name == "WssSharedPayloadSpanSerializer");
+            Assert.Single(typeof(MultipleWssEndpointTests).Assembly.GetTypes(),
+                type => type.Name == "WssSharedDetailSpanSerializer");
 
             firstLanSocket.Abort();
             homeProxy.Probe("home while lan reconnects", ct);
@@ -150,7 +160,10 @@ public class MultipleWssEndpointTests
             using var payload = request.BinaryData;
             ReadOnlySpan<byte> arguments = payload.ReadOnlySpan;
             offset = 0;
-            Requests.Writer.TryWrite((arguments.ReadString(ref offset, 8192), request.Routing.SessionId?.Value));
+            var value = request.Routing.MethodId.Value == nameof(IHomeProbe.SendShared)
+                ? arguments.ReadWssSharedPayload(ref offset, 8192).Detail.Value
+                : arguments.ReadString(ref offset, 8192);
+            Requests.Writer.TryWrite((value, request.Routing.SessionId?.Value));
         }
 
         public ValueTask DisposeAsync() => App.DisposeAsync();

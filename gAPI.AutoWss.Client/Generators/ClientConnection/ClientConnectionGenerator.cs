@@ -55,6 +55,7 @@ public class ClientConnectionGenerator : _BaseGenerator
 
     public override void GenerateCode()
     {
+        if (Context.Endpoint != null) Reg(Generator.SharedSerializerNamespace);
         if (OwnClientConnection != null)
         {
             Code = "";

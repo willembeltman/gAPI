@@ -39,6 +39,14 @@ public class MultipleHttpEndpointTests
         Assert.NotEqual(homeAuth.SessionId, lanAuth.SessionId);
         Assert.Equal($"home:{homeAuth.SessionId}", await scope.ServiceProvider.GetRequiredService<IHomeProbe>().Identify(ct));
         Assert.Equal($"lan:{lanAuth.SessionId}", await scope.ServiceProvider.GetRequiredService<ILanProbe>().Identify(ct));
+        Assert.Equal($"home:{homeAuth.SessionId}:home nested",
+            await scope.ServiceProvider.GetRequiredService<IHomeProbe>().IdentifyShared(new(new("home nested")), ct));
+        Assert.Equal($"lan:{lanAuth.SessionId}:lan nested",
+            await scope.ServiceProvider.GetRequiredService<ILanProbe>().IdentifyShared(new(new("lan nested")), ct));
+        Assert.Single(typeof(MultipleHttpEndpointTests).Assembly.GetTypes(),
+                type => type.Name == "ApiSharedPayloadMultipartFormDataContentSerializer");
+        Assert.Single(typeof(MultipleHttpEndpointTests).Assembly.GetTypes(),
+                type => type.Name == "ApiSharedDetailMultipartFormDataContentSerializer");
         Assert.NotSame(provider.GetRequiredKeyedService<ISseClientConnection>(typeof(HomeEndpoint)),
             provider.GetRequiredKeyedService<ISseClientConnection>(typeof(LanEndpoint)));
     }
@@ -56,6 +64,12 @@ public class MultipleHttpEndpointTests
         });
         app.MapGet($"/{route}/Identify", (HttpContext context) =>
             Results.Json(new BaseResponseT<string>($"{name}:{context.Request.Headers["X-SessionId"]}")));
+        app.MapPost($"/{route}/IdentifyShared", async (HttpContext context) =>
+        {
+            var form = await context.Request.ReadFormAsync(context.RequestAborted);
+            var value = form["payload.Detail.Value"].ToString();
+            return Results.Json(new BaseResponseT<string>($"{name}:{context.Request.Headers["X-SessionId"]}:{value}"));
+        });
         try
         {
             await app.StartAsync(ct);

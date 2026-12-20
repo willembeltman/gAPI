@@ -47,6 +47,7 @@ public class ApiClient_Generator : _BaseGenerator
 
     public override void GenerateCode()
     {
+        if (Context.Endpoint != null) Reg(Generator.SharedSerializerNamespace);
         if (OwnImplementation != null)
         {
             Code = "";

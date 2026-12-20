@@ -44,14 +44,17 @@ public class Program : IIncrementalGenerator
                     generator.Generate(spc);
                 else
                 {
+                    var endpointGenerators = new System.Collections.Generic.List<Generator>();
                     foreach (var endpoint in endpoints)
                     {
                         var endpointContext = new ServiceContext(allSymbols, endpoint);
-                        new Generator(endpointContext, new SharedReferences(endpointContext, allSymbols),
-                            customSpanSerializers, customComparers, customCreateCopys, customMultipartFormDataContents, endpoint)
-                            .Generate(spc);
+                        var endpointGenerator = new Generator(endpointContext, new SharedReferences(endpointContext, allSymbols),
+                            customSpanSerializers, customComparers, customCreateCopys, customMultipartFormDataContents, endpoint);
+                        endpointGenerator.Generate(spc);
+                        endpointGenerators.Add(endpointGenerator);
                     }
                     generator.GenerateFormFiles(spc);
+                    generator.GenerateEndpointSerializers(spc, endpointGenerators);
                     var handlers = string.Join("\n", endpoints.Select(endpoint =>
                         $"if (typeof(TEndpoint) == typeof(global::{WssEndpoints.NamespaceFor(endpoint)}.Endpoint)) return global::{WssEndpoints.NamespaceFor(endpoint)}.Http.AutoApiSseClientExtension.Register(services);"));
                     spc.AddSource("Startup/AddAutoApiClientEndpoints.g.cs", SourceText.From($$"""
