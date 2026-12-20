@@ -76,6 +76,8 @@ public class Generator
     //public IAuthenticatedHttpClientGenerator IAuthenticatedHttpClient { get; }
     //public AuthenticatedHttpClientGenerator AuthenticatedHttpClient { get; }
 
+    private readonly HashSet<ITypeSymbol> ReportedWireRecords = new(SymbolEqualityComparer.Default);
+
     public void Generate(SourceProductionContext spc)
     {
         GenerateItem(spc, ClientConnectionHostedService);
@@ -115,6 +117,7 @@ public class Generator
             {
                 if (added.Add(item.Name))
                 {
+                    Helper.ReportWireRecordError(item, spc, ReportedWireRecords);
                     var serializerGenerator = new MultipartFormDataContentSerializerGenerator(item, CustomMultipartFormDataContentSerializers);
                     //serializerGenerator.Namespace = api.Namespace!;
                     var code = serializerGenerator.Generate();

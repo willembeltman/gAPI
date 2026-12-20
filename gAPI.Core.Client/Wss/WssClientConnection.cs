@@ -1352,7 +1352,7 @@ public abstract class WssClientConnection : IWssClientConnection
             responseHandler.Invoke(
                 new StreamingHandler(
                     message.IsCompleted,
-                    message.Cancelled,
+                    message.IsCancelled,
                     message.Exception,
                     message.BinaryData));
         else

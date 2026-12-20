@@ -156,6 +156,72 @@ public static class Helper
     }
 
 
+    // Bound the wire contract to the constructor. Body-only properties must not
+    // change the schema or add bytes the reader cannot consume.
+    public static PropertyGeneric[] GetWireProperties(ITypeSymbol typeSymbol)
+    {
+        if (typeSymbol is not INamedTypeSymbol { IsRecord: true } record)
+            return GetProperties(typeSymbol);
+
+        var properties = GetProperties(record);
+        var constructor = GetWireRecordConstructor(record);
+        if (constructor == null)
+            return Array.Empty<PropertyGeneric>();
+
+        var result = new List<PropertyGeneric>();
+        foreach (var parameter in constructor.Parameters)
+        {
+            var property = properties.FirstOrDefault(p =>
+                !p.Property.IsStatic &&
+                !p.Property.IsIndexer &&
+                string.Equals(p.Property.Name, parameter.Name, StringComparison.OrdinalIgnoreCase) &&
+                SymbolEqualityComparer.Default.Equals(p.Property.Type, parameter.Type));
+            if (property != null)
+                result.Add(property);
+        }
+        return result.ToArray();
+    }
+
+    public static IMethodSymbol? GetWireRecordConstructor(INamedTypeSymbol record)
+    {
+        return record.InstanceConstructors
+            .Where(c => c.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal)
+            .Where(c => c.Parameters.Length != 1 ||
+                !SymbolEqualityComparer.Default.Equals(c.Parameters[0].Type, record))
+            .OrderByDescending(c => c.Parameters.Length)
+            .ThenBy(c => c.ToDisplayString(), StringComparer.Ordinal)
+            .FirstOrDefault();
+    }
+
+    public static string? GetWireRecordError(ITypeSymbol typeSymbol)
+    {
+        if (typeSymbol is not INamedTypeSymbol { IsRecord: true } record)
+            return null;
+
+        var properties = GetWireProperties(record);
+        var constructor = GetWireRecordConstructor(record);
+        var errors = GetProperties(record)
+            .Where(p => !properties.Any(w => SymbolEqualityComparer.Default.Equals(w.Property, p.Property)))
+            .Select(p => $"'{p.Property.Name}' is not a constructor-backed property. Put it in the record constructor or mark it NotMapped.")
+            .Distinct()
+            .ToList();
+
+        if (constructor == null || properties.Length != constructor.Parameters.Length)
+            errors.Add("The selected constructor must have a serializable property for each parameter.");
+
+        return errors.Count == 0 ? null : $"{record.ToDisplayString()}: {string.Join(" ", errors)}";
+    }
+
+    public static void ReportWireRecordError(
+        ITypeSymbol typeSymbol, SourceProductionContext context, HashSet<ITypeSymbol> reported)
+    {
+        var error = GetWireRecordError(typeSymbol);
+        if (error == null || !reported.Add(typeSymbol))
+            return;
+
+        context.AddSource($"Gapi_RecordError.{GetName(typeSymbol)}.g.cs", $"#error gAPI.AutoSerializer: {error}");
+    }
+
     public static string GetFullTypeName(ITypeSymbol typeSymbol, Action<INamedTypeSymbol> reg)
     {
         if (typeSymbol is INamedTypeSymbol namedTypeSymbol)

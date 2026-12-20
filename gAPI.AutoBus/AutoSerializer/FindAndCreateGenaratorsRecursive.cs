@@ -31,7 +31,7 @@ public class FindAndCreateGenaratorsRecursive
         if (customSerializers.Any(a => SymbolEqualityComparer.Default.Equals(a, typeSymbol))) return;
         visited.Add(typeSymbol);
 
-        foreach (var prop in Helper.GetProperties(typeSymbol)) //typeSymbol.GetMembers().OfType<IPropertySymbol>())
+        foreach (var prop in (skipRecord ? Helper.GetProperties(typeSymbol) : Helper.GetWireProperties(typeSymbol)))
         {
             if (prop.Property.SetMethod == null || prop.Property.GetMethod == null) continue;
             if (prop.Property.GetAttributes().Any(a => a.ToString().EndsWith("NotMappedAttribute"))) continue;

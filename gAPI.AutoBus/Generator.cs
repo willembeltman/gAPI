@@ -91,6 +91,8 @@ public class Generator
     public BusClientContext_Generator[] ClientContexts { get; }
     public BusConnectionGenerator BusConnection { get; }
 
+    private readonly HashSet<ITypeSymbol> ReportedWireRecords = new(SymbolEqualityComparer.Default);
+
     public void Generate(SourceProductionContext spc)
     {
         GenerateItem(spc, IBusContext);
@@ -129,6 +131,7 @@ public class Generator
                 if (generatedItems.Contains(name)) continue;
                 generatedItems.Add(name);
 
+                Helper.ReportWireRecordError(item, spc, ReportedWireRecords);
                 var serializerGenerator = new SpanSerializerGenerator(item, CustomSpanSerializers);
                 serializerGenerator.Namespace = api.Namespace!;
                 var code = serializerGenerator.Generate();

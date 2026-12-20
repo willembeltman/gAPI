@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 using System;
 using System.Diagnostics;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
@@ -45,6 +46,10 @@ public class Program : IIncrementalGenerator
                     .FindAndCreateGenerators(binarySerializersToGenerate, customCreateCopys.Select(a => a.Type), true);
                 var multipartFormDataContents = FindAndCreateGenaratorsRecursive
                     .FindAndCreateGenerators(binarySerializersToGenerate, customMultipartFormDataContents.Select(a => a.Type));
+
+                var reportedWireRecords = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+                foreach (var dto in serializers.Concat(spanSerializers).Concat(multipartFormDataContents))
+                    Helper.ReportWireRecordError(dto, spc, reportedWireRecords);
 
                 foreach (var serializer in serializers)
                 {

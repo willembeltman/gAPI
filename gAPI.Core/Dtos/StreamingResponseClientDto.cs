@@ -10,9 +10,9 @@ public record StreamingResponseClientDto(
     int ArgumentIndex,
     StreamId StreamId,
     bool IsCompleted,
-    bool Cancelled,
+    bool IsCancelled,
     ExceptionDto? Exception,
     PooledBuffer BinaryData,
     bool StateIsChanged,
     string? StateData)
-    : StreamingResponseDto(Routing, ArgumentIndex, StreamId, IsCompleted, Cancelled, Exception, BinaryData);
+    : StreamingResponseDto(Routing, ArgumentIndex, StreamId, IsCompleted, IsCancelled, Exception, BinaryData);

@@ -35,7 +35,7 @@ public class MultipartFormDataContentSerializerGenerator
             : TypeSymbol.ContainingNamespace.ToDisplayString();
         WriteMethodName = "Write";
         IsRecord = TypeSymbol.IsRecord || TypeSymbol.TypeKind == TypeKind.Struct;
-        Properties = Helper.GetProperties(typeSymbol);
+        Properties = Helper.GetWireProperties(typeSymbol);
 
         PropertyHelper = new GeneratePropertyHelper([], [], [.. customMultipartFormDataContentSerializers], Reg, NeededSerializers);
     }

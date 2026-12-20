@@ -41,7 +41,7 @@ public class SpanSerializerGenerator
         WriteMethodName = "Write";
         LengthMethodName = "Length";
         IsRecord = TypeSymbol.IsRecord || TypeSymbol.TypeKind == TypeKind.Struct;
-        Properties = Helper.GetProperties(typeSymbol);
+        Properties = Helper.GetWireProperties(typeSymbol);
 
         // --- TypeHash: hash van fully qualified type name (TypeId) ---
         Typehash = Helper.ComputeFNV1a32(TypeSymbolName);
@@ -130,6 +130,19 @@ public static class {Name}
     }
     public (string readprops, string functions) CreateReadProps()
     {
+        if (TypeSymbol.IsRecord)
+        {
+            if (Helper.GetWireRecordError(TypeSymbol) != null)
+                return ("throw new System.NotSupportedException();", string.Empty);
+
+            string recordFunctions = string.Empty;
+            var recordFunctionNames = new HashSet<string>();
+            var recordArgs = Properties.Select(prop =>
+                PropertyHelper.GenerateSpanReadCode(prop.Property.Type, prop.IsFromGenericParent,
+                    ref recordFunctions, recordFunctionNames)).ToArray();
+            return ($"return new {TypeSymbolName}({string.Join(", ", recordArgs)});", recordFunctions);
+        }
+
         var readProps = string.Empty;
         var functions = string.Empty;
         var functionNames = new HashSet<string>();

@@ -58,6 +58,8 @@ public class Generator
     public AddAutoAuthServerExtensionGenerator AddAutoAuthServerExtension { get; }
     public MapAutoAuthServerExtensionGenerator MapAutoAuthServerExtension { get; }
 
+    private readonly HashSet<ITypeSymbol> ReportedWireRecords = new(SymbolEqualityComparer.Default);
+
     public void Generate(SourceProductionContext spc)
     {
         GenerateItem(spc, IStateParser);
@@ -124,6 +126,7 @@ public class Generator
             if (generatedItems.Contains(name)) continue;
             generatedItems.Add(name);
 
+            Helper.ReportWireRecordError(item, spc, ReportedWireRecords);
             var serializerGenerator = new SpanSerializerGenerator(item, CustomSpanSerializers);
             serializerGenerator.Namespace = StateParser.Namespace!;
             var code = serializerGenerator.Generate();

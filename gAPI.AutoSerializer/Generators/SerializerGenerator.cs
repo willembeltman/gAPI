@@ -39,7 +39,7 @@ public class SerializerGenerator
         ReadMethodName = $"Read{name}";
         WriteMethodName = "Write";
         IsRecord = TypeSymbol.IsRecord || TypeSymbol.TypeKind == TypeKind.Struct;
-        Properties = Helper.GetProperties(typeSymbol);
+        Properties = Helper.GetWireProperties(typeSymbol);
 
         // --- TypeHash: hash van fully qualified type name (TypeId) ---
         Typehash = Helper.ComputeFNV1a32(TypeSymbolName);
@@ -111,6 +111,16 @@ public static class {Name}
     }
     public string CreateReadProps()
     {
+        if (TypeSymbol.IsRecord)
+        {
+            if (Helper.GetWireRecordError(TypeSymbol) != null)
+                return "throw new System.NotSupportedException();";
+
+            var recordArgs = Properties.Select(prop =>
+                PropertyHelper.GenerateBinaryReaderReadCode(prop.Property.Type, prop.IsFromGenericParent));
+            return $"return new {TypeSymbolName}({string.Join(", ", recordArgs)});";
+        }
+
         string readProps;
 
         if (IsRecord && TypeSymbol is INamedTypeSymbol namedTypeSymbol)

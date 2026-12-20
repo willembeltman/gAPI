@@ -69,6 +69,8 @@ public class Generator
     public FormFileGenerator FormFile { get; }
     public FormFileExtensionGenerator FormFileExtension { get; }
 
+    private readonly HashSet<ITypeSymbol> ReportedWireRecords = new(SymbolEqualityComparer.Default);
+
     public void Generate(SourceProductionContext spc)
     {
         foreach (var api in Apis)
@@ -107,6 +109,7 @@ public class Generator
                 if (generatedItems.Contains(name)) continue;
                 generatedItems.Add(name);
 
+                Helper.ReportWireRecordError(item, spc, ReportedWireRecords);
                 var serializerGenerator = new SpanSerializerGenerator(item, CustomSpanSerializers)
                 {
                     Namespace = api.Namespace!
@@ -132,6 +135,7 @@ public class Generator
             if (generatedItems.Contains(name)) continue;
             generatedItems.Add(name);
 
+            Helper.ReportWireRecordError(item, spc, ReportedWireRecords);
             var serializerGenerator = new SpanSerializerGenerator(item, CustomSpanSerializers);
             serializerGenerator.Namespace = ClientConnection.Namespace!;
             var code = serializerGenerator.Generate();
@@ -160,6 +164,7 @@ public class Generator
                 if (generatedItems.Contains(name)) continue;
                 generatedItems.Add(name);
 
+                Helper.ReportWireRecordError(item, spc, ReportedWireRecords);
                 var serializerGenerator = new MultipartFormDataContentSerializerGenerator(
                     item,
                     CustomMultipartFormDataContents);
