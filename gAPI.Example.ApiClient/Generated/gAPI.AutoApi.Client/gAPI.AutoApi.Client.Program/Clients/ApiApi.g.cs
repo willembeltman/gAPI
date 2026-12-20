@@ -4,6 +4,7 @@ using gAPI.Core.Extensions;
 using gAPI.Core.Serializers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -16,17 +17,56 @@ namespace gAPI.Example.Shared.ApiPublic;
 
 [IsApiProxyAttribute]
 public class ApiApi(
-    gAPI.Core.Client.Interfaces.IClientAuthenticatedHttpClient clientAuthenticationService) 
+    gAPI.Core.Client.Interfaces.IClientAuthenticatedHttpClient clientAuthenticationService,
+    global::Microsoft.Extensions.Logging.ILoggerFactory ___streamLogger,
+    global::gAPI.Core.Client.Interfaces.ISseClientConnection ___sseClientConnection)
     : IApiApi
     , IDisposable
 {
     private readonly CancellationTokenSource Cts = new();
 
+    public async IAsyncEnumerable<ReadOnlyMemory<byte>> EchoUpload(
+        IAsyncEnumerable<ReadOnlyMemory<byte>> chunks,
+        [global::System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        using var ___content = new MultipartFormDataContent();
+        await using var ___inputs = await global::gAPI.Core.Client.Sse.ApiInputStreams.OpenAsync(
+            ___streamLogger, clientAuthenticationService, ___sseClientConnection, "EchoUpload", ct);
+        ___inputs.Add(0, chunks);
+        ___inputs.WriteControls(___content);
+
+        using var ___response = await clientAuthenticationService.OpenStreamingResponseAsync(
+            "/ApiApi/EchoUpload", ___content, ct);
+        ___response.EnsureSuccessStatusCode();
+        await foreach (var ___item in ___response.Content.ReadFromJsonAsAsyncEnumerable<ReadOnlyMemory<byte>>(cancellationToken: ct))
+            yield return ___item!;
+    }
+
+    public async Task<int> SumUpload(
+        int initial,
+        IAsyncEnumerable<int> values,
+        CancellationToken ct)
+    {
+        using var ___content = new MultipartFormDataContent();
+        ___content.Add(new StringContent(initial.ToString()), "initial");
+        await using var ___inputs = await global::gAPI.Core.Client.Sse.ApiInputStreams.OpenAsync(
+            ___streamLogger, clientAuthenticationService, ___sseClientConnection, "SumUpload", ct);
+        ___inputs.Add(0, values);
+        ___inputs.WriteControls(___content);
+
+        using var ___response = await clientAuthenticationService.PostAsync("/ApiApi/SumUpload", ___content, ct);
+        ___response.EnsureSuccessStatusCode();
+
+        var ___responseData = await ___response.Content.ReadFromJsonAsync<BaseResponseT<int>>(ct)
+            ?? throw new Exception("Could not cast response data");
+        return ___responseData.Response!;
+    }
+
     public async Task StartServerTests(
         double time,
         CancellationToken ct)
     {
-        var ___content = new MultipartFormDataContent();
+        using var ___content = new MultipartFormDataContent();
         ___content.Add(new StringContent(time.ToString()), "time");
 
         using var ___response = await clientAuthenticationService.PostAsync("/ApiApi/StartServerTests", ___content, ct);
@@ -40,7 +80,7 @@ public class ApiApi(
         string message,
         CancellationToken ct)
     {
-        var ___content = new MultipartFormDataContent();
+        using var ___content = new MultipartFormDataContent();
         StringSerializer.WriteString(___content, "message", message);
 
         using var ___response = await clientAuthenticationService.PostAsync("/ApiApi/SendAndForget", ___content, ct);
@@ -54,7 +94,7 @@ public class ApiApi(
         string message,
         CancellationToken ct)
     {
-        var ___content = new MultipartFormDataContent();
+        using var ___content = new MultipartFormDataContent();
         StringSerializer.WriteString(___content, "message", message);
 
         using var ___response = await clientAuthenticationService.PostAsync("/ApiApi/Send", ___content, ct);
@@ -68,7 +108,7 @@ public class ApiApi(
         string name,
         CancellationToken ct)
     {
-        var ___content = new MultipartFormDataContent();
+        using var ___content = new MultipartFormDataContent();
         StringSerializer.WriteString(___content, "name", name);
 
         using var ___response = await clientAuthenticationService.PostAsync("/ApiApi/InvokeTask", ___content, ct);
@@ -83,7 +123,7 @@ public class ApiApi(
     public async void Ping(
         string v)
     {
-        var ___content = new MultipartFormDataContent();
+        using var ___content = new MultipartFormDataContent();
         StringSerializer.WriteString(___content, "v", v);
 
         using var ___response = await clientAuthenticationService.PostAsync("/ApiApi/Ping", ___content, Cts.Token);
@@ -96,7 +136,7 @@ public class ApiApi(
     public async void Pong(
         string v)
     {
-        var ___content = new MultipartFormDataContent();
+        using var ___content = new MultipartFormDataContent();
         StringSerializer.WriteString(___content, "v", v);
 
         using var ___response = await clientAuthenticationService.PostAsync("/ApiApi/Pong", ___content, Cts.Token);

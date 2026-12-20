@@ -16,7 +16,7 @@ namespace gAPI.Core.Interfaces;
 
 [IsApiProxyAttribute]
 public class AccountServiceApi(
-    gAPI.Core.Client.Interfaces.IClientAuthenticatedHttpClient clientAuthenticationService) 
+    gAPI.Core.Client.Interfaces.IClientAuthenticatedHttpClient clientAuthenticationService)
     : IAccountServiceApi
     , IDisposable
 {
@@ -29,7 +29,7 @@ public class AccountServiceApi(
         string passwordRepeat,
         CancellationToken ct)
     {
-        var ___content = new MultipartFormDataContent();
+        using var ___content = new MultipartFormDataContent();
         StringSerializer.WriteString(___content, "userName", userName);
         StringSerializer.WriteString(___content, "email", email);
         StringSerializer.WriteString(___content, "password", password);
@@ -48,7 +48,7 @@ public class AccountServiceApi(
         string password,
         CancellationToken ct)
     {
-        var ___content = new MultipartFormDataContent();
+        using var ___content = new MultipartFormDataContent();
         StringSerializer.WriteString(___content, "email", email);
         StringSerializer.WriteString(___content, "password", password);
 
@@ -66,7 +66,7 @@ public class AccountServiceApi(
         string passwordRepeat,
         CancellationToken ct)
     {
-        var ___content = new MultipartFormDataContent();
+        using var ___content = new MultipartFormDataContent();
         StringSerializer.WriteString(___content, "oldPassword", oldPassword);
         StringSerializer.WriteString(___content, "password", password);
         StringSerializer.WriteString(___content, "passwordRepeat", passwordRepeat);
@@ -82,7 +82,7 @@ public class AccountServiceApi(
     public async Task<BaseResponse> LogoffAsync(
         CancellationToken ct)
     {
-        var ___content = new MultipartFormDataContent();
+        using var ___content = new MultipartFormDataContent();
 
         using var ___response = await clientAuthenticationService.GetAsync("/AccountServiceApi/LogoffAsync", ct);
         ___response.EnsureSuccessStatusCode();

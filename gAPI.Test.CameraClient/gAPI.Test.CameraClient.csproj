@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+	</PropertyGroup>
+	<ItemGroup>
+		<ProjectReference Include="../gAPI.Core.Client/gAPI.Core.Client.csproj" />
+		<ProjectReference Include="../gAPI.AutoAuth.Client/gAPI.AutoAuth.Client.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="../gAPI.AutoWss.Client/gAPI.AutoWss.Client.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="../gAPI.Test.CameraContracts/gAPI.Test.CameraContracts.csproj" />
+	</ItemGroup>
+</Project>

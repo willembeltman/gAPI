@@ -24,6 +24,7 @@
 	<ProjectReference Include="../gAPI.Example.ApiClient/gAPI.Example.ApiClient.csproj" Aliases="AutoApiExample" />
     <ProjectReference Include="..\gAPI.Example.WssClient\gAPI.Example.WssClient.csproj" />
 	<ProjectReference Include="..\gAPI.Test.Integration.AppHost\gAPI.Test.Integration.AppHost.csproj" />
+	<ProjectReference Include="..\gAPI.Test.CameraAppHost\gAPI.Test.CameraAppHost.csproj" />
 	<ProjectReference Include="..\gAPI.AutoBus\gAPI.AutoBus.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "gAPI.Test.CameraApi": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:61539;http://localhost:61541"
+    }
+  }
+}
