@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Attributes;
+using gAPI.Core.Attributes;
 
 namespace gAPI.Example.Shared.WssPublic;
 
@@ -7,6 +7,9 @@ public interface IWssApi
 {
     [IsAuthorized]
     Task<string> GetAuthenticatedUserId(CancellationToken ct);
+
+    [IsAuthorized]
+    Task StartHubDisconnectProbe(string probeId, CancellationToken ct);
 
     Task StartServerTests(double time, CancellationToken ct);
 

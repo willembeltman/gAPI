@@ -75,6 +75,19 @@ public sealed class AutoBusFabricFixture : IAsyncLifetime
         return application.GetEndpoint("wssserver", "http");
     }
 
+    public async Task WaitForWssLogAsync(string message, CancellationToken ct)
+    {
+        var logs = application!.Services.GetRequiredService<ResourceLoggerService>();
+        var resource = application.Services.GetRequiredService<DistributedApplicationModel>().Resources.Single(r => r.Name == "wssserver");
+        await foreach (var batch in logs.WatchAsync(resource).WithCancellation(ct))
+        {
+            if (batch.Any(log => log.Content.Contains(message, StringComparison.Ordinal)))
+                return;
+        }
+
+        throw new InvalidOperationException("The WSS log ended before the expected event.");
+    }
+
     public async Task<Uri> GetApiServerAsync(CancellationToken ct)
     {
         await application!.ResourceNotifications.WaitForResourceAsync("apiserver", KnownResourceStates.Running, ct);

@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Ids;
+using gAPI.Core.Ids;
 using gAPI.Example.Shared.Private;
 using gAPI.Example.Shared.WssPublic;
 using gAPI.Generated;
@@ -46,6 +46,37 @@ public class WssApi(
     public Task<string> GetAuthenticatedUserId(CancellationToken ct) =>
         Task.FromResult(authenticationService.UserId?.Value
             ?? throw new InvalidOperationException("No authenticated user ID."));
+
+    public Task StartHubDisconnectProbe(string probeId, CancellationToken ct)
+    {
+        if (!Guid.TryParseExact(probeId, "N", out _))
+            throw new ArgumentException("Expected a probe ID.", nameof(probeId));
+
+        var hub = clientContext.WssHub.ToSession(authenticationService.SessionId, TimeSpan.FromMinutes(10));
+        _ = ObserveAsync();
+        return Task.CompletedTask;
+
+        async Task ObserveAsync()
+        {
+            // The inbound RPC may finish; only the downstream stream is under test.
+            using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            try
+            {
+                await foreach (var _ in hub.InvokeList(probeId, guard.Token))
+                {
+                }
+                Logger.LogWarning("Hub stream probe {ProbeId} ended without cancellation", probeId);
+            }
+            catch (OperationCanceledException) when (!guard.IsCancellationRequested)
+            {
+                Logger.LogInformation("Hub stream probe {ProbeId} cancelled on disconnect", probeId);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Hub stream probe {ProbeId} failed", probeId);
+            }
+        }
+    }
 
     public async Task StartServerTests(double time, CancellationToken ct)
     {

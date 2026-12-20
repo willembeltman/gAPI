@@ -51,6 +51,42 @@ public sealed class WssExampleHandshakeTests(AutoBusFabricFixture fixture)
         });
 
     [Fact]
+    public Task SocketLoss_CancelsServerToClientStreamWithoutWaitingForIdleTimeout()
+        => RunWithClientAsync(async (api, connection, relay, ct) =>
+        {
+            var hub = new HeldOutputHub();
+            Assert.Single(await ((gAPI.Generated.IClientConnection)connection).SubscribeAsync(hub, ct));
+            var probeId = Guid.NewGuid().ToString("N");
+            await api.StartHubDisconnectProbe(probeId, ct);
+            await hub.AwaitingNextFrame.Task.WaitAsync(TimeSpan.FromSeconds(8), ct);
+
+            relay.DropConnection();
+
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(TimeSpan.FromSeconds(8));
+            await fixture.WaitForWssLogAsync($"Hub stream probe {probeId} cancelled on disconnect", deadline.Token);
+        });
+
+    private sealed class HeldOutputHub : IWssHub
+    {
+        public TaskCompletionSource AwaitingNextFrame { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async IAsyncEnumerable<string> InvokeList(string name, [EnumeratorCancellation] CancellationToken ct)
+        {
+            yield return "first frame";
+            AwaitingNextFrame.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+        }
+
+        public void SendAndForget(string message, CancellationToken ct) => throw new NotSupportedException();
+        public Task Send(string message, CancellationToken ct) => throw new NotSupportedException();
+        public Task SendWithList(IAsyncEnumerable<string> list, CancellationToken ct) => throw new NotSupportedException();
+        public IAsyncEnumerable<string> InvokeListWithList(IAsyncEnumerable<string> list, CancellationToken ct) => throw new NotSupportedException();
+        public void Ping(string v) => throw new NotSupportedException();
+        public void Pong(string v) => throw new NotSupportedException();
+    }
+
+    [Fact]
     public Task CallerCancellation_DuringStreaming_LeavesTheSameSocketUsable()
         => RunWithClientAsync(async (api, connection, _, ct) =>
         {
