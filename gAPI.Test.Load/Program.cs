@@ -23,6 +23,7 @@ try
     {
         Console.WriteLine("gAPI load test: --clients 8 --hold 3 --seconds 5 --connect-parallelism 8");
         Console.WriteLine("--route fabric (default), direct, or both (direct then fabric, same clients).");
+        Console.WriteLine("Mixed PostgreSQL workload: --scenario workload --clients 1000 --seconds 120 --postgres-port PORT (local) or --server http://IP:PORT (isolated Compose).");
         Console.WriteLine("Add --scenario phased and --registrations N to compare direct/Fabric before and after registration.");
         Console.WriteLine("PostgreSQL registration only: --registrations 100 --registration-parallelism 8 --server http://IP:PORT.");
         Console.WriteLine("Default: start a local Aspire test stack. To use the Docker test stack on a private IPv4 address, pass --server http://IP:PORT and set GAPI_LOAD_RUN_ID.");
@@ -53,7 +54,7 @@ static async Task<int> RunAsync(LoadOptions options, CancellationToken ct)
         var key = Environment.GetEnvironmentVariable("GAPI_LOAD_RUN_ID");
         if (!Guid.TryParseExact(key, "N", out var runKey) || runKey == Guid.Empty)
             throw new ArgumentException("Set GAPI_LOAD_RUN_ID to the run key of the isolated Docker test server.");
-        await VerifyTestServerAsync(remote, runKey, options.Registrations.HasValue, ct);
+        await VerifyTestServerAsync(remote, runKey, options.Registrations.HasValue, ct, options.MixedWorkload);
         if (options.Registrations is { } count)
             return options.PhasedScenario
                 ? await RunPhasedScenarioAsync(options, remote, key!, count, ct)
@@ -63,8 +64,10 @@ static async Task<int> RunAsync(LoadOptions options, CancellationToken ct)
 
     var runId = Guid.NewGuid().ToString("N");
     var ports = GetTwoLocalPorts();
-    var host = await DistributedApplicationTestingBuilder.CreateAsync<Projects.gAPI_Test_Load_AppHost>(
-        [$"--LoadTestRunId={runId}", $"--LoadTestFabricPort={ports.Fabric}", $"--LoadTestBusPort={ports.Bus}"], ct);
+    var hostArgs = new List<string> { $"--LoadTestRunId={runId}", $"--LoadTestFabricPort={ports.Fabric}", $"--LoadTestBusPort={ports.Bus}" };
+    if (options.PostgresPort is { } port)
+        hostArgs.Add($"--LoadTestPostgresPort={port}");
+    var host = await DistributedApplicationTestingBuilder.CreateAsync<Projects.gAPI_Test_Load_AppHost>([.. hostArgs], ct);
     await using var application = await host.BuildAsync(ct);
     await application.StartAsync(ct);
     using var readiness = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -75,27 +78,28 @@ static async Task<int> RunAsync(LoadOptions options, CancellationToken ct)
     var endpoint = application.GetEndpoint("wssserver", "http");
     if (!endpoint.IsLoopback)
         throw new InvalidOperationException("The example server must have a loopback endpoint.");
+    if (options.MixedWorkload)
+        await VerifyTestServerAsync(endpoint, Guid.ParseExact(runId, "N"), false, ct, mixed: true);
     return await MeasureAsync(options, endpoint, runId, ct);
 }
 
-static async Task VerifyTestServerAsync(Uri address, Guid key, bool postgresRegistration, CancellationToken ct)
+static async Task VerifyTestServerAsync(Uri address, Guid key, bool postgresRegistration, CancellationToken ct, bool mixed = false)
 {
     using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false };
     using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = 1024 };
     var challenge = Guid.NewGuid();
-    var path = postgresRegistration ? "postgres-proof" : "proof";
+    var path = mixed ? "workload-proof" : postgresRegistration ? "postgres-proof" : "proof";
     string proof;
     try
     {
         proof = await http.GetStringAsync(new Uri(address, $"/_gapi_load/{path}/{challenge:N}"), ct);
     }
-    catch (HttpRequestException ex) when (postgresRegistration && ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
+    catch (HttpRequestException ex) when ((mixed || postgresRegistration) && ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
     {
-        throw new InvalidOperationException("This server is not running the PostgreSQL registration test stack.", ex);
+        throw new InvalidOperationException("This server is not running the requested PostgreSQL test scenario.", ex);
     }
-    var message = postgresRegistration
-        ? Encoding.ASCII.GetBytes("postgres-registration-v1:" + challenge.ToString("N"))
-        : challenge.ToByteArray();
+    var prefix = mixed ? "postgres-workload-v1:" : postgresRegistration ? "postgres-registration-v1:" : null;
+    var message = prefix is null ? challenge.ToByteArray() : Encoding.ASCII.GetBytes(prefix + challenge.ToString("N"));
     var expected = HMACSHA256.HashData(key.ToByteArray(), message);
     if (proof.Length != 64 || !proof.All(Uri.IsHexDigit) ||
         !CryptographicOperations.FixedTimeEquals(Convert.FromHexString(proof), expected))
@@ -143,6 +147,7 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
     using var lifecycle = CancellationTokenSource.CreateLinkedTokenSource(ct);
     var clients = newAccounts ?? new LoadClient?[options.Clients];
     var errors = new ConcurrentDictionary<string, long>(StringComparer.Ordinal);
+    var logins = new LatencyHistogram();
     try
     {
         // Provision baseline/standalone users serially outside the measured requests.
@@ -157,7 +162,7 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
                 attempt.CancelAfter(TimeSpan.FromSeconds(30));
                 try
                 {
-                    clients[index] = await LoadClient.RegisterAsync(config, index, attempt.Token);
+                    clients[index] = await LoadClient.RegisterAsync(config, index, attempt.Token, options.MixedWorkload ? logins : null);
                     registered++;
                     if (registered % 500 == 0) Console.WriteLine($"Registered: {registered:N0}");
                 }
@@ -182,7 +187,7 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
         readiness.CancelAfter(TimeSpan.FromMinutes(1));
         await prepared[0].ConnectAsync(lifecycle.Token, readiness.Token);
         // Both paths are used in the phased scenario; establish that the worker is ready.
-        var warmupRoute = options.PhasedScenario || options.Route == LoadRoute.Fabric ? LoadRoute.Fabric : LoadRoute.Direct;
+        var warmupRoute = options.MixedWorkload || options.PhasedScenario || options.Route == LoadRoute.Fabric ? LoadRoute.Fabric : LoadRoute.Direct;
         var probeReady = false;
         while (!probeReady)
         {
@@ -235,6 +240,9 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
             if (warmCount != connected.Length)
                 return 1;
         }
+
+        if (options.MixedWorkload)
+            return connected.Length != options.Clients ? 1 : await MixedWorkload.RunAsync(connected, options, runId, logins, ct);
 
         var routes = options.PhasedScenario
             ? newAccounts is null
@@ -377,25 +385,25 @@ static (int Fabric, int Bus) GetTwoLocalPorts()
 internal enum LoadRoute { Fabric, Direct, Both }
 
 internal sealed record LoadOptions(int Clients, int HoldSeconds, int Seconds, int ConnectParallelism, Uri? Server, LoadRoute Route,
-    int? Registrations, int RegistrationParallelism, bool PhasedScenario)
+    int? Registrations, int RegistrationParallelism, bool PhasedScenario, bool MixedWorkload, int? PostgresPort)
 {
     public static LoadOptions Parse(string[] args)
     {
         var values = new Dictionary<string, int>(StringComparer.Ordinal)
         {
             ["--clients"] = 8, ["--hold"] = 3, ["--seconds"] = 5, ["--connect-parallelism"] = 8,
-            ["--registrations"] = 0, ["--registration-parallelism"] = 8
+            ["--registrations"] = 0, ["--registration-parallelism"] = 8, ["--postgres-port"] = 0
         };
         Uri? server = null;
         LoadRoute? route = null;
-        var phasedScenario = false;
+        string? scenario = null;
         for (var i = 0; i < args.Length; i += 2)
         {
-            if (args[i] == "--scenario" && i + 1 < args.Length && !phasedScenario)
+            if (args[i] == "--scenario" && i + 1 < args.Length && scenario is null)
             {
-                if (args[i + 1] != "phased")
-                    throw new ArgumentException("--scenario must be phased.");
-                phasedScenario = true;
+                scenario = args[i + 1];
+                if (scenario is not ("phased" or "workload"))
+                    throw new ArgumentException("--scenario must be phased or workload.");
                 continue;
             }
 
@@ -431,9 +439,16 @@ internal sealed record LoadOptions(int Clients, int HoldSeconds, int Seconds, in
         int? registrations = optionNames.Contains("--registrations") ? Check(values, "--registrations", 1, 10_000) : null;
         if (registrations.HasValue && server is null)
             throw new ArgumentException("--registrations requires --server.");
-        if (registrations.HasValue && !phasedScenario &&
+        if (registrations.HasValue && scenario != "phased" &&
             optionNames.Overlaps(new[] { "--clients", "--hold", "--seconds", "--connect-parallelism", "--route" }))
             throw new ArgumentException("Combine --registrations with WebSocket load options only in --scenario phased.");
+        var phasedScenario = scenario == "phased";
+        var mixed = scenario == "workload";
+        int? postgresPort = optionNames.Contains("--postgres-port") ? Check(values, "--postgres-port", 1024, 65535) : null;
+        if (mixed && (registrations.HasValue || route is not null || (server is null) != postgresPort.HasValue))
+            throw new ArgumentException("--scenario workload requires either local --postgres-port or isolated --server, with no --route or --registrations.");
+        if (!mixed && postgresPort.HasValue)
+            throw new ArgumentException("--postgres-port is only for --scenario workload.");
         var clients = Check(values, "--clients", 1, 10_000);
         if (phasedScenario && (!registrations.HasValue || registrations.Value < clients || route is not null))
             throw new ArgumentException("--scenario phased requires --registrations >= --clients and defines its own route order.");
@@ -442,7 +457,7 @@ internal sealed record LoadOptions(int Clients, int HoldSeconds, int Seconds, in
 
         return new(clients, Check(values, "--hold", 0, 120),
             Check(values, "--seconds", 1, 120), Check(values, "--connect-parallelism", 1, 128), server,
-            route ?? LoadRoute.Fabric, registrations, Check(values, "--registration-parallelism", 1, 128), phasedScenario);
+            route ?? LoadRoute.Fabric, registrations, Check(values, "--registration-parallelism", 1, 128), phasedScenario, mixed, postgresPort);
     }
 
     private static Uri ParseTestEndpoint(string value)
@@ -470,7 +485,7 @@ internal sealed class LoadClient(ServiceProvider provider, int index) : IAsyncDi
     public bool Admitted { get; private set; }
     public gAPI.Core.Ids.ClientConnectionId InitialConnectionId { get; private set; } = new(-1);
 
-    public static async Task<LoadClient> RegisterAsync(ClientConfig config, int index, CancellationToken admission)
+    public static async Task<LoadClient> RegisterAsync(ClientConfig config, int index, CancellationToken admission, LatencyHistogram? loginLatency = null)
     {
         var services = new ServiceCollection().AddLogging();
         services.AddAutoAuthClient(config);
@@ -484,6 +499,18 @@ internal sealed class LoadClient(ServiceProvider provider, int index) : IAsyncDi
             var result = await account.RegisterAsync(identity, identity + "@example.test", password, password, admission);
             if (!result.Success)
                 throw new LoadRegistrationException(result.Error?.ToString() ?? "Rejected");
+            if (loginLatency is not null)
+            {
+                // Registration signs the provisioning session in. Use a fresh browser session for real login.
+                await provider.DisposeAsync();
+                provider = services.BuildServiceProvider();
+                var started = Stopwatch.GetTimestamp();
+                var login = await provider.GetRequiredService<IAccountServiceApi>()
+                    .LoginAsync(identity + "@example.test", password, admission);
+                if (!login.Success)
+                    throw new LoadRegistrationException("login:" + (login.Error?.ToString() ?? "Rejected"));
+                loginLatency.Record(Stopwatch.GetElapsedTime(started));
+            }
             return new(provider, index);
         }
         catch
@@ -512,6 +539,15 @@ internal sealed class LoadClient(ServiceProvider provider, int index) : IAsyncDi
             await connectionLifetime.CancelAsync();
             throw;
         }
+    }
+
+    public async Task LogoffAsync(CancellationToken ct)
+    {
+        if (connectionLifetime is not null)
+            await connectionLifetime.CancelAsync();
+        var result = await provider.GetRequiredService<IAccountServiceApi>().LogoffAsync(ct);
+        if (!result.Success)
+            throw new LoadRegistrationException(result.Error?.ToString() ?? "Rejected");
     }
 
     public async ValueTask DisposeAsync()
