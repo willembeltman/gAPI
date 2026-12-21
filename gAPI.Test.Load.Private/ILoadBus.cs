@@ -6,4 +6,5 @@ namespace gAPI.Test.Load.Private;
 public interface ILoadBus
 {
     Task<string> Echo(string runId, string payload, CancellationToken ct);
+    Task<string> EchoTimed(string runId, string payload, CancellationToken ct);
 }

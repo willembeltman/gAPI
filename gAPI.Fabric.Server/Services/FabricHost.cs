@@ -209,7 +209,8 @@ public sealed class FabricHost : IActor
         try
         {
             using var counter = new CountingDuplexStream(Stream);
-            using var writer = new BinaryWriter(counter);
+            // Flush each frame in the send loop; the host closes the socket on failure.
+            var writer = new BinaryWriter(new BufferedStream(counter, 16 * 1024));
 
             await Send_SynchronizeFabricIds_ToApiAsync(new SynchronizeFabricIdsDto(
                 Manager.FabricManagerId,

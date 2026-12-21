@@ -88,7 +88,9 @@ public sealed partial class BusFabricClient
                 Tcp.Connect(Host, Port);
                 Stream = Tcp.GetStream();
                 var connectionSocket = Tcp;
-                var writer = new BinaryWriter(Stream);
+                // The sender flushes each frame. Discard a failed frame's buffered tail
+                // when the socket closes instead of flushing it again via Dispose.
+                var writer = new BinaryWriter(new BufferedStream(Stream, 16 * 1024));
                 var reader = new BinaryReader(Stream);
 
                 var connectedCts = new CancellationTokenSource();
