@@ -30,6 +30,33 @@
         <Project Path="gAPI.Storage.Core/gAPI.Storage.Core.csproj" />
         <Project Path="gAPI.Storage.Server/gAPI.Storage.Server.csproj" />
     </Folder>
+    <Folder Name="/Tests/" />
+    <Folder Name="/Tests/CameraApp/">
+        <Project Path="gAPI.Test.CameraApiHost/gAPI.Test.CameraApi.csproj" />
+        <Project Path="gAPI.Test.CameraAppHost/gAPI.Test.CameraAppHost.csproj" />
+        <Project Path="gAPI.Test.CameraClient/gAPI.Test.CameraClient.csproj" />
+        <Project Path="gAPI.Test.CameraContracts/gAPI.Test.CameraContracts.csproj" />
+        <Project Path="gAPI.Test.LanCloudHost/gAPI.Test.CameraBus.csproj" />
+    </Folder>
+    <Folder Name="/Tests/Integration/">
+        <Project Path="gAPI.Test.Integration.AppHost/gAPI.Test.Integration.AppHost.csproj" />
+        <Project Path="gAPI.Test.Integration/gAPI.Test.Integration.csproj" />
+    </Folder>
+    <Folder Name="/Tests/Load/">
+        <Project Path="gAPI.Test.Load.AppHost/gAPI.Test.Load.AppHost.csproj" />
+        <Project Path="gAPI.Test.Load.Private/gAPI.Test.Load.Private.csproj" />
+        <Project Path="gAPI.Test.Load.Public/gAPI.Test.Load.Public.csproj" />
+        <Project Path="gAPI.Test.Load.Server/gAPI.Test.Load.Server.csproj" />
+        <Project Path="gAPI.Test.Load.Worker/gAPI.Test.Load.Worker.csproj" />
+        <Project Path="gAPI.Test.Load/gAPI.Test.Load.csproj" />
+    </Folder>
+    <Folder Name="/Tests/WssEndpoints/">
+        <Project Path="gAPI.Test.WssEndpoints.HomeContracts/gAPI.Test.WssEndpoints.HomeContracts.csproj" />
+        <Project Path="gAPI.Test.WssEndpoints.Http/gAPI.Test.WssEndpoints.Http.csproj" />
+        <Project Path="gAPI.Test.WssEndpoints.Integration/gAPI.Test.WssEndpoints.Integration.csproj" />
+        <Project Path="gAPI.Test.WssEndpoints.LanContracts/gAPI.Test.WssEndpoints.LanContracts.csproj" />
+        <Project Path="gAPI.Test.WssEndpoints.Legacy/gAPI.Test.WssEndpoints.Legacy.csproj" />
+    </Folder>
     <Project Path="gAPI.Example.ApiClient/gAPI.Example.ApiClient.csproj" />
     <Project Path="gAPI.Example.ApiServer/gAPI.Example.ApiServer.csproj" />
     <Project Path="gAPI.Example.Aspire/gAPI.Example.Aspire.csproj" />
@@ -42,24 +69,4 @@
     <Project Path="gAPI.Example.Storage/gAPI.Example.Storage.csproj" />
     <Project Path="gAPI.Example.WssClient/gAPI.Example.WssClient.csproj" />
     <Project Path="gAPI.Example.WssServer/gAPI.Example.WssServer.csproj" />
-    <Project Path="gAPI.Test.CameraApiHost/gAPI.Test.CameraApi.csproj" />
-    <Project Path="gAPI.Test.CameraAppHost/gAPI.Test.CameraAppHost.csproj" />
-    <Project Path="gAPI.Test.CameraClient/gAPI.Test.CameraClient.csproj" />
-    <Project Path="gAPI.Test.CameraContracts/gAPI.Test.CameraContracts.csproj" />
-    <Project Path="gAPI.Test.Integration.AppHost/gAPI.Test.Integration.AppHost.csproj" />
-    <Project Path="gAPI.Test.Integration/gAPI.Test.Integration.csproj" />
-    <Project Path="gAPI.Test.LanCloudHost/gAPI.Test.CameraBus.csproj" />
-    <Project Path="gAPI.Test.Load.AppHost/gAPI.Test.Load.AppHost.csproj" />
-    <Project Path="gAPI.Test.Load.Private/gAPI.Test.Load.Private.csproj" />
-    <Project Path="gAPI.Test.Load.Public/gAPI.Test.Load.Public.csproj" />
-    <Project Path="gAPI.Test.Load.Server/gAPI.Test.Load.Server.csproj" />
-    <Project Path="gAPI.Test.Load.Worker/gAPI.Test.Load.Worker.csproj" />
-    <Project Path="gAPI.Test.Load/gAPI.Test.Load.csproj" />
-    <Folder Name="/Tests/WssEndpoints/">
-        <Project Path="gAPI.Test.WssEndpoints.HomeContracts/gAPI.Test.WssEndpoints.HomeContracts.csproj" />
-        <Project Path="gAPI.Test.WssEndpoints.LanContracts/gAPI.Test.WssEndpoints.LanContracts.csproj" />
-        <Project Path="gAPI.Test.WssEndpoints.Integration/gAPI.Test.WssEndpoints.Integration.csproj" />
-        <Project Path="gAPI.Test.WssEndpoints.Http/gAPI.Test.WssEndpoints.Http.csproj" />
-        <Project Path="gAPI.Test.WssEndpoints.Legacy/gAPI.Test.WssEndpoints.Legacy.csproj" />
-    </Folder>
 </Solution>
