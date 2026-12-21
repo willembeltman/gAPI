@@ -1,0 +1,108 @@
+extern alias WssExampleClient;
+
+using System.Net;
+using System.Runtime.CompilerServices;
+using gAPI.Core.Client.Config;
+using gAPI.Core.Client.Interfaces;
+using gAPI.Core.Client.Wss;
+using gAPI.Core.Interfaces;
+using gAPI.Core.Server.Config;
+using gAPI.Core.Server.Fabric;
+using gAPI.Example.Shared.WssPublic;
+using gAPI.Generated;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using ExampleClient = WssExampleClient::gAPI.Generated;
+
+namespace gAPI.Test.WssWithoutFabric;
+
+public sealed class WssWithoutFabricTests
+{
+    [Fact]
+    public async Task StandaloneServer_CanAuthenticateInvokeStreamAndCallClientHub()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var ct = timeout.Token;
+
+        // Match the existing loopback fixtures: local HTTP uses development cookie policy.
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
+        builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0));
+        var serverConfig = new ServerConfig("http://localhost",
+            DefaultConnectionString: "wss-standalone-" + Guid.NewGuid().ToString("N"),
+            FabricConnectionString: null, UseMemoryDatabase: true);
+        AddAutoWssServerExtension.AddAutoWssServer(builder.Services, serverConfig);
+        AddAutoAuthServerExtension.AddAutoAuthServer(builder.Services, serverConfig);
+
+        await using var app = builder.Build();
+        MapAutoWssServerExtension.MapAutoWssServer(app);
+        MapAutoAuthServerExtension.MapAutoAuthServer(app);
+        await app.StartAsync(ct);
+
+        var fabric = app.Services.GetRequiredService<FabricClient>();
+        Assert.Null(fabric.Config.FabricConnectionString);
+        Assert.Null(app.Services.GetService<BusFabricClient>());
+
+        var endpoint = new Uri(app.Urls.Single());
+        var clientConfig = new ClientConfig(endpoint.GetLeftPart(UriPartial.Authority),
+            new UriBuilder(endpoint) { Scheme = "ws" }.Uri.GetLeftPart(UriPartial.Authority));
+        var services = new ServiceCollection().AddLogging();
+        ExampleClient.AddAutoAuthClientExtension.AddAutoAuthClient(services, clientConfig);
+        ExampleClient.AddAutoWssClientExtension.AddAutoWssClient(services, clientConfig);
+        await using var client = services.BuildServiceProvider();
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        var suffix = Guid.NewGuid().ToString("N");
+        const string password = "Local-example-only!42";
+        var registered = await client.GetRequiredService<IAccountServiceApi>()
+            .RegisterAsync("wss-" + suffix, suffix + "@example.test", password, password, ct);
+        Assert.True(registered.Success, $"Local test account registration failed: {registered.Error}");
+
+        var connection = Assert.IsAssignableFrom<WssClientConnection>(client.GetRequiredService<IWssClientConnection>());
+        connection.Start(lifetime.Token);
+        try
+        {
+            await connection.WaitForConnectionAsync(ct);
+            while (connection.ClientConnectionId.Value < 0)
+                await Task.Delay(20, ct);
+
+            Assert.Equal("Local", connection.FabricManagerId.Value);
+            Assert.Equal(-1, connection.FabricConnectionId.Value);
+
+            var api = client.GetRequiredService<IWssApi>();
+            Assert.False(string.IsNullOrWhiteSpace(await api.GetAuthenticatedUserId(ct)));
+            Assert.Equal(suffix, await api.InvokeTask(suffix, ct));
+
+            var received = new List<string>();
+            await foreach (var item in api.InvokeList("local stream", ct))
+                received.Add(item);
+            Assert.Equal(new[] { "1", "2", "3" }, received);
+
+            // The server calls the real generated hub proxy for the authenticated session.
+            var hub = new PongHub();
+            Assert.Single(await ((ExampleClient.IClientConnection)connection).SubscribeAsync(hub, ct));
+            api.Ping(suffix);
+            Assert.Equal(suffix, await hub.Received.Task.WaitAsync(TimeSpan.FromSeconds(6), ct));
+
+            Assert.False(fabric.IsConnected);
+        }
+        finally
+        {
+            await lifetime.CancelAsync();
+        }
+    }
+
+    private sealed class PongHub : IWssHub
+    {
+        public TaskCompletionSource<string> Received { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Pong(string value) => Received.TrySetResult(value);
+        public void Ping(string value) => throw new NotSupportedException();
+        public void SendAndForget(string message, CancellationToken ct) => throw new NotSupportedException();
+        public Task Send(string message, CancellationToken ct) => throw new NotSupportedException();
+        public Task SendWithList(IAsyncEnumerable<string> list, CancellationToken ct) => throw new NotSupportedException();
+        public IAsyncEnumerable<string> InvokeList(string message, CancellationToken ct) => throw new NotSupportedException();
+        public IAsyncEnumerable<string> InvokeListWithList(IAsyncEnumerable<string> list, CancellationToken ct) => throw new NotSupportedException();
+    }
+}
