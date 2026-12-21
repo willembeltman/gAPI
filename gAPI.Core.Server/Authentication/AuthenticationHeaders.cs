@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Extensions;
+using gAPI.Core.Extensions;
 using gAPI.Core.Ids;
 using Microsoft.AspNetCore.Http;
 using System.Net;
@@ -49,6 +49,7 @@ public class AuthenticationHeaders
     public void RemoveCookie()
     {
         CookieData = null;
+        CookieHash = null;
         CookieExpires = null;
         UpdateCookie = true;
     }
