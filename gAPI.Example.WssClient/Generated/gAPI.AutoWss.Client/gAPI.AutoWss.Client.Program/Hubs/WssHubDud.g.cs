@@ -53,4 +53,10 @@ public sealed class WssHubDud : IWssHub
     {
         throw new NotSupportedException("Hub broadcasting (Client-to-Client) is by design niet ondersteund op de client proxy.");
     }
+
+
+    public Task ReceiveNullableGuid(System.Guid? value, CancellationToken ct = default)
+    {
+        throw new NotSupportedException("Hub broadcasting (Client-to-Client) is by design niet ondersteund op de client proxy.");
+    }
 }

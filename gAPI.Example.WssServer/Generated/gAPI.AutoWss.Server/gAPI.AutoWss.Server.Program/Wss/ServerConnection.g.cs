@@ -11,6 +11,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
@@ -29,6 +30,8 @@ public class ServerConnection : WssServerConnection
     readonly FabricClient ___fabricClient;
 
     int ___maxBufferSize;
+    int ___maxBinaryItemBytes;
+    int ___binaryStreamChunkBytes;
 
     public ServerConfig ___config { get; }
 
@@ -45,6 +48,8 @@ public class ServerConnection : WssServerConnection
     {
         this.___config = serverConfig;
         this.___maxBufferSize = serverConfig.MaxPackageSize ?? 512 * 1024;
+        this.___maxBinaryItemBytes = serverConfig.MaxBinaryItemBytes;
+        this.___binaryStreamChunkBytes = serverConfig.BinaryStreamChunkBytes;
         this.___fabricClient = fabricClient;
         this.___authenticationService = authenticationService;
         this.WssApi = wssApi;
@@ -99,12 +104,28 @@ public class ServerConnection : WssServerConnection
             case "IWssApi":
                 switch (___sendRequest.Routing.MethodId.Value)
                 {
+                    case "SendNullableGuidToClient":
+                        if (___authenticationService.Result.Authenticated)
+                        {
+                            System.Guid? ___arg0 = PrimitivesSpanSerializer.ReadBoolean(___span, ref ___offset) == false ? null : GuidSerializer.ReadGuid(___span, ref ___offset, ___maxBufferSize);
+                            await IWssApi_SendNullableGuidToClient(
+                                ___sendRequest,
+                                ___arg0,
+                                ___timeoutCts.Token);
+                        }
+                        else
+                        {
+                            ___logger.LogWarning("Ongeautoriseerde SendRequest poging voor {Service}/{Method}", ___sendRequest.Routing.ServiceId.Value, ___sendRequest.Routing.MethodId.Value);
+                            throw new UnauthorizedAccessException("Niet geautoriseerd.");
+                        }
+                        return;
                     case "StartHubDisconnectProbe":
                         if (___authenticationService.Result.Authenticated)
                         {
+                            string ___arg0 = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                             await IWssApi_StartHubDisconnectProbe(
                                 ___sendRequest,
-                                StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize),
+                                ___arg0,
                                 ___timeoutCts.Token);
                         }
                         else
@@ -115,25 +136,28 @@ public class ServerConnection : WssServerConnection
                         return;
                     case "StartServerTests":
                         {
+                            double ___arg0 = PrimitivesSpanSerializer.ReadDouble(___span, ref ___offset);
                             await IWssApi_StartServerTests(
                                 ___sendRequest,
-                                PrimitivesSpanSerializer.ReadDouble(___span, ref ___offset),
+                                ___arg0,
                                 ___timeoutCts.Token);
                         }
                         return;
                     case "Send":
                         {
+                            string ___arg0 = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                             await IWssApi_Send(
                                 ___sendRequest,
-                                StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize),
+                                ___arg0,
                                 ___timeoutCts.Token);
                         }
                         return;
                     case "SendWithList":
                         {
+                            var ___arg0 = RegisterRemoteAsyncEnumerableArgument<string>(___sendRequest.Routing, 0, IWssApi_SendWithList_0_Deserializer, ___timeoutCts);
                             await IWssApi_SendWithList(
                                 ___sendRequest,
-                                RegisterRemoteAsyncEnumerableArgument<string>(___sendRequest.Routing, 0, IWssApi_SendWithList_0_Deserializer, ___timeoutCts),
+                                ___arg0,
                                 ___timeoutCts.Token);
                         }
                         return;
@@ -168,11 +192,30 @@ public class ServerConnection : WssServerConnection
                             ___logger.LogWarning("Ongeautoriseerde InvokeRequest poging voor {Service}/{Method}", ___invokeRequest.Routing.ServiceId.Value, ___invokeRequest.Routing.MethodId.Value);
                             throw new UnauthorizedAccessException("Niet geautoriseerd.");
                         }
+                    case "EchoNullableGuid":
+                        if (___authenticationService.Result.Authenticated)
+                        {
+                            System.Guid? ___arg0 = PrimitivesSpanSerializer.ReadBoolean(___span, ref ___offset) == false ? null : GuidSerializer.ReadGuid(___span, ref ___offset, ___maxBufferSize);
+                            await foreach (var ___packet in IWssApi_EchoNullableGuid(
+                                ___invokeRequest,
+                                ___arg0,
+                                ___timeoutCts.Token))
+                            {
+                                yield return ___packet;
+                            }
+                            yield break;
+                        }
+                        else
+                        {
+                            ___logger.LogWarning("Ongeautoriseerde InvokeRequest poging voor {Service}/{Method}", ___invokeRequest.Routing.ServiceId.Value, ___invokeRequest.Routing.MethodId.Value);
+                            throw new UnauthorizedAccessException("Niet geautoriseerd.");
+                        }
                     case "InvokeTask":
                         {
+                            string ___arg0 = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                             await foreach (var ___packet in IWssApi_InvokeTask(
                                 ___invokeRequest,
-                                StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize),
+                                ___arg0,
                                 ___timeoutCts.Token))
                             {
                                 yield return ___packet;
@@ -181,9 +224,10 @@ public class ServerConnection : WssServerConnection
                         }
                     case "InvokeTaskWithList":
                         {
+                            var ___arg0 = RegisterRemoteAsyncEnumerableArgument<string>(___invokeRequest.Routing, 0, IWssApi_InvokeTaskWithList_0_Deserializer, ___timeoutCts);
                             await foreach (var ___packet in IWssApi_InvokeTaskWithList(
                                 ___invokeRequest,
-                                RegisterRemoteAsyncEnumerableArgument<string>(___invokeRequest.Routing, 0, IWssApi_InvokeTaskWithList_0_Deserializer, ___timeoutCts),
+                                ___arg0,
                                 ___timeoutCts.Token))
                             {
                                 yield return ___packet;
@@ -192,9 +236,10 @@ public class ServerConnection : WssServerConnection
                         }
                     case "InvokeList":
                         {
+                            string ___arg0 = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
                             await foreach (var ___packet in IWssApi_InvokeList(
                                 ___invokeRequest,
-                                StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize),
+                                ___arg0,
                                 ___timeoutCts.Token))
                             {
                                 yield return ___packet;
@@ -203,9 +248,81 @@ public class ServerConnection : WssServerConnection
                         }
                     case "InvokeListWithList":
                         {
+                            var ___arg0 = RegisterRemoteAsyncEnumerableArgument<string>(___invokeRequest.Routing, 0, IWssApi_InvokeListWithList_0_Deserializer, ___timeoutCts);
                             await foreach (var ___packet in IWssApi_InvokeListWithList(
                                 ___invokeRequest,
-                                RegisterRemoteAsyncEnumerableArgument<string>(___invokeRequest.Routing, 0, IWssApi_InvokeListWithList_0_Deserializer, ___timeoutCts),
+                                ___arg0,
+                                ___timeoutCts.Token))
+                            {
+                                yield return ___packet;
+                            }
+                            yield break;
+                        }
+                    case "EchoBinaryItems":
+                        {
+                            var ___arg0 = global::gAPI.Core.Helpers.BinaryPayloadChunks.JoinItems(RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>(___invokeRequest.Routing, 0, global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts), ___maxBufferSize, ___maxBinaryItemBytes, cancellationToken: ___timeoutCts.Token);
+                            await foreach (var ___packet in IWssApi_EchoBinaryItems(
+                                ___invokeRequest,
+                                ___arg0,
+                                ___timeoutCts.Token))
+                            {
+                                yield return ___packet;
+                            }
+                            yield break;
+                        }
+                    case "EchoBytes":
+                    case "EchoBytes$binary-v1":
+                        {
+                            var ___largeBinary = ___invokeRequest.Routing.MethodId.Value == "EchoBytes$binary-v1";
+                            int ___arg0 = PrimitivesSpanSerializer.ReadInt32(___span, ref ___offset);
+                            byte[] ___arg1 = ___largeBinary ? default! : ByteArraySerializer.ReadByteArray(___span, ref ___offset, ___maxBufferSize);
+                            int ___arg2 = PrimitivesSpanSerializer.ReadInt32(___span, ref ___offset);
+                            if (___largeBinary)
+                                ___arg1 = await global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadSingle(
+                                    RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>(___invokeRequest.Routing, 1,
+                                        global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts),
+                                    ___maxBufferSize, ___maxBinaryItemBytes, ___timeoutCts.Token);
+                            await foreach (var ___packet in IWssApi_EchoBytes(
+                                ___invokeRequest,
+                                ___arg0,
+                                ___arg1,
+                                ___arg2,
+                                ___timeoutCts.Token))
+                            {
+                                yield return ___packet;
+                            }
+                            yield break;
+                        }
+                    case "CountStream":
+                        {
+                            var ___arg0 = new global::gAPI.Core.Helpers.BinaryReadStream(RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>(___invokeRequest.Routing, 0, global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts));
+                            await foreach (var ___packet in IWssApi_CountStream(
+                                ___invokeRequest,
+                                ___arg0,
+                                ___timeoutCts.Token))
+                            {
+                                yield return ___packet;
+                            }
+                            yield break;
+                        }
+                    case "DownloadStream":
+                        {
+                            int ___arg0 = PrimitivesSpanSerializer.ReadInt32(___span, ref ___offset);
+                            await foreach (var ___packet in IWssApi_DownloadStream(
+                                ___invokeRequest,
+                                ___arg0,
+                                ___timeoutCts.Token))
+                            {
+                                yield return ___packet;
+                            }
+                            yield break;
+                        }
+                    case "DownloadBytes":
+                        {
+                            int ___arg0 = PrimitivesSpanSerializer.ReadInt32(___span, ref ___offset);
+                            await foreach (var ___packet in IWssApi_DownloadBytes(
+                                ___invokeRequest,
+                                ___arg0,
                                 ___timeoutCts.Token))
                             {
                                 yield return ___packet;
@@ -255,6 +372,44 @@ public class ServerConnection : WssServerConnection
             ___buffer.Dispose();
             throw;
         }
+    }
+
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_EchoNullableGuid(InvokeRequestDto ___invokeRequest, System.Guid? value, [EnumeratorCancellation] CancellationToken ___ct)
+    {
+        var ___responseTaskResult = await WssApi.EchoNullableGuid(
+            value,
+            ___ct);
+
+        yield return IWssApi_EchoNullableGuid_Serializer(___responseTaskResult);
+    }
+    public global::gAPI.Core.Helpers.PooledBuffer IWssApi_EchoNullableGuid_Serializer(System.Guid? value)
+    {
+        var ___offset = 0;
+        
+        PrimitivesSpanSerializer.LengthBoolean(ref ___offset, value != null);
+        if (value != null)
+            GuidSerializer.GetMessageLength(ref ___offset, value.Value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            PrimitivesSpanSerializer.WriteBoolean(ref ___span, ref ___offset, value != null);
+            if (value != null)
+                GuidSerializer.WriteGuid(ref ___span, ref ___offset, value.Value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public Task IWssApi_SendNullableGuidToClient(SendRequestDto ___sendRequest, System.Guid? value, CancellationToken ___ct)
+    {
+        return WssApi.SendNullableGuidToClient(value, ___ct);
     }
 
     public Task IWssApi_StartHubDisconnectProbe(SendRequestDto ___sendRequest, string probeId, CancellationToken ___ct)
@@ -420,6 +575,147 @@ public class ServerConnection : WssServerConnection
         return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
 
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_EchoBinaryItems(InvokeRequestDto ___invokeRequest, IAsyncEnumerable<byte[]> values, [EnumeratorCancellation] CancellationToken ___ct)
+    {
+        var ___responseList = WssApi.EchoBinaryItems(
+            values,
+            ___ct);
+        await foreach (var response in ___responseList)
+        {
+            foreach (var packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(response, ___maxBufferSize, ___maxBinaryItemBytes))
+                yield return packet;
+        }
+    }
+    public global::gAPI.Core.Helpers.PooledBuffer IWssApi_EchoBinaryItems_Serializer(byte[] value)
+    {
+        var ___offset = 0;
+        
+        ByteArraySerializer.Length(ref ___offset, value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            ByteArraySerializer.Write(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+    public byte[] IWssApi_EchoBinaryItems_0_Deserializer(global::gAPI.Core.Helpers.PooledBuffer value)
+    {
+        var ___offset = 0;
+        var ___span = value.Span;
+        return ByteArraySerializer.ReadByteArray(___span, ref ___offset, ___maxBufferSize);
+    }
+
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_EchoBytes(InvokeRequestDto ___invokeRequest, int tag, byte[] value, int length, [EnumeratorCancellation] CancellationToken ___ct)
+    {
+        var ___responseTaskResult = await WssApi.EchoBytes(
+            tag,
+            value,
+            length,
+            ___ct);
+
+        foreach (var packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(___responseTaskResult, ___maxBufferSize, ___maxBinaryItemBytes))
+            yield return packet;
+    }
+    public global::gAPI.Core.Helpers.PooledBuffer IWssApi_EchoBytes_Serializer(byte[] value)
+    {
+        var ___offset = 0;
+        
+        ByteArraySerializer.Length(ref ___offset, value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            ByteArraySerializer.Write(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_CountStream(InvokeRequestDto ___invokeRequest, Stream source, [EnumeratorCancellation] CancellationToken ___ct)
+    {
+        await using var ___uploadScope0 = source;
+        var ___responseTaskResult = await WssApi.CountStream(
+            source,
+            ___ct);
+
+        yield return IWssApi_CountStream_Serializer(___responseTaskResult);
+    }
+    public global::gAPI.Core.Helpers.PooledBuffer IWssApi_CountStream_Serializer(long value)
+    {
+        var ___offset = 0;
+        
+        PrimitivesSpanSerializer.LengthInt64(ref ___offset, value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            PrimitivesSpanSerializer.WriteInt64(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_DownloadStream(InvokeRequestDto ___invokeRequest, int length, [EnumeratorCancellation] CancellationToken ___ct)
+    {
+        var ___responseTaskResult = await WssApi.DownloadStream(
+            length,
+            ___ct);
+
+        await using var stream = ___responseTaskResult;
+        await foreach (var packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadStream(stream, global::gAPI.Core.Helpers.BinaryPayloadChunks.StreamPacketBudget(___maxBufferSize, ___binaryStreamChunkBytes), ___ct))
+            yield return global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(packet.Span);
+    }
+
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_DownloadBytes(InvokeRequestDto ___invokeRequest, int length, [EnumeratorCancellation] CancellationToken ___ct)
+    {
+        var ___responseTaskResult = await WssApi.DownloadBytes(
+            length,
+            ___ct);
+
+        foreach (var packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(___responseTaskResult, ___maxBufferSize, ___maxBinaryItemBytes))
+            yield return packet;
+    }
+    public global::gAPI.Core.Helpers.PooledBuffer IWssApi_DownloadBytes_Serializer(byte[] value)
+    {
+        var ___offset = 0;
+        
+        ByteArraySerializer.Length(ref ___offset, value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            ByteArraySerializer.Write(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
     public void IWssApi_Ping(SendRequestDto ___sendRequest, string v, CancellationToken ___ct)
     {
         WssApi.Ping(v);
@@ -436,7 +732,8 @@ public class ServerConnection : WssServerConnection
             ___ct);
         await foreach (var response in ___responseList)
         {
-            yield return IWssApi_VideoFeedTest_Serializer(response);
+            foreach (var packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(response, ___maxBufferSize, ___maxBinaryItemBytes))
+                yield return packet;
         }
     }
     public global::gAPI.Core.Helpers.PooledBuffer IWssApi_VideoFeedTest_Serializer(ReadOnlyMemory<byte> value)

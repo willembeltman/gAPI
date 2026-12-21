@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
@@ -57,7 +58,7 @@ public sealed class WssApi(
             ___routing, 
             ___timeoutCts);
 
-        using var ___payload = ___GetAuthenticatedUserId_Serializer();
+        using var ___payload = ___GetAuthenticatedUserId_Serializer(false);
         
         
         string ___result = default!;
@@ -70,6 +71,7 @@ public sealed class WssApi(
                 ___timeoutCts,
                 ___timeoutCts.Token);
 
+            
             await foreach (var item in ___responses)
             {
                 using (item)
@@ -94,9 +96,166 @@ public sealed class WssApi(
 
         return ___result;
     }
-    private global::gAPI.Core.Helpers.PooledBuffer ___GetAuthenticatedUserId_Serializer()
+    private global::gAPI.Core.Helpers.PooledBuffer ___GetAuthenticatedUserId_Serializer(bool ___largeBinary)
     {
         return global::gAPI.Core.Helpers.PooledBuffer.Empty;
+    }
+
+    public async Task<System.Guid?> EchoNullableGuid(System.Guid? value,CancellationToken ct = default)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        var ___ct = ___timeoutCts.Token;
+
+        await ___clientConnection.WaitForConnectionAsync(___ct);
+
+        var ___routing = new RoutingDto(
+            ___clientConnection.FabricManagerId,
+            ___clientConnection.FabricConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new("EchoNullableGuid"),
+            true,
+            false,
+            ___timeOut.Value,
+            ___httpClient.UserId,
+            ___httpClient.SessionId
+        );
+        ___clientConnection.RegisterTimeout(
+            ___routing, 
+            ___timeoutCts);
+
+        using var ___payload = ___EchoNullableGuid_Serializer(false,
+            value);
+        
+        
+        System.Guid? ___result = default!;
+
+        try
+        {
+            var ___responses = ___clientConnection.Send_InvokeRequest_ToServerAsync(
+                ___routing,
+                ___payload,
+                ___timeoutCts,
+                ___timeoutCts.Token);
+
+            
+            await foreach (var item in ___responses)
+            {
+                using (item)
+                {
+                    if (___ct.IsCancellationRequested)
+                        throw new TaskCanceledException();
+                    
+                    ___timeoutCts.CancelAfter(___timeOut.Value);
+
+                    var ___offset = 0;
+                    var ___span = item.Span;
+                    ___result = PrimitivesSpanSerializer.ReadBoolean(___span, ref ___offset) == false ? null : GuidSerializer.ReadGuid(___span, ref ___offset, ___maxBufferSize);
+                }
+            }
+        }
+        finally
+        {
+            ___clientConnection.UnRegisterTimeout(
+                ___routing, 
+                ___timeoutCts);
+        }
+
+        return ___result;
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___EchoNullableGuid_Serializer(bool ___largeBinary, System.Guid? value)
+    {
+        var ___offset = 0;
+        PrimitivesSpanSerializer.LengthBoolean(ref ___offset, value != null);
+        if (value != null)
+            GuidSerializer.GetMessageLength(ref ___offset, value.Value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            PrimitivesSpanSerializer.WriteBoolean(ref ___span, ref ___offset, value != null);
+            if (value != null)
+                GuidSerializer.WriteGuid(ref ___span, ref ___offset, value.Value);
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public async Task SendNullableGuidToClient(System.Guid? value, CancellationToken ct = default)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        var ___ct = ___timeoutCts.Token;
+
+        await ___clientConnection.WaitForConnectionAsync(___ct);
+
+        var ___routing = new RoutingDto(
+            ___clientConnection.FabricManagerId,
+            ___clientConnection.FabricConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new("SendNullableGuidToClient"),
+            true,
+            false,
+            ___timeOut.Value,
+            ___httpClient.UserId,
+            ___httpClient.SessionId
+        );
+        ___clientConnection.RegisterTimeout(
+            ___routing, 
+            ___timeoutCts);
+
+        using var ___payload = ___SendNullableGuidToClient_Serializer(false,
+            value);
+        
+        
+        try
+        {
+            await ___clientConnection.Send_SendRequest_ToServerAsync(
+                ___routing,
+                ___payload,
+                ___timeoutCts);
+        }
+        finally
+        {
+            ___clientConnection.UnRegisterTimeout(
+                ___routing, 
+                ___timeoutCts);
+        }
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___SendNullableGuidToClient_Serializer(bool ___largeBinary, System.Guid? value)
+    {
+        var ___offset = 0;
+        PrimitivesSpanSerializer.LengthBoolean(ref ___offset, value != null);
+        if (value != null)
+            GuidSerializer.GetMessageLength(ref ___offset, value.Value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            PrimitivesSpanSerializer.WriteBoolean(ref ___span, ref ___offset, value != null);
+            if (value != null)
+                GuidSerializer.WriteGuid(ref ___span, ref ___offset, value.Value);
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
     public async Task StartHubDisconnectProbe(string probeId, CancellationToken ct = default)
@@ -123,7 +282,7 @@ public sealed class WssApi(
             ___routing, 
             ___timeoutCts);
 
-        using var ___payload = ___StartHubDisconnectProbe_Serializer(
+        using var ___payload = ___StartHubDisconnectProbe_Serializer(false,
             probeId);
         
         
@@ -141,7 +300,7 @@ public sealed class WssApi(
                 ___timeoutCts);
         }
     }
-    private global::gAPI.Core.Helpers.PooledBuffer ___StartHubDisconnectProbe_Serializer(string probeId)
+    private global::gAPI.Core.Helpers.PooledBuffer ___StartHubDisconnectProbe_Serializer(bool ___largeBinary, string probeId)
     {
         var ___offset = 0;
         StringSerializer.LengthString(ref ___offset, probeId);
@@ -187,7 +346,7 @@ public sealed class WssApi(
             ___routing, 
             ___timeoutCts);
 
-        using var ___payload = ___StartServerTests_Serializer(
+        using var ___payload = ___StartServerTests_Serializer(false,
             time);
         
         
@@ -205,7 +364,7 @@ public sealed class WssApi(
                 ___timeoutCts);
         }
     }
-    private global::gAPI.Core.Helpers.PooledBuffer ___StartServerTests_Serializer(double time)
+    private global::gAPI.Core.Helpers.PooledBuffer ___StartServerTests_Serializer(bool ___largeBinary, double time)
     {
         var ___offset = 0;
         PrimitivesSpanSerializer.LengthDouble(ref ___offset, time);
@@ -257,6 +416,7 @@ public sealed class WssApi(
             try
             {
                 using var ___payload = ___SendAndForget_Serializer(
+                    false,
                     message);
             
                 await ___clientConnection.Send_FireAndForget_ToServerAsync(
@@ -284,7 +444,7 @@ public sealed class WssApi(
             ___Logger.LogError(ex, "Fout opgevangen in gegenereerde server async void methode voor SendAndForget");
         }
     }
-    private global::gAPI.Core.Helpers.PooledBuffer ___SendAndForget_Serializer(string message)
+    private global::gAPI.Core.Helpers.PooledBuffer ___SendAndForget_Serializer(bool ___largeBinary, string message)
     {
         var ___offset = 0;
         StringSerializer.LengthString(ref ___offset, message);
@@ -330,7 +490,7 @@ public sealed class WssApi(
             ___routing, 
             ___timeoutCts);
 
-        using var ___payload = ___Send_Serializer(
+        using var ___payload = ___Send_Serializer(false,
             message);
         
         
@@ -348,7 +508,7 @@ public sealed class WssApi(
                 ___timeoutCts);
         }
     }
-    private global::gAPI.Core.Helpers.PooledBuffer ___Send_Serializer(string message)
+    private global::gAPI.Core.Helpers.PooledBuffer ___Send_Serializer(bool ___largeBinary, string message)
     {
         var ___offset = 0;
         StringSerializer.LengthString(ref ___offset, message);
@@ -394,13 +554,12 @@ public sealed class WssApi(
             ___routing, 
             ___timeoutCts);
 
-        using var ___payload = ___SendWithList_Serializer();
+        using var ___payload = ___SendWithList_Serializer(false);
         
         ___clientConnection.RegisterAsyncEnumerableArgument(
             ___routing, 
             0, 
-            list, 
-            ___SendWithList_0_Serializer, 
+            list, ___SendWithList_0_Serializer,
             ___timeoutCts);
         
         try
@@ -420,7 +579,7 @@ public sealed class WssApi(
                 ___timeoutCts);
         }
     }
-    private global::gAPI.Core.Helpers.PooledBuffer ___SendWithList_Serializer()
+    private global::gAPI.Core.Helpers.PooledBuffer ___SendWithList_Serializer(bool ___largeBinary)
     {
         return global::gAPI.Core.Helpers.PooledBuffer.Empty;
     }
@@ -469,7 +628,7 @@ public sealed class WssApi(
             ___routing, 
             ___timeoutCts);
 
-        using var ___payload = ___InvokeTask_Serializer(
+        using var ___payload = ___InvokeTask_Serializer(false,
             name);
         
         
@@ -483,6 +642,7 @@ public sealed class WssApi(
                 ___timeoutCts,
                 ___timeoutCts.Token);
 
+            
             await foreach (var item in ___responses)
             {
                 using (item)
@@ -507,7 +667,7 @@ public sealed class WssApi(
 
         return ___result;
     }
-    private global::gAPI.Core.Helpers.PooledBuffer ___InvokeTask_Serializer(string name)
+    private global::gAPI.Core.Helpers.PooledBuffer ___InvokeTask_Serializer(bool ___largeBinary, string name)
     {
         var ___offset = 0;
         StringSerializer.LengthString(ref ___offset, name);
@@ -553,13 +713,12 @@ public sealed class WssApi(
             ___routing, 
             ___timeoutCts);
 
-        using var ___payload = ___InvokeTaskWithList_Serializer();
+        using var ___payload = ___InvokeTaskWithList_Serializer(false);
         
         ___clientConnection.RegisterAsyncEnumerableArgument(
             ___routing, 
             0,
-            list, 
-            ___InvokeTaskWithList_0_Serializer, 
+            list, ___InvokeTaskWithList_0_Serializer,
             ___timeoutCts);
         
         string ___result = default!;
@@ -572,6 +731,7 @@ public sealed class WssApi(
                 ___timeoutCts,
                 ___timeoutCts.Token);
 
+            
             await foreach (var item in ___responses)
             {
                 using (item)
@@ -599,7 +759,7 @@ public sealed class WssApi(
 
         return ___result;
     }
-    private global::gAPI.Core.Helpers.PooledBuffer ___InvokeTaskWithList_Serializer()
+    private global::gAPI.Core.Helpers.PooledBuffer ___InvokeTaskWithList_Serializer(bool ___largeBinary)
     {
         return global::gAPI.Core.Helpers.PooledBuffer.Empty;
     }
@@ -649,7 +809,7 @@ public sealed class WssApi(
             ___routing, 
             ___timeoutCts);
 
-        using var ___payload = ___InvokeList_Serializer(
+        using var ___payload = ___InvokeList_Serializer(false,
             name);
         
         
@@ -661,6 +821,7 @@ public sealed class WssApi(
                 ___timeoutCts,
                 ___timeoutCts.Token);
 
+            
             await foreach (var item in ___responses)
             {
                 if (___ct.IsCancellationRequested)
@@ -688,7 +849,7 @@ public sealed class WssApi(
                 ___timeoutCts);
         }
     }
-    private global::gAPI.Core.Helpers.PooledBuffer ___InvokeList_Serializer(string name)
+    private global::gAPI.Core.Helpers.PooledBuffer ___InvokeList_Serializer(bool ___largeBinary, string name)
     {
         var ___offset = 0;
         StringSerializer.LengthString(ref ___offset, name);
@@ -735,13 +896,12 @@ public sealed class WssApi(
             ___routing, 
             ___timeoutCts);
 
-        using var ___payload = ___InvokeListWithList_Serializer();
+        using var ___payload = ___InvokeListWithList_Serializer(false);
         
         ___clientConnection.RegisterAsyncEnumerableArgument(
             ___routing, 
             0, 
-            list, 
-            ___InvokeListWithList_0_Serializer, 
+            list, ___InvokeListWithList_0_Serializer,
             ___timeoutCts);
         
         try
@@ -752,6 +912,7 @@ public sealed class WssApi(
                 ___timeoutCts,
                 ___timeoutCts.Token);
 
+            
             await foreach (var item in ___responses)
             {
                 if (___ct.IsCancellationRequested)
@@ -782,7 +943,7 @@ public sealed class WssApi(
                 ___timeoutCts);
         }
     }
-    private global::gAPI.Core.Helpers.PooledBuffer ___InvokeListWithList_Serializer()
+    private global::gAPI.Core.Helpers.PooledBuffer ___InvokeListWithList_Serializer(bool ___largeBinary)
     {
         return global::gAPI.Core.Helpers.PooledBuffer.Empty;
     }
@@ -798,6 +959,419 @@ public sealed class WssApi(
             ___offset = 0;
             
             StringSerializer.WriteString(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public async IAsyncEnumerable<byte[]> EchoBinaryItems(IAsyncEnumerable<byte[]> values, [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        ___timeoutCts.CancelAfter(___timeOut.Value);
+        var ___ct = ___timeoutCts.Token;
+
+        await ___clientConnection.WaitForConnectionAsync(___ct);
+
+        var ___routing = new RoutingDto(
+            ___clientConnection.FabricManagerId,
+            ___clientConnection.FabricConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new("EchoBinaryItems"),
+            false,
+            false,
+            ___timeOut.Value,
+            ___httpClient.UserId,
+            ___httpClient.SessionId
+        );
+        ___clientConnection.RegisterTimeout(
+            ___routing, 
+            ___timeoutCts);
+
+        using var ___payload = ___EchoBinaryItems_Serializer(false);
+        
+        ___clientConnection.RegisterAsyncEnumerableArgument(
+            ___routing, 
+            0, 
+            global::gAPI.Core.Helpers.BinaryPayloadChunks.EncodeItems(values, ___binary => ___binary, ___maxBufferSize, ___clientConnection.Config.MaxBinaryItemBytes, ___ct), ___chunk => global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(___chunk.Span),
+            ___timeoutCts);
+        
+        try
+        {
+            var ___responses = ___clientConnection.Send_InvokeRequest_ToServerAsync(
+                ___routing,
+                ___payload,
+                ___timeoutCts,
+                ___timeoutCts.Token);
+
+            
+            await foreach (var ___binaryItem in global::gAPI.Core.Helpers.BinaryPayloadChunks.JoinPooledItems(___responses, ___maxBufferSize, ___clientConnection.Config.MaxBinaryItemBytes, ___ct))
+            {
+                ___timeoutCts.CancelAfter(___timeOut.Value);
+                yield return ___binaryItem;
+            }
+        }
+        finally
+        {
+            await ___clientConnection.UnRegisterAsyncEnumerableArgument(
+                ___routing, 
+                0);
+            ___clientConnection.UnRegisterTimeout(
+                ___routing, 
+                ___timeoutCts);
+        }
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___EchoBinaryItems_Serializer(bool ___largeBinary)
+    {
+        return global::gAPI.Core.Helpers.PooledBuffer.Empty;
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___EchoBinaryItems_0_Serializer(byte[] value)
+    {
+        var ___offset = 0;
+        
+        ByteArraySerializer.Length(ref ___offset, value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            ByteArraySerializer.Write(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public async Task<byte[]> EchoBytes(int tag,byte[] value,int length,CancellationToken ct = default)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        var ___ct = ___timeoutCts.Token;
+
+        await ___clientConnection.WaitForConnectionAsync(___ct);
+        global::gAPI.Core.Helpers.BinaryPayloadChunks.EnsureItemSize(value.Length, ___clientConnection.Config.MaxBinaryItemBytes);
+        
+        var ___largeBinary = (long)value.Length + sizeof(int) > global::gAPI.Core.Helpers.BinaryPayloadChunks.PacketBudget(___maxBufferSize);
+
+        var ___routing = new RoutingDto(
+            ___clientConnection.FabricManagerId,
+            ___clientConnection.FabricConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new(___largeBinary ? "EchoBytes$binary-v1" : "EchoBytes"),
+            false,
+            false,
+            ___timeOut.Value,
+            ___httpClient.UserId,
+            ___httpClient.SessionId
+        );
+        ___clientConnection.RegisterTimeout(
+            ___routing, 
+            ___timeoutCts);
+
+        using var ___payload = ___EchoBytes_Serializer(___largeBinary,
+            tag,
+            value,
+            length);
+        
+        if (___largeBinary)
+            ___clientConnection.RegisterAsyncEnumerableArgument(
+                ___routing, 1,
+                global::gAPI.Core.Helpers.BinaryPayloadChunks.EncodeSingle(value, ___maxBufferSize, ___clientConnection.Config.MaxBinaryItemBytes, ___ct),
+                value => global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(value.Span), ___timeoutCts);
+        
+        byte[] ___result = default!;
+
+        try
+        {
+            var ___responses = ___clientConnection.Send_InvokeRequest_ToServerAsync(
+                ___routing,
+                ___payload,
+                ___timeoutCts,
+                ___timeoutCts.Token);
+
+            
+            await foreach (var ___binaryItem in global::gAPI.Core.Helpers.BinaryPayloadChunks.JoinPooledItems(___responses, ___maxBufferSize, ___clientConnection.Config.MaxBinaryItemBytes, ___ct))
+            {
+                ___timeoutCts.CancelAfter(___timeOut.Value);
+                ___result = ___binaryItem;
+            }
+        }
+        finally
+        {
+            if (___largeBinary)
+                await ___clientConnection.UnRegisterAsyncEnumerableArgument(___routing, 1);
+            ___clientConnection.UnRegisterTimeout(
+                ___routing, 
+                ___timeoutCts);
+        }
+
+        return ___result;
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___EchoBytes_Serializer(bool ___largeBinary, int tag, byte[] value, int length)
+    {
+        var ___offset = 0;
+        PrimitivesSpanSerializer.LengthInt32(ref ___offset, tag);
+        if (!___largeBinary)
+        {
+        ByteArraySerializer.Length(ref ___offset, value);
+        }
+        PrimitivesSpanSerializer.LengthInt32(ref ___offset, length);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            PrimitivesSpanSerializer.WriteInt32(ref ___span, ref ___offset, tag);
+            if (!___largeBinary)
+            {
+            ByteArraySerializer.Write(ref ___span, ref ___offset, value);
+            }
+            PrimitivesSpanSerializer.WriteInt32(ref ___span, ref ___offset, length);
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public async Task<long> CountStream(Stream source,CancellationToken ct = default)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        var ___ct = ___timeoutCts.Token;
+
+        await ___clientConnection.WaitForConnectionAsync(___ct);
+
+        var ___routing = new RoutingDto(
+            ___clientConnection.FabricManagerId,
+            ___clientConnection.FabricConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new("CountStream"),
+            false,
+            false,
+            ___timeOut.Value,
+            ___httpClient.UserId,
+            ___httpClient.SessionId
+        );
+        ___clientConnection.RegisterTimeout(
+            ___routing, 
+            ___timeoutCts);
+
+        using var ___payload = ___CountStream_Serializer(false);
+        
+        ___clientConnection.RegisterAsyncEnumerableArgument(
+            ___routing, 
+            0,
+            global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadStream(source, global::gAPI.Core.Helpers.BinaryPayloadChunks.StreamPacketBudget(___maxBufferSize, ___clientConnection.Config.BinaryStreamChunkBytes), ___ct), ___chunk => global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(___chunk.Span),
+            ___timeoutCts);
+        
+        long ___result = default!;
+
+        try
+        {
+            var ___responses = ___clientConnection.Send_InvokeRequest_ToServerAsync(
+                ___routing,
+                ___payload,
+                ___timeoutCts,
+                ___timeoutCts.Token);
+
+            
+            await foreach (var item in ___responses)
+            {
+                using (item)
+                {
+                    if (___ct.IsCancellationRequested)
+                        throw new TaskCanceledException();
+                    
+                    ___timeoutCts.CancelAfter(___timeOut.Value);
+
+                    var ___offset = 0;
+                    var ___span = item.Span;
+                    ___result = PrimitivesSpanSerializer.ReadInt64(___span, ref ___offset);
+                }
+            }
+        }
+        finally
+        {
+            await ___clientConnection.UnRegisterAsyncEnumerableArgument(
+                ___routing, 
+                0);
+            ___clientConnection.UnRegisterTimeout(
+                ___routing, 
+                ___timeoutCts);
+        }
+
+        return ___result;
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___CountStream_Serializer(bool ___largeBinary)
+    {
+        return global::gAPI.Core.Helpers.PooledBuffer.Empty;
+    }
+
+    public global::System.Threading.Tasks.Task<global::System.IO.Stream> DownloadStream(int length, CancellationToken ct = default)
+    {
+        return global::System.Threading.Tasks.Task.FromResult<global::System.IO.Stream>(
+            new global::gAPI.Core.Helpers.BinaryReadStream(___ReadDownloadStreamStream(length, ct)));
+    }
+    private async IAsyncEnumerable<global::System.ReadOnlyMemory<byte>> ___ReadDownloadStreamStream(int length, [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        ___timeoutCts.CancelAfter(___timeOut.Value);
+        var ___ct = ___timeoutCts.Token;
+
+        await ___clientConnection.WaitForConnectionAsync(___ct);
+
+        var ___routing = new RoutingDto(
+            ___clientConnection.FabricManagerId,
+            ___clientConnection.FabricConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new("DownloadStream"),
+            false,
+            false,
+            ___timeOut.Value,
+            ___httpClient.UserId,
+            ___httpClient.SessionId
+        );
+        ___clientConnection.RegisterTimeout(
+            ___routing, 
+            ___timeoutCts);
+
+        using var ___payload = ___DownloadStream_Serializer(false,
+            length);
+        
+        
+        try
+        {
+            var ___responses = ___clientConnection.Send_InvokeRequest_ToServerAsync(
+                ___routing,
+                ___payload,
+                ___timeoutCts,
+                ___timeoutCts.Token);
+
+            
+            await foreach (var item in ___responses.WithCancellation(___ct))
+            {
+                using (item)
+                {
+                    ___timeoutCts.CancelAfter(___timeOut.Value);
+                    yield return item.ReadOnlyMemory;
+                }
+            }
+        }
+        finally
+        {
+            ___clientConnection.UnRegisterTimeout(
+                ___routing, 
+                ___timeoutCts);
+        }
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___DownloadStream_Serializer(bool ___largeBinary, int length)
+    {
+        var ___offset = 0;
+        PrimitivesSpanSerializer.LengthInt32(ref ___offset, length);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            PrimitivesSpanSerializer.WriteInt32(ref ___span, ref ___offset, length);
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public async Task<byte[]> DownloadBytes(int length,CancellationToken ct = default)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        var ___ct = ___timeoutCts.Token;
+
+        await ___clientConnection.WaitForConnectionAsync(___ct);
+
+        var ___routing = new RoutingDto(
+            ___clientConnection.FabricManagerId,
+            ___clientConnection.FabricConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new("DownloadBytes"),
+            false,
+            false,
+            ___timeOut.Value,
+            ___httpClient.UserId,
+            ___httpClient.SessionId
+        );
+        ___clientConnection.RegisterTimeout(
+            ___routing, 
+            ___timeoutCts);
+
+        using var ___payload = ___DownloadBytes_Serializer(false,
+            length);
+        
+        
+        byte[] ___result = default!;
+
+        try
+        {
+            var ___responses = ___clientConnection.Send_InvokeRequest_ToServerAsync(
+                ___routing,
+                ___payload,
+                ___timeoutCts,
+                ___timeoutCts.Token);
+
+            
+            await foreach (var ___binaryItem in global::gAPI.Core.Helpers.BinaryPayloadChunks.JoinPooledItems(___responses, ___maxBufferSize, ___clientConnection.Config.MaxBinaryItemBytes, ___ct))
+            {
+                ___timeoutCts.CancelAfter(___timeOut.Value);
+                ___result = ___binaryItem;
+            }
+        }
+        finally
+        {
+            ___clientConnection.UnRegisterTimeout(
+                ___routing, 
+                ___timeoutCts);
+        }
+
+        return ___result;
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___DownloadBytes_Serializer(bool ___largeBinary, int length)
+    {
+        var ___offset = 0;
+        PrimitivesSpanSerializer.LengthInt32(ref ___offset, length);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            PrimitivesSpanSerializer.WriteInt32(ref ___span, ref ___offset, length);
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
             return ___buffer;
         }
         catch
@@ -837,6 +1411,7 @@ public sealed class WssApi(
             try
             {
                 using var ___payload = ___Ping_Serializer(
+                    false,
                     v);
             
                 await ___clientConnection.Send_FireAndForget_ToServerAsync(
@@ -864,7 +1439,7 @@ public sealed class WssApi(
             ___Logger.LogError(ex, "Fout opgevangen in gegenereerde server async void methode voor Ping");
         }
     }
-    private global::gAPI.Core.Helpers.PooledBuffer ___Ping_Serializer(string v)
+    private global::gAPI.Core.Helpers.PooledBuffer ___Ping_Serializer(bool ___largeBinary, string v)
     {
         var ___offset = 0;
         StringSerializer.LengthString(ref ___offset, v);
@@ -916,6 +1491,7 @@ public sealed class WssApi(
             try
             {
                 using var ___payload = ___Pong_Serializer(
+                    false,
                     v);
             
                 await ___clientConnection.Send_FireAndForget_ToServerAsync(
@@ -943,7 +1519,7 @@ public sealed class WssApi(
             ___Logger.LogError(ex, "Fout opgevangen in gegenereerde server async void methode voor Pong");
         }
     }
-    private global::gAPI.Core.Helpers.PooledBuffer ___Pong_Serializer(string v)
+    private global::gAPI.Core.Helpers.PooledBuffer ___Pong_Serializer(bool ___largeBinary, string v)
     {
         var ___offset = 0;
         StringSerializer.LengthString(ref ___offset, v);
@@ -990,7 +1566,7 @@ public sealed class WssApi(
             ___routing, 
             ___timeoutCts);
 
-        using var ___payload = ___VideoFeedTest_Serializer();
+        using var ___payload = ___VideoFeedTest_Serializer(false);
         
         
         try
@@ -1001,24 +1577,11 @@ public sealed class WssApi(
                 ___timeoutCts,
                 ___timeoutCts.Token);
 
-            await foreach (var item in ___responses)
+            
+            await foreach (var ___binaryItem in global::gAPI.Core.Helpers.BinaryPayloadChunks.JoinPooledItems(___responses, ___maxBufferSize, ___clientConnection.Config.MaxBinaryItemBytes, ___ct))
             {
-                if (___ct.IsCancellationRequested)
-                {
-                    item.Dispose();
-                    yield break;
-                }
-                
                 ___timeoutCts.CancelAfter(___timeOut.Value);
-
-                ReadOnlyMemory<byte> ___result;
-                using (item)
-                {
-                    var ___offset = 0;
-                    var ___span = item.Span;
-                    ___result = ReadOnlyMemory_ByteSerializers.ReadByteReadOnlyMemory(___span, ref ___offset, ___maxBufferSize);
-                }
-                yield return ___result;
+                yield return ___binaryItem;
             }
         }
         finally
@@ -1028,7 +1591,7 @@ public sealed class WssApi(
                 ___timeoutCts);
         }
     }
-    private global::gAPI.Core.Helpers.PooledBuffer ___VideoFeedTest_Serializer()
+    private global::gAPI.Core.Helpers.PooledBuffer ___VideoFeedTest_Serializer(bool ___largeBinary)
     {
         return global::gAPI.Core.Helpers.PooledBuffer.Empty;
     }
