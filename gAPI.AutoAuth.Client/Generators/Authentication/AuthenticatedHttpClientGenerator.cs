@@ -262,6 +262,26 @@ public class {Name}(
             throw;
         }}
     }}
+    public async Task<HttpResponseMessage> OpenBinaryResponseAsync(HttpMethod method, string url, HttpContent? content, bool acceptBinary, CancellationToken ct)
+    {{
+        using var request = CreateRequest(method, url);
+        request.Content = content;
+        if (acceptBinary)
+            request.Headers.Accept.ParseAdd(global::gAPI.Core.Helpers.HttpBinaryBody.MediaType);
+        global::gAPI.Core.Client.Sse.ApiInputStreams.EnableResponseStreaming(request);
+        var response = await HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        try
+        {{
+            await TryUpdateStateAsync(response, ct);
+            return response;
+        }}
+        catch
+        {{
+            response.Dispose();
+            throw;
+        }}
+    }}
+    public int MaxBinaryItemBytes => clientConfig.MaxBinaryItemBytes;
     public async Task<HttpResponseMessage> PutAsync(string url, MultipartFormDataContent content, CancellationToken ct)
     {{
         using var request = CreateRequest(HttpMethod.Put, url);

@@ -51,6 +51,27 @@ public sealed class ApiInputStreamCall : IDisposable
         }
     }
 
+    public IAsyncEnumerable<byte[]> ReadBinary(int index, bool segmented, int maxBytes, CancellationToken ct) =>
+        segmented
+            ? BinaryPayloadChunks.JoinItems(Read<ReadOnlyMemory<byte>>(index, ct),
+                BinaryPayloadChunks.DefaultSsePackageBudget, maxBytes, ct)
+            : Read<byte[]>(index, ct);
+
+    public async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadBinaryMemory(int index, bool segmented, int maxBytes,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        if (segmented)
+        {
+            await foreach (var item in ReadBinary(index, true, maxBytes, ct).WithCancellation(ct))
+                yield return item;
+        }
+        else
+        {
+            await foreach (var item in Read<ReadOnlyMemory<byte>>(index, ct).WithCancellation(ct))
+                yield return item;
+        }
+    }
+
     public void Dispose()
     {
         timeout.Cancel();

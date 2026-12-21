@@ -1,4 +1,4 @@
-﻿using gAPI.AutoApi.Server.Generators.Hubs;
+using gAPI.AutoApi.Server.Generators.Hubs;
 using gAPI.AutoApi.Server.Generators.Sse;
 using gAPI.AutoApi.Server.Models;
 using System.Collections.Generic;
@@ -94,6 +94,12 @@ public class AddAutoApiServerExtension_Generator : BaseGenerator
             Reg(api);
             Reg(api.Interface);
             Reg(api.Interface.Service);
+            if (api.Interface.Service is { } implementation &&
+                api.Interface.FullName != "gAPI.Core.Interfaces.IAccountServiceApi")
+            {
+                Reg("Microsoft.Extensions.DependencyInjection.Extensions");
+                propertiesCode += $"        services.TryAddScoped<{api.Interface.Name}, {implementation.Name}>();\r\n";
+            }
             foreach (var method in api.Interface.Methods)
             {
                 RegRecursive(method.ResponseType);

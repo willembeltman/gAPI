@@ -7,6 +7,8 @@ namespace gAPI.Core.Helpers;
 public static class BinaryPayloadChunks
 {
     public const int DefaultMaxItemBytes = 64 * 1024 * 1024;
+    // SSE adds its own envelope (and may encode the bytes); stay well below the transport limit.
+    public const int DefaultSsePackageBudget = 32 * 1024;
     public const int DefaultStreamChunkBytes = 511 * 1024;
     private const int LengthBytes = sizeof(int);
 

@@ -84,12 +84,84 @@ public sealed class AutoApiStreamingTests(AutoBusFabricFixture fixture)
             }
         });
 
-    private async Task RunWithClientAsync(Func<IApiApi, CancellationToken, Task> test)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task BinaryBodiesAndTypedItems_RoundTrip(bool minimal)
+        => RunWithServicesAsync(async (services, ct) =>
+        {
+            var api = minimal
+                ? new BinaryCalls(services.GetRequiredService<IBinaryMinimalApi>())
+                : new BinaryCalls(services.GetRequiredService<IBinaryControllerApi>());
+            var bytes = Enumerable.Range(0, 1_100_000).Select(i => (byte)i).ToArray();
+            Assert.Equal(bytes, await api.EchoBytes(bytes, ct));
+            Assert.Empty(await api.EchoBytes([], ct));
+            Assert.Equal(bytes, (await api.EchoForm("form", bytes, ct)).ToArray());
+            using var upload = new MemoryStream(bytes, writable: false);
+            Assert.Equal(bytes.LongLength, await api.CountStream(upload, ct));
+            Assert.True(upload.CanRead);
+            upload.Position = 0;
+            Assert.Equal(bytes.LongLength, await api.CountTaggedStream("stream", upload, ct));
+            Assert.True(upload.CanRead);
+            await Assert.ThrowsAsync<InvalidDataException>(() => api.EchoBytes(new byte[2 * 1024 * 1024 + 1], ct));
+
+            await using (var download = await api.OpenDownload(false, ct))
+            {
+                using var output = new MemoryStream();
+                await download.CopyToAsync(output, ct);
+                Assert.Equal(new byte[] { 0, 17, 255 }, output.ToArray());
+            }
+
+            var items = new List<byte[]>();
+            await foreach (var item in api.EchoItems(Items(), ct))
+                items.Add(item);
+            Assert.Equal(3, items.Count);
+            Assert.Empty(items[0]);
+            Assert.Equal(bytes, items[1]);
+            Assert.Equal(new byte[] { 11, 12 }, items[2]);
+
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                deadline.CancelAfter(TimeSpan.FromSeconds(8));
+                await using var partial = await api.OpenDownload(true, deadline.Token);
+                var prefix = new byte[16];
+                await partial.ReadExactlyAsync(prefix, deadline.Token);
+                Assert.Equal(new byte[16], prefix);
+            }
+            Assert.Equal(new byte[] { 1, 2 }, await api.EchoBytes([1, 2], ct));
+
+            async IAsyncEnumerable<byte[]> Items()
+            {
+                yield return [];
+                await Task.Yield();
+                yield return bytes;
+                yield return [11, 12];
+            }
+        });
+
+    private sealed record BinaryCalls(
+        Func<byte[], CancellationToken, Task<byte[]>> EchoBytes,
+        Func<string, ReadOnlyMemory<byte>, CancellationToken, Task<ReadOnlyMemory<byte>>> EchoForm,
+        Func<Stream, CancellationToken, Task<long>> CountStream,
+        Func<string, Stream, CancellationToken, Task<long>> CountTaggedStream,
+        Func<bool, CancellationToken, Task<Stream>> OpenDownload,
+        Func<IAsyncEnumerable<byte[]>, CancellationToken, IAsyncEnumerable<byte[]>> EchoItems)
+    {
+        public BinaryCalls(IBinaryControllerApi api)
+            : this(api.EchoBytes, api.EchoForm, api.CountStream, api.CountTaggedStream, api.OpenDownload, api.EchoItems) { }
+        public BinaryCalls(IBinaryMinimalApi api)
+            : this(api.EchoBytes, api.EchoForm, api.CountStream, api.CountTaggedStream, api.OpenDownload, api.EchoItems) { }
+    }
+
+    private Task RunWithClientAsync(Func<IApiApi, CancellationToken, Task> test) =>
+        RunWithServicesAsync((services, ct) => test(services.GetRequiredService<IApiApi>(), ct));
+
+    private async Task RunWithServicesAsync(Func<IServiceProvider, CancellationToken, Task> test)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
         var ct = timeout.Token;
         var endpoint = await fixture.GetApiServerAsync(ct);
-        var config = new ClientConfig(endpoint.GetLeftPart(UriPartial.Authority), null);
+        var config = new ClientConfig(endpoint.GetLeftPart(UriPartial.Authority), null) { MaxBinaryItemBytes = 2 * 1024 * 1024 };
         var services = new ServiceCollection().AddLogging();
         ApiClientSetup.AddAutoApiClient(services, config);
         AuthClientSetup.AddAutoAuthClient(services, config);
@@ -100,6 +172,6 @@ public sealed class AutoApiStreamingTests(AutoBusFabricFixture fixture)
         const string password = "Local-example-only!42";
         var registered = await account.RegisterAsync("api-" + suffix, suffix + "@example.test", password, password, ct);
         Assert.True(registered.Success, registered.Error?.ToString());
-        await test(scope.ServiceProvider.GetRequiredService<IApiApi>(), ct);
+        await test(scope.ServiceProvider, ct);
     }
 }
