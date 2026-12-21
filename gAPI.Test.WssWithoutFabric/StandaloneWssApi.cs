@@ -1,0 +1,36 @@
+using System.Runtime.CompilerServices;
+using gAPI.Example.Shared.WssPublic;
+using gAPI.Generated;
+
+namespace gAPI.Test.WssWithoutFabric;
+
+public sealed class StandaloneWssApi(IAuthenticationService auth, IClientContext clients) : IWssApi
+{
+    public Task<string> GetAuthenticatedUserId(CancellationToken ct) =>
+        Task.FromResult(auth.UserId?.Value ?? throw new InvalidOperationException("No authenticated user."));
+
+    public Task<string> InvokeTask(string name, CancellationToken ct) => Task.FromResult(name);
+
+    public async IAsyncEnumerable<string> InvokeList(string name, [EnumeratorCancellation] CancellationToken ct)
+    {
+        foreach (var item in new[] { "1", "2", "3" })
+        {
+            ct.ThrowIfCancellationRequested();
+            yield return item;
+        }
+    }
+
+    public void Ping(string value) => clients.WssHub.ToSession(auth.SessionId).Pong(value);
+
+    // Reuse the example's generated client contract; the standalone test exercises
+    // only the methods above and must not silently use the example's worker/bus.
+    public Task StartServerTests(double time, CancellationToken ct) => throw new NotSupportedException();
+    public void SendAndForget(string message, CancellationToken ct) => throw new NotSupportedException();
+    public Task Send(string message, CancellationToken ct) => throw new NotSupportedException();
+    public Task SendWithList(IAsyncEnumerable<string> list, CancellationToken ct) => throw new NotSupportedException();
+    public Task<string> InvokeTaskWithList(IAsyncEnumerable<string> list, CancellationToken ct) => throw new NotSupportedException();
+    public IAsyncEnumerable<string> InvokeListWithList(IAsyncEnumerable<string> list, CancellationToken ct) => throw new NotSupportedException();
+    public void Pong(string value) => throw new NotSupportedException();
+    public IAsyncEnumerable<ReadOnlyMemory<byte>> VideoFeedTest(CancellationToken ct) => throw new NotSupportedException();
+    public Task StartHubDisconnectProbe(string probeId, CancellationToken ct) => throw new NotSupportedException();
+}
