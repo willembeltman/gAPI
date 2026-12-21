@@ -28,7 +28,6 @@ public abstract class WssClientConnection : IWssClientConnection
         HttpClient = httpClient;
         Sender = new WssClientConnectionSender(this, config, loggerFactory);
         Logger = loggerFactory.CreateLogger<WssClientConnection>();
-        ReceiveBuffer = new byte[config.MaxPackageSize ?? 512 * 1024];
     }
 
     readonly WssClientConnectionSender Sender;
@@ -40,7 +39,6 @@ public abstract class WssClientConnection : IWssClientConnection
     readonly ConcurrentDictionary<RequestId, TaskCompletionSource<InvokeRequestDoneClientDto>> PendingInvokeRequestDones = [];
     readonly ConcurrentDictionary<RequestId, CancellationTokenSourceDispose> IncomingTimeouts = [];
     readonly ConcurrentDictionary<RequestId, CancellationTokenSourceDispose> OutgoingTimeouts = [];
-    readonly byte[] ReceiveBuffer;
 
     private ClientWebSocket? Ws;
 
@@ -651,37 +649,23 @@ public abstract class WssClientConnection : IWssClientConnection
     #region Receiver
     private async Task ReceiverKernel(WebSocket socket, CancellationToken ct)
     {
-        //bool explicitClose = false;
+        using var frame = new WssFrameBuffer(Config.MaxPackageSize ?? 512 * 1024);
 
         try
         {
             while (socket.State == WebSocketState.Open && !ct.IsCancellationRequested)
             {
-                int totalBytes = 0;
-                WebSocketReceiveResult result;
-
-                do
+                var totalBytes = await frame.ReceiveAsync(socket, ct);
+                if (totalBytes < 0)
                 {
-                    ct.ThrowIfCancellationRequested();
-
-                    result = await socket.ReceiveAsync(
-                        new ArraySegment<byte>(ReceiveBuffer, totalBytes, ReceiveBuffer.Length - totalBytes),
-                        ct);
-
-                    if (result.MessageType == WebSocketMessageType.Close)
-                    {
-                        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closing", CancellationToken.None);
-                        return;
-                    }
-
-                    totalBytes += result.Count;
-
-                } while (!result.EndOfMessage);
+                    await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closing", CancellationToken.None);
+                    return;
+                }
 
                 LastReceivedUtc = DateTime.UtcNow;
 
                 // 🎯 Direct span gebruiken
-                var span = new ReadOnlySpan<byte>(ReceiveBuffer, 0, totalBytes);
+                var span = frame.Written(totalBytes).Span;
                 int offset = 0;
 
                 var messageType = span.ReadWssServerToClientMessageEnum(ref offset);

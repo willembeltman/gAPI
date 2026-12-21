@@ -14,16 +14,15 @@ public class WssServerConnectionSender(
     WssServerConnection wssServerConnection,
     ILoggerFactory loggerFactory)
 {
-    private byte[] SendBuffer = new byte[wssServerConnection.Config.MaxPackageSize ?? 512 * 1024];
-    readonly Channel<QueuedWrite<Func<Span<byte>, int>>> SendQueue = Channel.CreateUnbounded<QueuedWrite<Func<Span<byte>, int>>>();
+    readonly Channel<QueuedWrite<Func<WssFrameBuffer, int>>> SendQueue = Channel.CreateUnbounded<QueuedWrite<Func<WssFrameBuffer, int>>>();
     public ILogger<WssServerConnection> Logger { get; } = loggerFactory.CreateLogger<WssServerConnection>();
 
     public async Task SendKernel(WebSocket socket, CancellationTokenSource cts)
     {
+        using var frame = new WssFrameBuffer(wssServerConnection.Config.MaxPackageSize ?? 512 * 1024);
         try
         {
             var offset = 0;
-            var span = SendBuffer.AsSpan();
             var ct = cts.Token;
 
             // Send Id's
@@ -35,13 +34,17 @@ public class WssServerConnectionSender(
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_Ids_ToClientAsync({ids})", DateTime.Now.ToString("HH:mm:ss.fff"), ids);
 
+            var size = sizeof(int);
+            SynchronizeClientIdsDtoSpanSerializer.Length(ref size, ids);
+            var span = frame.PrepareWrite(size);
             span.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.SynchronizeClientIds);
             span.Write(ref offset, ids);
             await socket.SendAsync(
-                new ArraySegment<byte>(SendBuffer, 0, offset),
+                frame.Written(offset),
                 WebSocketMessageType.Binary,
                 true,
                 ct);
+            frame.ReleaseLarge();
 
             Console.WriteLine($"{DateTime.Now.ToString("HH:mm:ss.fff")} WssServerConnection {wssServerConnection.ClientConnectionId} started");
 
@@ -51,9 +54,9 @@ public class WssServerConnectionSender(
 
                 try
                 {
-                    offset = item.Write(SendBuffer.AsSpan());
+                    offset = item.Write(frame);
                     await socket.SendAsync(
-                        new ArraySegment<byte>(SendBuffer, 0, offset),
+                        frame.Written(offset),
                         WebSocketMessageType.Binary, true, ct);
                     wssServerConnection.EnqueueSend(offset);
                     item.Sent?.TrySetResult();
@@ -62,6 +65,10 @@ public class WssServerConnectionSender(
                 {
                     item.Sent?.TrySetException(ex);
                     throw;
+                }
+                finally
+                {
+                    frame.ReleaseLarge();
                 }
             }
         }
@@ -89,18 +96,18 @@ public class WssServerConnectionSender(
         cts.Cancel();
     }
 
-    private async Task EnqueueAsync(Func<Span<byte>, int> write, CancellationToken ct)
+    private async Task EnqueueAsync(Func<WssFrameBuffer, int> write, CancellationToken ct)
     {
-        if (ct.IsCancellationRequested || !SendQueue.Writer.TryWrite(new QueuedWrite<Func<Span<byte>, int>>(write, null)))
+        if (ct.IsCancellationRequested || !SendQueue.Writer.TryWrite(new QueuedWrite<Func<WssFrameBuffer, int>>(write, null)))
         {
             return;
         }
     }
-    private async Task EnqueueAndWaitAsync(Func<Span<byte>, int> write, CancellationToken ct)
+    private async Task EnqueueAndWaitAsync(Func<WssFrameBuffer, int> write, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var item = new QueuedWrite<Func<Span<byte>, int>>(write, completion);
+        var item = new QueuedWrite<Func<WssFrameBuffer, int>>(write, completion);
         using var cancel = item.RegisterCancellation(ct);
         if (!SendQueue.Writer.TryWrite(item))
             throw new IOException("WebSocket sender is not connected.");
@@ -114,11 +121,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_FabricSendAndForgetRequest_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAndWaitAsync(writer =>
+        await EnqueueAndWaitAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_FabricSendAndForgetRequest_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
+            var size = sizeof(int);
+            SendRequestClientDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.FabricSendAndForgetRequest);
             writer.Write(ref offset, message);
@@ -130,11 +140,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_FabricSendAndForgetRequestCancelled_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAsync(writer =>
+        await EnqueueAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_FabricSendAndForgetRequestCancelled_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
+            var size = sizeof(int);
+            SendRequestCancelledClientDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.FabricSendAndForgetRequestCancelled);
             writer.Write(ref offset, message);
@@ -147,11 +160,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_SubscribeAck_ToClientAsync({message})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
-        await EnqueueAsync(writer =>
+        await EnqueueAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_SubscribeAck_ToClientAsync({message})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
+            var size = sizeof(int);
+            SubscribeAckDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.SubscribeAck);
             writer.Write(ref offset, message);
@@ -163,11 +179,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_UnsubscribeAck_ToClientAsync({message})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
-        await EnqueueAsync(writer =>
+        await EnqueueAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_UnsubscribeAck_ToClientAsync({message})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
+            var size = sizeof(int);
+            UnsubscribeAckDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.UnsubscribeAck);
             writer.Write(ref offset, message);
@@ -180,11 +199,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_FabricSendRequest_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAndWaitAsync(writer =>
+        await EnqueueAndWaitAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_FabricSendRequest_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
+            var size = sizeof(int);
+            SendRequestClientDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.FabricSendRequest);
             writer.Write(ref offset, message);
@@ -196,11 +218,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_FabricSendRequestCancelled_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAsync(writer =>
+        await EnqueueAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_FabricSendRequestCancelled_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
+            var size = sizeof(int);
+            SendRequestCancelledClientDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.FabricSendRequestCancelled);
             writer.Write(ref offset, message);
@@ -212,11 +237,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_SendRequestDone_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAsync(writer =>
+        await EnqueueAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_SendRequestDone_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
+            var size = sizeof(int);
+            SendRequestDoneClientDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.SendRequestDone);
             writer.Write(ref offset, message);
@@ -229,11 +257,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_FabricInvokeRequest_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAndWaitAsync(writer =>
+        await EnqueueAndWaitAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_FabricInvokeRequest_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
+            var size = sizeof(int);
+            InvokeRequestClientDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.FabricInvokeRequest);
             writer.Write(ref offset, message);
@@ -245,11 +276,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_FabricInvokeCancelled_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAsync(writer =>
+        await EnqueueAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_FabricInvokeCancelled_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
+            var size = sizeof(int);
+            InvokeRequestCancelledClientDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.FabricInvokeRequestCancelled);
             writer.Write(ref offset, message);
@@ -261,11 +295,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_InvokeRequestAck_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAsync(writer =>
+        await EnqueueAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_InvokeRequestAck_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
+            var size = sizeof(int);
+            InvokeRequestAckClientDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.InvokeRequestAck);
             writer.Write(ref offset, message);
@@ -277,11 +314,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_InvokeRequestDone_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
-        await EnqueueAsync(writer =>
+        await EnqueueAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_InvokeRequestDone_ToClientAsync({RequestId}, {ServiceId}, {MethodId})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId);
 
+            var size = sizeof(int);
+            InvokeRequestDoneClientDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.InvokeRequestDone);
             writer.Write(ref offset, message);
@@ -294,11 +334,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_StreamingRequest_ToClientAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
-        await EnqueueAsync(writer =>
+        await EnqueueAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_StreamingRequest_ToClientAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
+            var size = sizeof(int);
+            StreamingRequestClientDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.StreamingRequest);
             writer.Write(ref offset, message);
@@ -310,11 +353,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_StreamingResponse_ToClientAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
-        await EnqueueAndWaitAsync(writer =>
+        await EnqueueAndWaitAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_StreamingResponse_ToClientAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
+            var size = sizeof(int);
+            StreamingResponseClientDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.StreamingResponse);
             writer.Write(ref offset, message);
@@ -327,11 +373,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_FabricStreamingRequest_ToClientAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
-        await EnqueueAsync(writer =>
+        await EnqueueAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_FabricStreamingRequest_ToClientAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
+            var size = sizeof(int);
+            StreamingRequestClientDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.FabricStreamingRequest);
             writer.Write(ref offset, message);
@@ -343,11 +392,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_FabricStreamingResponse_ToClientAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
-        await EnqueueAndWaitAsync(writer =>
+        await EnqueueAndWaitAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_FabricStreamingResponse_ToClientAsync({RequestId}, {ServiceId}, {MethodId}, {index})", DateTime.Now.ToString("HH:mm:ss.fff"), message.Routing.RequestId, message.Routing.ServiceId, message.Routing.MethodId, message.ArgumentIndex);
 
+            var size = sizeof(int);
+            StreamingResponseClientDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.FabricStreamingResponse);
             writer.Write(ref offset, message);
@@ -360,11 +412,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_FabricDisconnected_ToClientAsync()", DateTime.Now.ToString("HH:mm:ss.fff"));
 
-        await EnqueueAndWaitAsync(writer =>
+        await EnqueueAndWaitAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_FabricDisconnected_ToClientAsync()", DateTime.Now.ToString("HH:mm:ss.fff"));
 
+            var size = sizeof(int);
+            FabricDisconnectedDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.FabricDisconnected);
             writer.Write(ref offset, message);
@@ -376,11 +431,14 @@ public class WssServerConnectionSender(
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_FabricRestoreSubscriptions_ToClientAsync()", DateTime.Now.ToString("HH:mm:ss.fff"));
 
-        await EnqueueAndWaitAsync(writer =>
+        await EnqueueAndWaitAsync(buffer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_FabricRestoreSubscriptions_ToClientAsync()", DateTime.Now.ToString("HH:mm:ss.fff"));
 
+            var size = sizeof(int);
+            FabricRestoreSubscriptionsDtoSpanSerializer.Length(ref size, message);
+            var writer = buffer.PrepareWrite(size);
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.FabricRestoreSubscriptions);
             writer.Write(ref offset, message);
@@ -390,8 +448,9 @@ public class WssServerConnectionSender(
 
     public async Task Send_Pong_ToClientAsync(CancellationToken ct)
     {
-        await EnqueueAsync(writer =>
+        await EnqueueAsync(buffer =>
         {
+            var writer = buffer.PrepareWrite(sizeof(int));
             var offset = 0;
             writer.WriteWssServerToClientMessageEnum(ref offset, WssServerToClientMessageEnum.Pong);
             return offset;

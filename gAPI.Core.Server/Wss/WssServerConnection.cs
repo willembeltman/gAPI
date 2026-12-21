@@ -35,7 +35,6 @@ public abstract class WssServerConnection : IServerConnection
     int disconnecting;
 
     readonly StreamingCache StreamingCache;
-    readonly byte[] ReceiveBuffer;
 
     public ServerConfig Config { get; }
     public ClientConnectionId ClientConnectionId { get; }
@@ -63,7 +62,6 @@ public abstract class WssServerConnection : IServerConnection
         FabricClient = fabricClient;
         LoggerFactory = loggerFactory;
         //ConnectedServiceSubscriptions = [];
-        ReceiveBuffer = new byte[serverConfig.MaxPackageSize ?? 512 * 1024];
 
         ClientConnectionId = connections.Add(this);
         Sender = new WssServerConnectionSender(this, loggerFactory);
@@ -122,44 +120,32 @@ public abstract class WssServerConnection : IServerConnection
         CancellationTokenSource cts)
     {
         var ct = cts.Token;
-
+        using var frame = new WssFrameBuffer(Config.MaxPackageSize ?? 512 * 1024);
         try
         {
             while (socket.State == WebSocketState.Open && !ct.IsCancellationRequested)
             {
-                int totalBytes = 0;
-                WebSocketReceiveResult result;
-
-                do
+                var totalBytes = await frame.ReceiveAsync(socket, ct);
+                if (totalBytes < 0)
                 {
-                    result = await socket.ReceiveAsync(
-                        new ArraySegment<byte>(ReceiveBuffer, totalBytes, ReceiveBuffer.Length - totalBytes),
-                        ct);
-
-                    if (result.MessageType == WebSocketMessageType.Close)
+                    var cancelStreams = CancelClientStreamsAsync();
+                    try
                     {
-                        var cancelStreams = CancelClientStreamsAsync();
-                        try
-                        {
-                            using var closeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-                            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Closing", closeTimeout.Token);
-                        }
-                        finally
-                        {
-                            cts.Cancel();
-                            await cancelStreams;
-                        }
-                        return;
+                        using var closeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+                        await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Closing", closeTimeout.Token);
                     }
-
-                    totalBytes += result.Count;
-
-                } while (!result.EndOfMessage);
+                    finally
+                    {
+                        cts.Cancel();
+                        await cancelStreams;
+                    }
+                    return;
+                }
 
                 EnqueueReceive(totalBytes);
 
                 // 🎯 Direct span gebruiken
-                var span = new ReadOnlySpan<byte>(ReceiveBuffer, 0, totalBytes);
+                var span = frame.Written(totalBytes).Span;
                 int offset = 0;
 
                 var messageType = span.ReadWssClientToServerMessageEnum(ref offset);

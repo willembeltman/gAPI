@@ -24,6 +24,18 @@ public sealed class WssExampleHandshakeTests(AutoBusFabricFixture fixture)
         });
 
     [Fact]
+    public Task LargeWebSocketInvocationLeavesTheConnectionUsable()
+        => RunWithClientAsync(async (api, connection, _, ct) =>
+        {
+            var connectionId = connection.ClientConnectionId;
+            var userId = await api.GetAuthenticatedUserId(ct);
+
+            Assert.Equal("Hoi terug", await api.InvokeTask(new string('x', 128 * 1024), ct));
+            Assert.Equal(userId, await api.GetAuthenticatedUserId(ct));
+            Assert.Equal(connectionId, connection.ClientConnectionId);
+        });
+
+    [Fact]
     public Task SocketLoss_DuringStreaming_ReconnectsWithSameAuthenticatedSession()
         => RunWithClientAsync(async (api, connection, relay, ct) =>
         {
