@@ -9,6 +9,12 @@ public interface IWssApi
     Task<string> GetAuthenticatedUserId(CancellationToken ct);
 
     [IsAuthorized]
+    Task<Guid?> EchoNullableGuid(Guid? value, CancellationToken ct);
+
+    [IsAuthorized]
+    Task SendNullableGuidToClient(Guid? value, CancellationToken ct);
+
+    [IsAuthorized]
     Task StartHubDisconnectProbe(string probeId, CancellationToken ct);
 
     Task StartServerTests(double time, CancellationToken ct);

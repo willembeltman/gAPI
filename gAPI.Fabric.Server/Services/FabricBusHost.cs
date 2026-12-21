@@ -208,7 +208,9 @@ public sealed class FabricBusHost : IActor
         try
         {
             using var counter = new CountingDuplexStream(Stream);
-            using var writer = new BinaryWriter(counter);
+            // Keep the frame-level flush, but don't flush a failed frame's
+            // buffered tail again on Dispose. The host owns the socket.
+            var writer = new BinaryWriter(new BufferedStream(counter, 16 * 1024));
 
             await Send_SynchronizeFabricIds_ToApiAsync(new SynchronizeBusFabricIdsDto(
                 Manager.FabricManagerId,

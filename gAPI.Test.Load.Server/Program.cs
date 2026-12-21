@@ -41,6 +41,7 @@ if (mixed)
     builder.Services.AddSingleton(_ => new WorkloadStore(NpgsqlDataSource.Create(connection)));
 
 builder.Services.AddAutoBus(builder.Configuration);
+builder.Services.AddSingleton<PushBenchmark>();
 builder.Services.AddAutoWssServer(builder.Configuration);
 builder.Services.AddAutoAuthServer(useMemoryDatabase: useMemory, dbConnectionString: connection,
     registerMaxAttempt: 25_000);
@@ -64,6 +65,24 @@ if (usePostgres)
     MapProof("/_gapi_load/postgres-proof", "postgres-registration-v1:");
 if (mixed)
     MapProof("/_gapi_load/workload-proof", "postgres-workload-v1:");
+
+// Like the proof endpoint, this isolated test-control branch runs before normal gAPI HTTP auth.
+// The handler independently requires loopback, the per-run key and authenticated hub registrations.
+if (useMemory && builder.Configuration.GetValue<bool>("LoadTest:PushEnabled"))
+    app.Map("/_gapi_load/push", branch => branch.Run(async context =>
+    {
+        if (context.Request.Path.HasValue || !HttpMethods.IsPost(context.Request.Method) ||
+            !int.TryParse(context.Request.Query["clients"], out var clients) ||
+            !int.TryParse(context.Request.Query["seconds"], out var seconds))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        var push = context.RequestServices.GetRequiredService<PushBenchmark>();
+        var result = await push.StartAsync(context, clients, seconds);
+        await result.ExecuteAsync(context);
+    }));
 
 app.MapAutoWssServer();
 app.MapAutoAuthServer();

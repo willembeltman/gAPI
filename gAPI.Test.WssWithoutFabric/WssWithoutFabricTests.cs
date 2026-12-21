@@ -98,6 +98,7 @@ public sealed class WssWithoutFabricTests
         public TaskCompletionSource<string> Received { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void Pong(string value) => Received.TrySetResult(value);
+        public Task ReceiveNullableGuid(Guid? value, CancellationToken ct) => throw new NotSupportedException();
         public void Ping(string value) => throw new NotSupportedException();
         public void SendAndForget(string message, CancellationToken ct) => throw new NotSupportedException();
         public Task Send(string message, CancellationToken ct) => throw new NotSupportedException();

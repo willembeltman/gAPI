@@ -24,6 +24,8 @@ try
         Console.WriteLine("gAPI load test: --clients 8 --hold 3 --seconds 5 --connect-parallelism 8");
         Console.WriteLine("--route fabric (default), direct, or both (direct then fabric, same clients).");
         Console.WriteLine("Mixed PostgreSQL workload: --scenario workload --clients 1000 --seconds 120 --postgres-port PORT (local) or --server http://IP:PORT (isolated Compose).");
+        Console.WriteLine("Add --scenario timings to compare local request stages; use --route both for direct and Fabric.");
+        Console.WriteLine("Add --scenario push to measure server-initiated per-client calls on the local Aspire stack.");
         Console.WriteLine("Add --scenario phased and --registrations N to compare direct/Fabric before and after registration.");
         Console.WriteLine("PostgreSQL registration only: --registrations 100 --registration-parallelism 8 --server http://IP:PORT.");
         Console.WriteLine("Default: start a local Aspire test stack. To use the Docker test stack on a private IPv4 address, pass --server http://IP:PORT and set GAPI_LOAD_RUN_ID.");
@@ -64,7 +66,7 @@ static async Task<int> RunAsync(LoadOptions options, CancellationToken ct)
 
     var runId = Guid.NewGuid().ToString("N");
     var ports = GetTwoLocalPorts();
-    var hostArgs = new List<string> { $"--LoadTestRunId={runId}", $"--LoadTestFabricPort={ports.Fabric}", $"--LoadTestBusPort={ports.Bus}" };
+    var hostArgs = new List<string> { $"--LoadTestRunId={runId}", $"--LoadTestFabricPort={ports.Fabric}", $"--LoadTestBusPort={ports.Bus}", $"--LoadTestPushEnabled={options.Push}" };
     if (options.PostgresPort is { } port)
         hostArgs.Add($"--LoadTestPostgresPort={port}");
     var host = await DistributedApplicationTestingBuilder.CreateAsync<Projects.gAPI_Test_Load_AppHost>([.. hostArgs], ct);
@@ -187,7 +189,8 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
         readiness.CancelAfter(TimeSpan.FromMinutes(1));
         await prepared[0].ConnectAsync(lifecycle.Token, readiness.Token);
         // Both paths are used in the phased scenario; establish that the worker is ready.
-        var warmupRoute = options.MixedWorkload || options.PhasedScenario || options.Route == LoadRoute.Fabric ? LoadRoute.Fabric : LoadRoute.Direct;
+        var warmupRoute = !options.Push && (options.MixedWorkload || options.PhasedScenario || options.Route == LoadRoute.Fabric ||
+            (options.Timings && options.Route == LoadRoute.Both)) ? LoadRoute.Fabric : LoadRoute.Direct;
         var probeReady = false;
         while (!probeReady)
         {
@@ -228,6 +231,19 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
         Console.WriteLine($"Authenticated: {connected.Length:N0}/{options.Clients:N0} in {connectTime.Elapsed.TotalSeconds:F2}s");
         foreach (var error in errors.OrderBy(pair => pair.Key))
             Console.WriteLine($"{error.Key}: {error.Value:N0}");
+        if (options.Push)
+        {
+            if (connected.Length != options.Clients)
+            {
+                Console.Error.WriteLine("Not all WebSockets were admitted; skipping push measurement.");
+                return 1;
+            }
+            var minimum = await HoldAsync(connected, options.HoldSeconds, ct);
+            Console.WriteLine($"Idle hold: minimum {minimum:N0} connected across {options.HoldSeconds}s.");
+            if (minimum != connected.Length)
+                return 1;
+            return await PushLoad.RunAsync(connected, options, endpoint, runId, ct);
+        }
         if (options.PhasedScenario)
         {
             if (connected.Length != options.Clients)
@@ -244,6 +260,12 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
         if (options.MixedWorkload)
             return connected.Length != options.Clients ? 1 : await MixedWorkload.RunAsync(connected, options, runId, logins, ct);
 
+        if (options.Timings && connected.Length != options.Clients)
+        {
+            Console.Error.WriteLine("Not all WebSockets were admitted; skipping the timing comparison.");
+            return 1;
+        }
+
         var routes = options.PhasedScenario
             ? newAccounts is null
                 ? new[] { LoadRoute.Direct, LoadRoute.Fabric }
@@ -252,6 +274,9 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
         var passed = connected.Length == options.Clients;
         for (var index = 0; index < routes.Length; index++)
         {
+            if (options.Timings && (await WarmUpClientsAsync(connected, options.ConnectParallelism,
+                    runId, ct, [routes[index]], timings: true) != connected.Length))
+                return 1;
             if (options.PhasedScenario)
                 Console.WriteLine($"{(newAccounts is null ? "Baseline" : "Post-registration")} WebSocket round {index + 1}/{routes.Length}.");
             // Reuse the same admitted clients and workload shape within each cohort.
@@ -269,10 +294,12 @@ static async Task<int> MeasureAsync(LoadOptions options, Uri endpoint, string ru
     }
 }
 
-static async Task<int> WarmUpClientsAsync(LoadClient[] clients, int parallelism, string runId, CancellationToken ct)
+static async Task<int> WarmUpClientsAsync(LoadClient[] clients, int parallelism, string runId, CancellationToken ct,
+    LoadRoute[]? routes = null, bool timings = false)
 {
     var elapsed = Stopwatch.StartNew();
     var warmed = 0;
+    routes ??= [LoadRoute.Direct, LoadRoute.Fabric];
     var errors = new ConcurrentDictionary<string, long>(StringComparer.Ordinal);
     await Parallel.ForEachAsync(clients,
         new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = ct },
@@ -283,9 +310,11 @@ static async Task<int> WarmUpClientsAsync(LoadClient[] clients, int parallelism,
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(12));
                 const string payload = "00000:00000000";
-                foreach (var route in new[] { LoadRoute.Direct, LoadRoute.Fabric })
+                foreach (var route in routes)
                 {
-                    if (await ProbeAsync(client, route, runId, payload, timeout.Token) != Prefix(route) + payload)
+                    var reply = await ProbeAsync(client, route, runId, payload, timeout.Token, timings);
+                    if (timings) _ = StageTimings.Parse(reply, Prefix(route) + payload);
+                    else if (reply != Prefix(route) + payload)
                         throw new InvalidOperationException("Unexpected warm-up response.");
                 }
                 Interlocked.Increment(ref warmed);
@@ -296,14 +325,20 @@ static async Task<int> WarmUpClientsAsync(LoadClient[] clients, int parallelism,
             }
         });
 
-    Console.WriteLine($"WebSocket warm-up (excluded from traffic): {warmed:N0}/{clients.Length:N0} authenticated clients returned both probes in {elapsed.Elapsed.TotalSeconds:F2}s.");
+    Console.WriteLine($"WebSocket warm-up (excluded from traffic): {warmed:N0}/{clients.Length:N0} authenticated clients completed the selected probes in {elapsed.Elapsed.TotalSeconds:F2}s.");
     foreach (var error in errors.OrderBy(pair => pair.Key))
         Console.WriteLine($"warmup:{error.Key}: {error.Value:N0}");
     return warmed;
 }
 
-static Task<string> ProbeAsync(LoadClient client, LoadRoute route, string runId, string payload, CancellationToken ct) =>
-    route == LoadRoute.Direct ? client.Api.ProbeDirect(runId, payload, ct) : client.Api.Probe(runId, payload, ct);
+static Task<string> ProbeAsync(LoadClient client, LoadRoute route, string runId, string payload, CancellationToken ct,
+    bool timings = false) => (route, timings) switch
+    {
+        (LoadRoute.Direct, true) => client.Api.ProbeDirectTimed(runId, payload, ct),
+        (_, true) => client.Api.ProbeTimed(runId, payload, ct),
+        (LoadRoute.Direct, false) => client.Api.ProbeDirect(runId, payload, ct),
+        _ => client.Api.Probe(runId, payload, ct)
+    };
 
 static string Prefix(LoadRoute route) => route == LoadRoute.Direct ? "server:" : "worker:";
 
@@ -315,6 +350,7 @@ static async Task<bool> MeasureRouteAsync(LoadClient[] connected, LoadOptions op
     Console.WriteLine($"Traffic: {options.Seconds}s, one request in flight per connected client.");
 
     var results = new LatencyHistogram();
+    var stages = options.Timings ? new StageTimings() : null;
     var errors = new ConcurrentDictionary<string, long>(StringComparer.Ordinal);
     long failures = 0;
     using var trafficStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -333,10 +369,13 @@ static async Task<bool> MeasureRouteAsync(LoadClient[] connected, LoadOptions op
                 // In-flight requests may finish after the traffic window ends.
                 using var call = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 call.CancelAfter(TimeSpan.FromSeconds(6));
-                var response = await ProbeAsync(client, route, runId, payload, call.Token);
-                if (!string.Equals(response, prefix + payload, StringComparison.Ordinal))
+                var response = await ProbeAsync(client, route, runId, payload, call.Token, options.Timings);
+                var elapsed = Stopwatch.GetElapsedTime(started);
+                if (stages is not null)
+                    stages.Record(StageTimings.Parse(response, prefix + payload), elapsed);
+                else if (!string.Equals(response, prefix + payload, StringComparison.Ordinal))
                     throw new InvalidOperationException("The selected route returned an unexpected response.");
-                results.Record(Stopwatch.GetElapsedTime(started));
+                results.Record(elapsed);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
@@ -356,6 +395,7 @@ static async Task<bool> MeasureRouteAsync(LoadClient[] connected, LoadOptions op
     Console.WriteLine($"Completed {results.Count:N0}; failed {failures:N0}; {results.Count / seconds:N1} successful/s over {seconds:F2}s.");
     Console.WriteLine(results.Count == 0 ? "No successful latency samples." :
         $"Latency ms: p50={results.Percentile(0.50):F1}, p95={results.Percentile(0.95):F1}, p99={results.Percentile(0.99):F1}.");
+    if (results.Count > 0) stages?.Print(route);
     Console.WriteLine($"Final connected: {online:N0}; reconnected since admission: {changed:N0}.");
     foreach (var error in errors.OrderBy(pair => pair.Key))
         Console.WriteLine($"{error.Key}: {error.Value:N0}");
@@ -385,7 +425,7 @@ static (int Fabric, int Bus) GetTwoLocalPorts()
 internal enum LoadRoute { Fabric, Direct, Both }
 
 internal sealed record LoadOptions(int Clients, int HoldSeconds, int Seconds, int ConnectParallelism, Uri? Server, LoadRoute Route,
-    int? Registrations, int RegistrationParallelism, bool PhasedScenario, bool MixedWorkload, int? PostgresPort)
+    int? Registrations, int RegistrationParallelism, bool PhasedScenario, bool MixedWorkload, int? PostgresPort, bool Timings, bool Push)
 {
     public static LoadOptions Parse(string[] args)
     {
@@ -402,8 +442,8 @@ internal sealed record LoadOptions(int Clients, int HoldSeconds, int Seconds, in
             if (args[i] == "--scenario" && i + 1 < args.Length && scenario is null)
             {
                 scenario = args[i + 1];
-                if (scenario is not ("phased" or "workload"))
-                    throw new ArgumentException("--scenario must be phased or workload.");
+                if (scenario is not ("phased" or "timings" or "push" or "workload"))
+                    throw new ArgumentException("--scenario must be phased, timings, push, or workload.");
                 continue;
             }
 
@@ -436,13 +476,19 @@ internal sealed record LoadOptions(int Clients, int HoldSeconds, int Seconds, in
             throw new ArgumentOutOfRangeException(name, $"Expected a value between {min} and {max}.");
 
         var optionNames = args.Where((_, index) => index % 2 == 0).ToHashSet(StringComparer.Ordinal);
+        var phasedScenario = scenario == "phased";
+        var timings = scenario == "timings";
+        var push = scenario == "push";
+        if (push && (server is not null || route is not null || optionNames.Contains("--registrations")))
+            throw new ArgumentException("--scenario push is local-only and cannot be combined with --route or --registrations.");
         int? registrations = optionNames.Contains("--registrations") ? Check(values, "--registrations", 1, 10_000) : null;
+        if (timings && registrations.HasValue)
+            throw new ArgumentException("--scenario timings cannot be combined with --registrations.");
         if (registrations.HasValue && server is null)
             throw new ArgumentException("--registrations requires --server.");
         if (registrations.HasValue && scenario != "phased" &&
             optionNames.Overlaps(new[] { "--clients", "--hold", "--seconds", "--connect-parallelism", "--route" }))
             throw new ArgumentException("Combine --registrations with WebSocket load options only in --scenario phased.");
-        var phasedScenario = scenario == "phased";
         var mixed = scenario == "workload";
         int? postgresPort = optionNames.Contains("--postgres-port") ? Check(values, "--postgres-port", 1024, 65535) : null;
         if (mixed && (registrations.HasValue || route is not null || (server is null) != postgresPort.HasValue))
@@ -457,7 +503,7 @@ internal sealed record LoadOptions(int Clients, int HoldSeconds, int Seconds, in
 
         return new(clients, Check(values, "--hold", 0, 120),
             Check(values, "--seconds", 1, 120), Check(values, "--connect-parallelism", 1, 128), server,
-            route ?? LoadRoute.Fabric, registrations, Check(values, "--registration-parallelism", 1, 128), phasedScenario, mixed, postgresPort);
+            route ?? LoadRoute.Fabric, registrations, Check(values, "--registration-parallelism", 1, 128), phasedScenario, mixed, postgresPort, timings, push);
     }
 
     private static Uri ParseTestEndpoint(string value)

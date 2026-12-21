@@ -20,6 +20,7 @@ var server = builder.AddDotnetProject("wssserver", "../gAPI.Test.Load.Server/gAP
     .WaitFor(worker)
     .WithEnvironment("LoadTest__RunId", runId)
     .WithEnvironment("UseMemoryDatabase", builder.Configuration["LoadTestPostgresPort"] is null ? "true" : "false")
+    .WithEnvironment("LoadTest__PushEnabled", builder.Configuration["LoadTestPushEnabled"] ?? "false")
     .WithEnvironment("ConnectionStrings__FabricConnection", $"Server=127.0.0.1;Port={fabricPort}")
     .WithEnvironment("ConnectionStrings__ServiceBusConnection", busAddress)
     .WithEnvironment("ConnectionStrings__ServiceBus", busAddress)
