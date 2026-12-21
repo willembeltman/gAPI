@@ -263,7 +263,8 @@ public sealed class FabricBusHost : IActor
 
         try
         {
-            using var counter = new CountingDuplexStream(Stream);
+            // Count bytes consumed by the parser, not bytes read ahead from the socket.
+            using var counter = new CountingDuplexStream(new BufferedStream(Stream, 16 * 1024));
             using var reader = new BinaryReader(counter);
             var previousBytesRead = counter.BytesRead;
             var ct = Cts.Token;
