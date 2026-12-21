@@ -16,14 +16,23 @@ var worker = builder.AddDotnetProject("loadworker", "../gAPI.Test.Load.Worker/gA
     .WithEnvironment("ConnectionStrings__ServiceBusConnection", busAddress)
     .WithEnvironment("ConnectionStrings__ServiceBus", busAddress)
     .WithEnvironment("Logging__LogLevel__gAPI", "Warning");
-builder.AddDotnetProject("wssserver", "../gAPI.Test.Load.Server/gAPI.Test.Load.Server.csproj", options => options.LaunchProfileName = "http")
+var server = builder.AddDotnetProject("wssserver", "../gAPI.Test.Load.Server/gAPI.Test.Load.Server.csproj", options => options.LaunchProfileName = "http")
     .WaitFor(worker)
     .WithEnvironment("LoadTest__RunId", runId)
-    .WithEnvironment("UseMemoryDatabase", "true")
+    .WithEnvironment("UseMemoryDatabase", builder.Configuration["LoadTestPostgresPort"] is null ? "true" : "false")
     .WithEnvironment("LoadTest__PushEnabled", builder.Configuration["LoadTestPushEnabled"] ?? "false")
     .WithEnvironment("ConnectionStrings__FabricConnection", $"Server=127.0.0.1;Port={fabricPort}")
     .WithEnvironment("ConnectionStrings__ServiceBusConnection", busAddress)
     .WithEnvironment("ConnectionStrings__ServiceBus", busAddress)
     .WithEnvironment("QuietPrematureWebSocketClose", "true")
     .WithEnvironment("Logging__LogLevel__Default", "Warning");
+if (builder.Configuration["LoadTestPostgresPort"] is { } postgresPort)
+{
+    var password = Environment.GetEnvironmentVariable("GAPI_LOAD_DB_PASSWORD");
+    if (string.IsNullOrWhiteSpace(password))
+        throw new InvalidOperationException("Set GAPI_LOAD_DB_PASSWORD for the disposable PostgreSQL instance.");
+    server.WithEnvironment("LoadTest__MixedWorkload", "true")
+        .WithEnvironment("LoadTest__LocalPostgresPort", postgresPort)
+        .WithEnvironment("LoadTest__DatabasePassword", password);
+}
 builder.Build().Run();

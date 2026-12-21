@@ -6,7 +6,7 @@ using gAPI.Test.Load.Public;
 namespace gAPI.Test.Load.Server;
 
 public sealed class LoadApi(IConfiguration configuration, IBusContext bus,
-    IAuthenticationService authentication, PushBenchmark push) : ILoadApi
+    IAuthenticationService authentication, IServiceProvider services, PushBenchmark push) : ILoadApi
 {
     public Task<string> Probe(string runId, string payload, CancellationToken ct)
     {
@@ -20,6 +20,21 @@ public sealed class LoadApi(IConfiguration configuration, IBusContext bus,
         Validate(runId, payload);
         return Task.FromResult("server:" + payload);
     }
+
+    public Task<string[]> ReadRecentActivity(string runId, CancellationToken ct)
+    {
+        Validate(runId, "");
+        return services.GetRequiredService<WorkloadStore>().ReadAsync(UserId(), ct);
+    }
+
+    public Task AppendActivity(string runId, string payload, CancellationToken ct)
+    {
+        Validate(runId, payload);
+        return services.GetRequiredService<WorkloadStore>().WriteAsync(UserId(), payload, ct);
+    }
+
+    private string UserId() => authentication.UserId?.Value
+        ?? throw new InvalidOperationException("No authenticated user ID.");
 
     public async Task<string> ProbeTimed(string runId, string payload, CancellationToken ct)
     {
