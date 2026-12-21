@@ -47,6 +47,11 @@ public class WssApi(
         Task.FromResult(authenticationService.UserId?.Value
             ?? throw new InvalidOperationException("No authenticated user ID."));
 
+    public Task<Guid?> EchoNullableGuid(Guid? value, CancellationToken ct) => Task.FromResult(value);
+
+    public Task SendNullableGuidToClient(Guid? value, CancellationToken ct) =>
+        clientContext.WssHub.ToSession(authenticationService.SessionId).ReceiveNullableGuid(value, ct);
+
     public Task StartHubDisconnectProbe(string probeId, CancellationToken ct)
     {
         if (!Guid.TryParseExact(probeId, "N", out _))

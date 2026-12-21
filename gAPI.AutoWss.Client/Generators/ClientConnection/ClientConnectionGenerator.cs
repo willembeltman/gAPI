@@ -1,4 +1,4 @@
-﻿using gAPI.AutoSerializer;
+using gAPI.AutoSerializer;
 using gAPI.AutoWss.Client.Helpers;
 using gAPI.AutoWss.Client.Models;
 using Microsoft.CodeAnalysis;
@@ -261,6 +261,13 @@ public class {Name}
     }}";
     }
 
+    // The nullable decoder emits a conditional between null and the underlying
+    // value. Its declared type provides the target typing that var cannot.
+    private static string ReadLocalType(ITypeSymbol type) =>
+        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T }
+            ? type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
+            : "var";
+
     private string GenerateSendAndForgetRequest(ref string functions2, HashSet<string> functionNames)
     {
         var functions = "";
@@ -280,7 +287,7 @@ public class {Name}
                                     .Select((arg, index) => (arg, index))
                                     .Where(a => a.arg.ParameterType.IsCancellationToken == false)
                                     .Select(a => $@"
-                                var {a.arg.Name.ToCamelCase()} = {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions, functionNames)};"))}
+                                {ReadLocalType(a.arg.ParameterType.Type)} {a.arg.Name.ToCamelCase()} = {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions, functionNames)};"))}
                                 foreach (var client in {@interface.CleanName.ToMultiple()})
                                 {{
                                     client.Key.{method}({string.Join(",", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken == false ? $@"
@@ -325,7 +332,7 @@ public class {Name}
                                         ? $@"
                                 var {a.arg.Name.ToCamelCase()} = RegisterRemoteAsyncEnumerableArgument<{a.arg.ParameterType.UnderlayingTypes.Single()}>(___sendRequest.Routing, {a.index}, {@method.Interface}_{method}_{a.index}_Deserializer, ___timeoutCts);"
                                     : $@"
-                                var {a.arg.Name.ToCamelCase()} = {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions, functionNames)};"))}
+                                {ReadLocalType(a.arg.ParameterType.Type)} {a.arg.Name.ToCamelCase()} = {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions, functionNames)};"))}
                                 foreach (var client in {@interface.CleanName.ToMultiple()})
                                 {{
                                     await client.Key.{method}({string.Join(",", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken == false ? $@"
@@ -375,7 +382,7 @@ public class {Name}
                                         ? $@"
                                 var {a.arg.Name.ToCamelCase()} = RegisterRemoteAsyncEnumerableArgument<{a.arg.ParameterType.UnderlayingTypes.Single()}>(___invokeRequest.Routing, {a.index}, {@method.Interface}_{method}_{a.index}_Deserializer, ___timeoutCts);"
                                     : $@"
-                                var {a.arg.Name.ToCamelCase()} = {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions2, functionNames)};"))}
+                                {ReadLocalType(a.arg.ParameterType.Type)} {a.arg.Name.ToCamelCase()} = {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions2, functionNames)};"))}
                                 foreach (var client in {@interface.CleanName.ToMultiple()})
                                 {{
                                     var response = client.Key.{method}({string.Join(",", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken == false ? $@"
@@ -402,7 +409,7 @@ public class {Name}
                                     ? $@"
                                 var {a.arg.Name.ToCamelCase()} = RegisterRemoteAsyncEnumerableArgument<{a.arg.ParameterType.UnderlayingTypes.Single()}>(___invokeRequest.Routing, {a.index}, {@method.Interface}_{method}_{a.index}_Deserializer, ___timeoutCts);"
                                     : $@"
-                                var {a.arg.Name.ToCamelCase()} = {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions2, functionNames)};"))}
+                                {ReadLocalType(a.arg.ParameterType.Type)} {a.arg.Name.ToCamelCase()} = {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions2, functionNames)};"))}
                                 foreach (var client in {@interface.CleanName.ToMultiple()})
                                 {{
                                     var responses = client.Key.{method}({string.Join(",", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken == false ? $@"
