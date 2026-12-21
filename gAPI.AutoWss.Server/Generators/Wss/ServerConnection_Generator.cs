@@ -103,6 +103,8 @@ public class {Name} : {WssServerConnection}
     readonly {FabricClient} ___fabricClient;
 
     int ___maxBufferSize;
+    int ___maxBinaryItemBytes;
+    int ___binaryStreamChunkBytes;
 
     public {ServerConfig} ___config {{ get; }}
 
@@ -119,6 +121,8 @@ public class {Name} : {WssServerConnection}
     {{
         this.___config = serverConfig;
         this.___maxBufferSize = serverConfig.MaxPackageSize ?? 512 * 1024;
+        this.___maxBinaryItemBytes = serverConfig.MaxBinaryItemBytes;
+        this.___binaryStreamChunkBytes = serverConfig.BinaryStreamChunkBytes;
         this.___fabricClient = fabricClient;
         this.___authenticationService = authenticationService;{(string.Join("", Context.ServiceContext.ApiInterfaces.Select(@interface => $@"
         this.{@interface.CleanName} = {@interface.CleanName.ToCamelCase()};")))}
@@ -152,7 +156,8 @@ public class {Name} : {WssServerConnection}
                 {{{(string.Join("", @interface.Methods.Where(a => a.ResponseType.IsVoid).Select(method =>
         {
             return $@"
-                    case ""{method}"":{(method.IsAuthorized ? $@"
+                    case ""{method}"":{(HasScalarBinaryArgs(method) && !method.ResponseType.IsVoid ? $@"
+                    case ""{method}$binary-v1"":" : "")}{(method.IsAuthorized ? $@"
                         if (___authenticationService.Result.Authenticated)" : "")}{(method.IsNotAuthorized ? $@"
                         if (___authenticationService.Result.Authenticated == false)" : "")}
                         {{
@@ -195,19 +200,13 @@ public class {Name} : {WssServerConnection}
                 {{{(string.Join("", @interface.Methods.Where(a => a.ResponseType.IsTask).Select(method =>
         {
             return $@"
-                    case ""{method}"":{(method.IsAuthorized ? $@"
+                    case ""{method}"":{(HasScalarBinaryArgs(method) && !method.ResponseType.IsVoid ? $@"
+                    case ""{method}$binary-v1"":" : "")}{(method.IsAuthorized ? $@"
                         if (___authenticationService.Result.Authenticated)" : "")}{(method.IsNotAuthorized ? $@"
                         if (___authenticationService.Result.Authenticated == false)" : "")}
-                        {{
+                        {{{GenerateDispatchArguments(method, "___sendRequest.Routing", ref functions, functionNames)}
                             await {@interface}_{method}(
-                                ___sendRequest,{string.Join("", method.Arguments
-                                    .Select((arg, index) => (arg, index))
-                                    .Where(a => a.arg.ParameterType.IsCancellationToken == false)
-                                    .Select(a => a.arg.ParameterType.IsIAsyncEnumerable
-                                        ? $@"
-                                RegisterRemoteAsyncEnumerableArgument<{a.arg.ParameterType.UnderlayingTypes.Single()}>(___sendRequest.Routing, {a.index}, {method.Interface}_{method}_{a.index}_Deserializer, ___timeoutCts),"
-                                        : $@"
-                                {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions, functionNames)},"))}
+                                ___sendRequest,{DispatchArgumentList(method)}
                                 ___timeoutCts.Token);
                         }}{(method.IsAuthorized ? $@"
                         else
@@ -239,19 +238,13 @@ public class {Name} : {WssServerConnection}
             case ""{@interface}"":
                 switch (___invokeRequest.Routing.MethodId.Value)
                 {{{(string.Join("", @interface.Methods.Where(a => a.ResponseType.IsIAsyncEnumerable || a.ResponseType.IsTaskT).Select(method => $@"
-                    case ""{method}"":{(method.IsAuthorized ? $@"
+                    case ""{method}"":{(HasScalarBinaryArgs(method) && !method.ResponseType.IsVoid ? $@"
+                    case ""{method}$binary-v1"":" : "")}{(method.IsAuthorized ? $@"
                         if (___authenticationService.Result.Authenticated)" : "")}{(method.IsNotAuthorized ? $@"
                         if (___authenticationService.Result.Authenticated == false)" : "")}
-                        {{
+                        {{{GenerateDispatchArguments(method, "___invokeRequest.Routing", ref functions, functionNames)}
                             await foreach (var ___packet in {@interface}_{method}(
-                                ___invokeRequest,{string.Join("", method.Arguments
-                                    .Select((arg, index) => (arg, index))
-                                    .Where(a => a.arg.ParameterType.IsCancellationToken == false)
-                                    .Select(a => a.arg.ParameterType.IsIAsyncEnumerable
-                                        ? $@"
-                                RegisterRemoteAsyncEnumerableArgument<{a.arg.ParameterType.UnderlayingTypes.Single()}>(___invokeRequest.Routing, {a.index}, {method.Interface}_{method}_{a.index}_Deserializer, ___timeoutCts),"
-                                        : $@"
-                                {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions, functionNames)},"))}
+                                ___invokeRequest,{DispatchArgumentList(method)}
                                 ___timeoutCts.Token))
                             {{
                                 yield return ___packet;
@@ -288,7 +281,8 @@ public class {Name} : {WssServerConnection}
         else if (method.ResponseType.IsTaskT)
         {
             code += GenerateTaskTMethod(@interface, method);
-            code += GenerateResponseSerializer(@interface, method);
+            if (!IsStream(method.ResponseType.UnderlayingTypes.Single()))
+                code += GenerateResponseSerializer(@interface, method);
         }
         else if (method.ResponseType.IsIAsyncEnumerable)
         {
@@ -317,39 +311,52 @@ public class {Name} : {WssServerConnection}
     }}";
     }
 
+    private static string DisposeStreamArguments(InterfaceMethod method) =>
+        string.Concat(method.Arguments.Select((arg, index) => IsStream(arg.ParameterType)
+            ? $"\n        await using var ___uploadScope{index} = {arg};" : ""));
+
     private string GenerateTaskMethod(Interface @interface, InterfaceMethod method)
     {
+        var streamDisposal = DisposeStreamArguments(method);
         return $@"
-    public Task {@interface}_{method}({SendRequestDto} ___sendRequest, {string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false).Select(arg => $@"{arg.ParameterType} {arg}, "))}CancellationToken ___ct)
-    {{
-        return {@interface.CleanName}.{method}({string.Join(", ", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken ? $@"___ct" : $@"{arg}"))});
+    public {(streamDisposal.Length == 0 ? "" : "async ")}Task {@interface}_{method}({SendRequestDto} ___sendRequest, {string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false).Select(arg => $@"{arg.ParameterType} {arg}, "))}CancellationToken ___ct)
+    {{{streamDisposal}
+        {(streamDisposal.Length == 0 ? "return" : "await")} {@interface.CleanName}.{method}({string.Join(", ", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken ? $@"___ct" : $@"{arg}"))});
     }}";
     }
     private string GenerateTaskTMethod(Interface @interface, InterfaceMethod method)
     {
+        var responseInnerType = method.ResponseType.UnderlayingTypes.Single();
+        var binaryResponse = IsBinaryItem(responseInnerType);
         return $@"
     public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> {@interface}_{method}({InvokeRequestDto} ___invokeRequest, {string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false).Select(arg => $@"{arg.ParameterType} {arg}, "))}[EnumeratorCancellation] CancellationToken ___ct)
-    {{
+    {{{DisposeStreamArguments(method)}
         var ___responseTaskResult = await {@interface.CleanName}.{method}({string.Join(",", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken ? $@"
             ___ct" : $@"
             {arg}"))});{(method.ResponseType.IsNullable ? $@"
 
         if (___responseTaskResult == null) yield break;" : "")}
 
-        yield return {@interface}_{method}_Serializer(___responseTaskResult);
+        {(IsStream(responseInnerType) ? $@"await using var stream = ___responseTaskResult;
+        await foreach (var packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadStream(stream, global::gAPI.Core.Helpers.BinaryPayloadChunks.StreamPacketBudget(___maxBufferSize, ___binaryStreamChunkBytes), ___ct))
+            yield return global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(packet.Span);" : binaryResponse ? $@"foreach (var packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(___responseTaskResult, ___maxBufferSize, ___maxBinaryItemBytes))
+            yield return packet;" : $"yield return {@interface}_{method}_Serializer(___responseTaskResult);")}
     }}";
     }
     private string GenerateIAsyncEnumerableMethod(Interface @interface, InterfaceMethod method)
     {
+        var responseInnerType = method.ResponseType.UnderlayingTypes.Single();
+        var binaryResponse = IsBinaryItem(responseInnerType);
         return $@"
     public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> {@interface}_{method}({InvokeRequestDto} ___invokeRequest, {string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false).Select(arg => $@"{arg.ParameterType} {arg}, "))}[EnumeratorCancellation] CancellationToken ___ct)
-    {{
+    {{{DisposeStreamArguments(method)}
         var ___responseList = {@interface.CleanName}.{method}({string.Join(",", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken ? $@"
             ___ct" : $@"
             {arg}"))});
         await foreach (var response in ___responseList)
         {{
-            yield return {@interface}_{method}_Serializer(response);
+            {(binaryResponse ? $@"foreach (var packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(response, ___maxBufferSize, ___maxBinaryItemBytes))
+                yield return packet;" : $"yield return {@interface}_{method}_Serializer(response);")}
         }}
     }}";
     }
@@ -377,6 +384,73 @@ public class {Name} : {WssServerConnection}
         }}
     }}";
     }
+    private static bool HasScalarBinaryArgs(InterfaceMethod method) =>
+        method.Arguments.Any(arg => IsBinaryItem(arg.ParameterType));
+
+    private string GenerateDispatchArguments(InterfaceMethod method, string routing,
+        ref string functions, HashSet<string> functionNames)
+    {
+        var code = "";
+        var binaryReads = "";
+        if (HasScalarBinaryArgs(method))
+            code += $"\n                            var ___largeBinary = {routing}.MethodId.Value == \"{method}$binary-v1\";";
+
+        foreach (var (arg, index) in method.Arguments.Select((arg, index) => (arg, index)))
+        {
+            if (arg.ParameterType.IsCancellationToken)
+                continue;
+            if (arg.ParameterType.IsIAsyncEnumerable || IsStream(arg.ParameterType))
+            {
+                code += $"\n                            var ___arg{index} = {GenerateStreamingArgument(method, arg, index, routing)};";
+                continue;
+            }
+
+            var inline = PropertyHelper.GenerateSpanReadCode(arg.ParameterType.Type, false, ref functions, functionNames);
+            if (!IsBinaryItem(arg.ParameterType))
+            {
+                code += $"\n                            {arg.ParameterType} ___arg{index} = {inline};";
+                continue;
+            }
+
+            code += $"\n                            {arg.ParameterType} ___arg{index} = ___largeBinary ? default! : {inline};";
+            binaryReads += $@"
+                            if (___largeBinary)
+                                ___arg{index} = await global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadSingle(
+                                    RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>({routing}, {index},
+                                        global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts),
+                                    ___maxBufferSize, ___maxBinaryItemBytes, ___timeoutCts.Token);";
+        }
+
+        return code + binaryReads;
+    }
+
+    private static string DispatchArgumentList(InterfaceMethod method) =>
+        string.Concat(method.Arguments.Select((arg, index) =>
+            arg.ParameterType.IsCancellationToken ? "" : $"\n                                ___arg{index},"));
+
+    private static bool IsStream(TypeHelper type) =>
+        !type.IsNullable && type.Type.Name == "Stream" && type.Type.ContainingNamespace.ToDisplayString() == "System.IO";
+
+    private static bool IsBinaryItem(TypeHelper type) =>
+        !type.IsNullable &&
+        (type.Type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Byte }
+            || type.Type is INamedTypeSymbol { Name: "ReadOnlyMemory", TypeArguments.Length: 1 } memory
+                && memory.ContainingNamespace.ToDisplayString() == "System"
+                && memory.TypeArguments[0].SpecialType == SpecialType.System_Byte);
+
+    private static string GenerateStreamingArgument(InterfaceMethod method, InterfaceMethodArgument argument, int index, string routing)
+    {
+        var chunks = $"RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>({routing}, {index}, global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts)";
+        if (IsStream(argument.ParameterType))
+            return $"new global::gAPI.Core.Helpers.BinaryReadStream({chunks})";
+
+        var type = argument.ParameterType.UnderlayingTypes.Single();
+        if (!IsBinaryItem(type))
+            return $"RegisterRemoteAsyncEnumerableArgument<{type}>({routing}, {index}, {method.Interface}_{method}_{index}_Deserializer, ___timeoutCts)";
+        var helper = type.Type is IArrayTypeSymbol ? "JoinItems" : "JoinMemoryItems";
+        return $"global::gAPI.Core.Helpers.BinaryPayloadChunks.{helper}({chunks}, ___maxBufferSize, ___maxBinaryItemBytes, cancellationToken: ___timeoutCts.Token)";
+    }
+
     private string GenerateArgumentDeserializer(Interface @interface, InterfaceMethod method, HashSet<string> functionNames, ref string functions)
     {
         var code = "";

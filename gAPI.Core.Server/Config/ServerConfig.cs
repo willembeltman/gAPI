@@ -22,6 +22,10 @@ public record ServerConfig(
 ) : IDashboardName
 {
 
+    public int BinaryStreamChunkBytes { get; init; } = gAPI.Core.Helpers.BinaryPayloadChunks.DefaultStreamChunkBytes;
+
+    public int MaxBinaryItemBytes { get; init; } = gAPI.Core.Helpers.BinaryPayloadChunks.DefaultMaxItemBytes;
+
     public bool QuietPrematureWebSocketClose { get; init; }
 
     public string DashboardName => $"FrontendUrl {FrontendUrl}";

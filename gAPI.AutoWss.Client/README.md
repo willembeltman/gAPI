@@ -510,3 +510,14 @@ state and unkeyed account client. The auth state DTO is selected from the endpoi
 contract assembly when present; otherwise the standard auth state is used.
 
 Apps with one endpoint continue using the existing non-generic registration.
+
+
+## Binary parameters and results (direct AutoWss API calls)
+
+Keep a `Stream` or `IAsyncEnumerable<T>` at the argument or result level, not inside a DTO.
+
+- `byte[]` and `ReadOnlyMemory<byte>`: ordinary small arguments keep their existing inline encoding. A call whose top-level binary arguments exceed the chunk threshold switches to streamed arguments; update both client and API for that path.
+- `IAsyncEnumerable<byte[]>` and `IAsyncEnumerable<ReadOnlyMemory<byte>>`: items can span multiple packets. Receivers still yield the original items, including empty items.
+- `Stream` arguments and `Task<Stream>` results: the transport transfers data in bounded blocks. Use asynchronous reads and dispose a received stream with `await using`, including when stopping early. The upload source remains owned by the caller; a returned server source is disposed by the server's send loop. The download call starts on the first read.
+- `MaxPackageSize` remains the transport package limit; use compatible package settings on both endpoints. `MaxBinaryItemBytes` is separate and defaults to 64 MiB per assembled item. It can be set on the client and server or in their configuration. It does not cap the total size of a `Stream`. `BinaryStreamChunkBytes` tunes the block size for streams (511 KiB by default); blocks are still clamped below the package limit.
+- Fire-and-forget methods, server-to-client hub callbacks, nested DTO values, and other gAPI transports do not use this new large-payload path.

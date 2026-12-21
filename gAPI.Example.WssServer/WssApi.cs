@@ -19,6 +19,27 @@ public class WssApi(
     readonly ILogger Logger = loggerFactory.CreateLogger<WssApi>();
     TaskCompletionSource<string>? PongResult;
 
+    public IAsyncEnumerable<byte[]> EchoBinaryItems(IAsyncEnumerable<byte[]> values, CancellationToken ct) => values;
+
+    public Task<byte[]> EchoBytes(int tag, byte[] value, int length, CancellationToken ct) =>
+        tag == 42 && value.Length == length ? Task.FromResult(value) : throw new InvalidDataException("Binary argument metadata changed.");
+
+    public async Task<long> CountStream(Stream source, CancellationToken ct)
+    {
+        var buffer = new byte[16 * 1024];
+        long count = 0;
+        int read;
+        while ((read = await source.ReadAsync(buffer, ct)) != 0)
+            count += read;
+        return count;
+    }
+
+    public async Task<Stream> DownloadStream(int length, CancellationToken ct) =>
+        new MemoryStream(await DownloadBytes(length, ct), writable: false);
+
+    public Task<byte[]> DownloadBytes(int length, CancellationToken ct) =>
+        Task.FromResult(Enumerable.Range(0, Math.Clamp(length, 0, 2_000_000)).Select(i => (byte)i).ToArray());
+
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> VideoFeedTest([EnumeratorCancellation] CancellationToken ct)
     {
         try

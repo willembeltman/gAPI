@@ -21,6 +21,7 @@ try
 {
     if (args.Contains("--help"))
     {
+        Console.WriteLine("Start zonder argumenten in een terminal voor het menu (of gebruik --interactive).");
         Console.WriteLine("gAPI load test: --clients 8 --hold 3 --seconds 5 --connect-parallelism 8");
         Console.WriteLine("--route fabric (default), direct, or both (direct then fabric, same clients).");
         Console.WriteLine("Mixed PostgreSQL workload: --scenario workload --clients 1000 --seconds 120 --postgres-port PORT (local) or --server http://IP:PORT (isolated Compose).");
@@ -31,7 +32,17 @@ try
         Console.WriteLine("Default: start a local Aspire test stack. To use the Docker test stack on a private IPv4 address, pass --server http://IP:PORT and set GAPI_LOAD_RUN_ID.");
         return 0;
     }
-    var options = LoadOptions.Parse(args);
+    var interactive = args is ["--interactive"] || (args.Length == 0 && !Console.IsInputRedirected && !Console.IsOutputRedirected);
+    if (!interactive && args.Length == 0)
+    {
+        Console.Error.WriteLine("Geen testopties opgegeven. Gebruik --help of --interactive.");
+        return 2;
+    }
+
+    var options = interactive ? LoadMenu.Read(Console.In, Console.Out) : LoadOptions.Parse(args);
+    if (options is null)
+        return 0;
+
     using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(45));
     ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; stop.Cancel(); };
     Console.CancelKeyPress += handler;

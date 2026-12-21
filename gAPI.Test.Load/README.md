@@ -79,3 +79,10 @@ Means are additive up to timer rounding; percentiles are not. This does not
 separate one-way bus transit from the return, or isolate queueing from socket
 work. The load generator and services share a host; the numbers are not a
 multi-host capacity claim. See [the issue #61 results](FABRIC-ISSUE-61.md).
+
+
+### Interactive console
+
+From `gAPI.Test.Load` run `dotnet run -c Release` in a terminal (or start the project in Visual Studio). Choose a scenario, client count, connection parallelism, measurement time and any scenario-specific options. The menu shows the selected run and starts nothing until you choose Start. A redirected run without options exits without starting a load test; pass normal flags for scripts, or use `--interactive` to explicitly request the menu.
+
+The PostgreSQL workload still requires a disposable local PostgreSQL instance and `GAPI_LOAD_DB_PASSWORD`, or the isolated test server and `GAPI_LOAD_RUN_ID`. See the [server README](../gAPI.Test.Load.Server/README.md) for setup.

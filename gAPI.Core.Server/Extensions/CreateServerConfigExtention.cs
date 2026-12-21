@@ -25,6 +25,8 @@ public static class CreateServerConfigExtension
             m.Properties.ContainsKey("ShortHoursAgo") ? (int.TryParse(m.Properties["ShortHoursAgo"].ToString(), out var ShortHoursAgo) ? ShortHoursAgo : -1) : -1,
             m.Properties.ContainsKey("LongHoursAgo") ? (int.TryParse(m.Properties["LongHoursAgo"].ToString(), out var LongHoursAgo) ? LongHoursAgo : -72) : -72)
         {
+            BinaryStreamChunkBytes = m.GetValue("BinaryStreamChunkBytes", gAPI.Core.Helpers.BinaryPayloadChunks.DefaultStreamChunkBytes),
+            MaxBinaryItemBytes = m.GetValue("MaxBinaryItemBytes", gAPI.Core.Helpers.BinaryPayloadChunks.DefaultMaxItemBytes),
             QuietPrematureWebSocketClose = bool.TryParse(m["QuietPrematureWebSocketClose"], out var quiet) && quiet
         };
 

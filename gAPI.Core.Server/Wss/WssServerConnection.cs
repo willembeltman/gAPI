@@ -403,10 +403,9 @@ public abstract class WssServerConnection : IServerConnection
                 }
             }
         }
-        catch (OperationCanceledException ex)
+        catch (OperationCanceledException ex) when (ct.IsCancellationRequested)
         {
-            Logger.LogError(ex, "Disconnected");
-            // Hier komt de cancel vanuit cts.Cancel() bij disconnect, gewoon negeren
+            Logger.LogDebug(ex, "WebSocket receive stopped during connection shutdown");
         }
         catch (WebSocketException ex) when (Config.QuietPrematureWebSocketClose &&
             ex.WebSocketErrorCode == WebSocketError.ConnectionClosedPrematurely)

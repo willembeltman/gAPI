@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Client.Config;
+using gAPI.Core.Client.Config;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -13,7 +13,11 @@ public static class CreateServerConfigExtension
             m["ApiBackendUrl"] ?? "",
             m["WssBackendUrl"] ?? "",
             int.TryParse(m["MaxPackageSize"], out var maxPackageSize) ? maxPackageSize : null,
-            logLevel);
+            logLevel)
+        {
+            BinaryStreamChunkBytes = m.GetValue("BinaryStreamChunkBytes", gAPI.Core.Helpers.BinaryPayloadChunks.DefaultStreamChunkBytes),
+            MaxBinaryItemBytes = m.GetValue("MaxBinaryItemBytes", gAPI.Core.Helpers.BinaryPayloadChunks.DefaultMaxItemBytes)
+        };
         return config;
     }
 }
