@@ -1,4 +1,4 @@
-﻿using gAPI.AutoApi.Client.Generators.Clients;
+using gAPI.AutoApi.Client.Generators.Clients;
 using gAPI.AutoApi.Client.Models;
 using System.Linq;
 
@@ -159,7 +159,7 @@ internal static class {Name}
 
     private string GenerateEndpointClient(ApiClientGenerator client)
     {
-        var streamDeps = client.Interface.Methods.Any(method => method.Arguments.Any(argument => argument.ParameterType.IsIAsyncEnumerable))
+        var streamDeps = client.Interface.Methods.Any(method => method.Arguments.Any(argument => gAPI.AutoApi.Client.Generators.Clients.ApiClientGenerator.IsInputStream(argument, gAPI.AutoApi.Client.Generators.Clients.ApiClientGenerator.RawInput(method))))
             ? $", sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<{ClientConnection}>()"
             : "";
         var create = $"new global::{client.FullName}(sp.GetRequiredKeyedService<gAPI.Core.Client.Interfaces.IClientAuthenticatedHttpClient>(key){streamDeps})";

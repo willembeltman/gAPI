@@ -73,11 +73,50 @@ public sealed class WssWithoutFabricTests
             var api = client.GetRequiredService<IWssApi>();
             Assert.False(string.IsNullOrWhiteSpace(await api.GetAuthenticatedUserId(ct)));
             Assert.Equal(suffix, await api.InvokeTask(suffix, ct));
+            Assert.Null(await api.EchoNullableGuid(null, ct));
+            Assert.Equal(Guid.Empty, await api.EchoNullableGuid(Guid.Empty, ct));
 
             var received = new List<string>();
             await foreach (var item in api.InvokeList("local stream", ct))
                 received.Add(item);
             Assert.Equal(new[] { "1", "2", "3" }, received);
+
+            var expectedBytes = Enumerable.Range(0, 1_100_000).Select(i => (byte)i).ToArray();
+            Assert.Equal(expectedBytes, await api.DownloadBytes(expectedBytes.Length, ct));
+            Assert.Equal(new byte[] { 1, 2 }, await api.EchoBytes(42, new byte[] { 1, 2 }, 2, ct));
+            Assert.Equal(expectedBytes, await api.EchoBytes(42, expectedBytes, expectedBytes.Length, ct));
+            await using (var upload = new MemoryStream(expectedBytes, writable: false))
+                Assert.Equal(expectedBytes.LongLength, await api.CountStream(upload, ct));
+            await using (var stream = await api.DownloadStream(expectedBytes.Length, ct))
+            {
+                Assert.False(stream.CanSeek);
+                using var output = new MemoryStream();
+                await stream.CopyToAsync(output, ct);
+                Assert.Equal(expectedBytes, output.ToArray());
+            }
+            await using (var stream = await api.DownloadStream(expectedBytes.Length, ct))
+            {
+                var prefix = new byte[53];
+                Assert.Equal(prefix.Length, await stream.ReadAsync(prefix, ct));
+                Assert.Equal(expectedBytes[..prefix.Length], prefix);
+            }
+            Assert.Equal(suffix, await api.InvokeTask(suffix, ct));
+
+            var binaryItems = new List<byte[]>();
+            await foreach (var item in api.VideoFeedTest(ct))
+                binaryItems.Add(item.ToArray());
+            Assert.Equal(3, binaryItems.Count);
+            Assert.Empty(binaryItems[0]);
+            Assert.Equal(expectedBytes, binaryItems[1]);
+            Assert.Equal(new byte[] { 33, 99 }, binaryItems[2]);
+
+            var echoed = new List<byte[]>();
+            await foreach (var item in api.EchoBinaryItems(Upload(expectedBytes), ct))
+                echoed.Add(item);
+            Assert.Equal(3, echoed.Count);
+            Assert.Empty(echoed[0]);
+            Assert.Equal(expectedBytes, echoed[1]);
+            Assert.Equal(new byte[] { 7 }, echoed[2]);
 
             // The server calls the real generated hub proxy for the authenticated session.
             var hub = new PongHub();
@@ -91,6 +130,14 @@ public sealed class WssWithoutFabricTests
         {
             await lifetime.CancelAsync();
         }
+    }
+
+    private static async IAsyncEnumerable<byte[]> Upload(byte[] value)
+    {
+        yield return [];
+        await Task.Yield();
+        yield return value;
+        yield return [7];
     }
 
     private sealed class PongHub : IWssHub

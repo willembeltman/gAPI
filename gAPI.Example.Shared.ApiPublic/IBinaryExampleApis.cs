@@ -1,0 +1,25 @@
+using gAPI.Core.Attributes;
+
+namespace gAPI.Example.Shared.ApiPublic;
+
+[GenerateApi]
+public interface IBinaryControllerApi
+{
+    Task<byte[]> EchoBytes(byte[] value, CancellationToken ct);
+    Task<ReadOnlyMemory<byte>> EchoForm(string tag, ReadOnlyMemory<byte> value, CancellationToken ct);
+    Task<long> CountStream(Stream input, CancellationToken ct);
+    Task<long> CountTaggedStream(string tag, Stream input, CancellationToken ct);
+    Task<Stream> OpenDownload(bool pauseAfterFirstBlock, CancellationToken ct);
+    IAsyncEnumerable<byte[]> EchoItems(IAsyncEnumerable<byte[]> items, CancellationToken ct);
+}
+
+[GenerateMinimalApi]
+public interface IBinaryMinimalApi
+{
+    Task<byte[]> EchoBytes(byte[] value, CancellationToken ct);
+    Task<ReadOnlyMemory<byte>> EchoForm(string tag, ReadOnlyMemory<byte> value, CancellationToken ct);
+    Task<long> CountStream(Stream input, CancellationToken ct);
+    Task<long> CountTaggedStream(string tag, Stream input, CancellationToken ct);
+    Task<Stream> OpenDownload(bool pauseAfterFirstBlock, CancellationToken ct);
+    IAsyncEnumerable<byte[]> EchoItems(IAsyncEnumerable<byte[]> items, CancellationToken ct);
+}

@@ -429,3 +429,14 @@ services.AddAutoApiClient<Example.Lan.Contracts.Endpoint>();
 API interfaces resolve to the client for their declaring assembly. Existing apps
 with one endpoint continue using the non-generic registration. Register only one
 transport for a given interface in the same service collection.
+
+
+### Binary request and response bodies
+
+Both generated MVC controllers and Minimal API endpoints support top-level binary parameters and results.
+
+- A single `byte[]`, `ReadOnlyMemory<byte>` or `Stream` argument is sent as an `application/octet-stream` request body. A binary argument alongside ordinary form fields uses a multipart file part internally; the public method retains its binary type. Existing `IFormFile` contracts still use multipart.
+- The generated client requests `application/octet-stream` for `Task<byte[]>`, `Task<ReadOnlyMemory<byte>>` and `Task<Stream>`. For arrays and memory, the server still offers the existing JSON response to clients that do not request binary. Dispose a downloaded stream with `await using`. Callers retain ownership of upload streams.
+- `MaxBinaryItemBytes` limits materialized byte bodies and binary enumerable items; server and proxy body-size limits can be lower. A `Stream` is read incrementally and does not have the array limit. It is still subject to the hosting and proxy limits.
+- A `Stream` alongside other parameters uses the existing SSE input channel, as do `IAsyncEnumerable<T>` inputs. Binary enumerable items are automatically split into bounded transport blocks without changing the item boundaries. Output enumerables keep the HTTP JSON representation. Existing clients that do not send the segmented-input flag keep the legacy input format.
+- Nested DTO properties are not separate streams. Native .NET HTTP is covered by the integration tests; browser and reverse-proxy buffering are deployment-specific.

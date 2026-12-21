@@ -36,6 +36,32 @@ public sealed class StandaloneWssApi(IAuthenticationService auth, IClientContext
     public Task<string> InvokeTaskWithList(IAsyncEnumerable<string> list, CancellationToken ct) => throw new NotSupportedException();
     public IAsyncEnumerable<string> InvokeListWithList(IAsyncEnumerable<string> list, CancellationToken ct) => throw new NotSupportedException();
     public void Pong(string value) => throw new NotSupportedException();
-    public IAsyncEnumerable<ReadOnlyMemory<byte>> VideoFeedTest(CancellationToken ct) => throw new NotSupportedException();
+    public IAsyncEnumerable<byte[]> EchoBinaryItems(IAsyncEnumerable<byte[]> values, CancellationToken ct) => values;
+
+    public Task<byte[]> EchoBytes(int tag, byte[] value, int length, CancellationToken ct) =>
+        tag == 42 && value.Length == length ? Task.FromResult(value) : throw new InvalidDataException("Binary argument metadata changed.");
+
+    public async Task<long> CountStream(Stream source, CancellationToken ct)
+    {
+        var buffer = new byte[16 * 1024];
+        long count = 0;
+        int read;
+        while ((read = await source.ReadAsync(buffer, ct)) != 0)
+            count += read;
+        return count;
+    }
+
+    public async Task<Stream> DownloadStream(int length, CancellationToken ct) =>
+        new MemoryStream(await DownloadBytes(length, ct), writable: false);
+
+    public Task<byte[]> DownloadBytes(int length, CancellationToken ct) =>
+        Task.FromResult(Enumerable.Range(0, length).Select(i => (byte)i).ToArray());
+
+    public async IAsyncEnumerable<ReadOnlyMemory<byte>> VideoFeedTest([EnumeratorCancellation] CancellationToken ct)
+    {
+        yield return ReadOnlyMemory<byte>.Empty;
+        yield return await DownloadBytes(1_100_000, ct);
+        yield return new byte[] { 33, 99 };
+    }
     public Task StartHubDisconnectProbe(string probeId, CancellationToken ct) => throw new NotSupportedException();
 }

@@ -48,7 +48,7 @@ public class ApiClientGenerator : _BaseGenerator
         Reg("gAPI.Core.Dtos");
         Reg("System.Globalization");
 
-        var hasStreamingInput = Interface.Methods.Any(method => method.Arguments.Any(a => a.ParameterType.IsIAsyncEnumerable));
+        var hasStreamingInput = Interface.Methods.Any(method => method.Arguments.Any(a => IsInputStream(a, RawInput(method))));
         var streamDependencies = hasStreamingInput ? @",
     global::Microsoft.Extensions.Logging.ILoggerFactory ___streamLogger,
     global::gAPI.Core.Client.Interfaces.ISseClientConnection ___sseClientConnection" : "";
@@ -90,11 +90,15 @@ public class {Name}(
         var args = method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false).ToArray();
         var cancellationToken = method.Arguments.FirstOrDefault(a => a.ParameterType.IsCancellationToken);
         var ct = cancellationToken?.Name ?? "Cts.Token";
-        var streamArgs = args.Where(a => a.ParameterType.IsIAsyncEnumerable).ToArray();
+        var raw = RawInput(method);
+        var inner = method.ResponseType.UnderlayingTypes.FirstOrDefault();
+        var binaryResponse = method.ResponseType.IsTaskT && (IsStream(inner) || IsBytes(inner));
+        var ownedResponse = method.ResponseType.IsTaskT && IsStream(inner);
+        var streamArgs = args.Where(a => IsInputStream(a, raw)).ToArray();
         var streamSetup = streamArgs.Length == 0 ? "" : $@"
         await using var ___inputs = await global::gAPI.Core.Client.Sse.ApiInputStreams.OpenAsync(
             ___streamLogger, clientAuthenticationService, ___sseClientConnection, ""{method.Name}"", {ct});{string.Join("", streamArgs.Select((a, i) => $@"
-        ___inputs.Add({i}, {a.Name});"))}
+        {GenerateInputRegistration(a, i, ct)}"))}
         ___inputs.WriteControls(___content);";
 
 
@@ -113,9 +117,12 @@ public class {Name}(
             queryItems.Add($""{a.Name}={{{a.Name}}}"");"))}"
                 : string.Join(
             "",
-            args.Where(arg => !arg.ParameterType.IsIAsyncEnumerable).Select(arg =>
+            args.Where(arg => arg != raw && !IsInputStream(arg, raw)).Select(arg =>
             {
                 Reg(arg.ParameterType.Type);
+                if (CanHaveBinaryBody(method) && IsBytes(arg.ParameterType))
+                    return $@"
+        ___content.Add(global::gAPI.Core.Client.Http.AutoApiBinary.Content({arg.Name}, clientAuthenticationService.MaxBinaryItemBytes), ""{arg.Name}"", ""body.bin"");";
                 var code = PropertyHelper.GenerateMultipartFormDataContentWriteCode(
                     arg.ParameterType.Type,
                     arg.Name,
@@ -126,11 +133,18 @@ public class {Name}(
                 );
                 return code;
             }));
-        var responseCode = method.ResponseType.IsIAsyncEnumerable
+        var responseCode = raw is not null || binaryResponse
+            ? GenerateBinaryRequest(method, args, raw, binaryResponse, ownedResponse, ct)
+            : method.ResponseType.IsIAsyncEnumerable
             ? $@"        using var ___response = await clientAuthenticationService.OpenStreamingResponseAsync(
             ""/{Interface.CleanName}/{method.Name}"", {(args.Length == 0 ? "null" : "___content")}, {ct});"
             : GenerateResponse(method, args, cancellationToken);
-        var returnCode = method.ResponseType.IsIAsyncEnumerable
+        var returnCode = ownedResponse
+            ? $@"
+        return await global::gAPI.Core.Client.Http.AutoApiBinary.OwnResponseAsync(___response, {ct});"
+            : binaryResponse ? $@"
+        return await global::gAPI.Core.Client.Http.AutoApiBinary.ReadBytesAsync(___response, clientAuthenticationService.MaxBinaryItemBytes, {ct});"
+            : method.ResponseType.IsIAsyncEnumerable
             ? $@"
         ___response.EnsureSuccessStatusCode();
         await foreach (var ___item in ___response.Content.ReadFromJsonAsAsyncEnumerable<{method.ResponseType.UnderlayingTypes[0]}>(cancellationToken: {ct}))
@@ -141,11 +155,75 @@ public class {Name}(
 
     public async {responseType} {method}({arguments})
     {{
-        using var ___content = new MultipartFormDataContent();{writeProps}{streamSetup}
+        {(raw is not null ? $@"using var ___content = global::gAPI.Core.Client.Http.AutoApiBinary.Content({raw.Name}{(IsStream(raw.ParameterType) ? "" : ", clientAuthenticationService.MaxBinaryItemBytes")});" : "using var ___content = new MultipartFormDataContent();" )}{writeProps}{streamSetup}
 
 {responseCode}{returnCode}
     }}";
     }
+    private static string GenerateInputRegistration(InterfaceMethodArgument arg, int index, string ct)
+    {
+        if (IsStream(arg.ParameterType))
+            return $"___inputs.Add({index}, global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadStream({arg.Name}, global::gAPI.Core.Helpers.BinaryPayloadChunks.DefaultSsePackageBudget, {ct}));";
+        if (IsBytes(arg.ParameterType.UnderlayingTypes.FirstOrDefault()))
+            return $"___inputs.AddBinary({index}, {arg.Name}, ___binary => ___binary);";
+        return $"___inputs.Add({index}, {arg.Name});";
+    }
+
+    private static bool IsStream(TypeHelper? type) =>
+        type is { IsNullable: false, Type: INamedTypeSymbol stream } &&
+        stream.Name == "Stream" && stream.ContainingNamespace.ToDisplayString() == "System.IO";
+
+    private static bool IsBytes(TypeHelper? type) => type is { IsNullable: false } &&
+        (type.Type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Byte }
+            || type.Type is INamedTypeSymbol { Name: "ReadOnlyMemory", TypeArguments.Length: 1 } memory
+                && memory.ContainingNamespace.ToDisplayString() == "System"
+                && memory.TypeArguments[0].SpecialType == SpecialType.System_Byte);
+
+    private static bool CanHaveBinaryBody(InterfaceMethod method) =>
+        !(method.IsList || method.IsListBy || method.IsListNotBy || method.IsRead || method.IsDelete ||
+          method.IsFileUpdate || method.IsFileDelete);
+
+    internal static InterfaceMethodArgument? RawInput(InterfaceMethod method)
+    {
+        if (!CanHaveBinaryBody(method)) return null;
+        var args = method.Arguments.Where(arg => !arg.ParameterType.IsCancellationToken).ToArray();
+        return args.Length == 1 && (IsStream(args[0].ParameterType) || IsBytes(args[0].ParameterType))
+            ? args[0] : null;
+    }
+
+    internal static bool IsInputStream(InterfaceMethodArgument arg, InterfaceMethodArgument? raw) =>
+        arg != raw && (arg.ParameterType.IsIAsyncEnumerable || IsStream(arg.ParameterType));
+
+    private string GenerateBinaryRequest(InterfaceMethod method, InterfaceMethodArgument[] args,
+        InterfaceMethodArgument? raw, bool binaryResponse, bool ownedResponse, string ct)
+    {
+        var path = $"/{Interface.CleanName}/{method.Name}";
+        var routing = "";
+        var verb = args.Length == 0 ? "Get" : "Post";
+        if (method.IsList || method.IsListBy || method.IsListNotBy)
+        {
+            verb = "Get";
+            if (!method.IsList)
+                path += $"/{{{args.First(a => a.Name != "skip" && a.Name != "take" && a.Name != "orderby").Name}}}";
+            routing = @"        var query = queryItems.Count == 0 ? """" : ""?"" + string.Join(""&"", queryItems);
+";
+            path += "{query}";
+        }
+        else if (method.IsRead || method.IsDelete || method.IsFileDelete || method.IsFileUpdate)
+        {
+            verb = method.IsRead ? "Get" : method.IsFileUpdate ? "Put" : "Delete";
+            path += $"/{{{args.First().Name}}}";
+        }
+        else if (method.IsUpdate)
+        {
+            verb = "Put";
+        }
+
+        var content = verb is "Get" or "Delete" ? "null" : "___content";
+        return routing + $@"        {(ownedResponse ? "var" : "using var")} ___response = await clientAuthenticationService.OpenBinaryResponseAsync(
+            global::System.Net.Http.HttpMethod.{verb}, $""{path}"", {content}, {(binaryResponse ? "true" : "false")}, {ct});";
+    }
+
     private string GenerateResponse(InterfaceMethod method, InterfaceMethodArgument[] args, InterfaceMethodArgument? cancellationToken)
     {
 

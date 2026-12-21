@@ -16,10 +16,13 @@ public sealed class ApiInputStreams : IAsyncDisposable
     private readonly RoutingDto routing;
     private readonly Task connection;
     private readonly List<int> arguments = [];
+    private readonly int maxBinaryItemBytes;
+    private bool segmentedBinary;
 
     private ApiInputStreams(ILoggerFactory logger, IClientAuthenticatedHttpClient http,
         ISseClientConnection clientConnection, string method, CancellationToken ct)
     {
+        maxBinaryItemBytes = http.MaxBinaryItemBytes;
         var id = new ServiceSubscriptionId(Guid.NewGuid().ToString("N"));
         subscription = new(logger, http, clientConnection, InputService, id);
         timeout = new(TimeSpan.FromMinutes(2), ct);
@@ -66,10 +69,19 @@ public sealed class ApiInputStreams : IAsyncDisposable
         arguments.Add(index);
     }
 
+    public void AddBinary<T>(int index, IAsyncEnumerable<T> source, Func<T, ReadOnlyMemory<byte>> asBytes)
+    {
+        segmentedBinary = true;
+        Add(index, BinaryPayloadChunks.EncodeItems(source, asBytes,
+            BinaryPayloadChunks.DefaultSsePackageBudget, maxBinaryItemBytes, timeout.Token));
+    }
+
     public void WriteControls(MultipartFormDataContent control)
     {
         control.Add(new StringContent(subscription.ServiceSubscriptionId.Value), "__gapiStreamSubscription");
         control.Add(new StringContent(routing.RequestId.Value), "__gapiStreamRequest");
+        if (segmentedBinary)
+            control.Add(new StringContent("true"), "__gapiStreamBinary");
     }
 
     public async ValueTask DisposeAsync()

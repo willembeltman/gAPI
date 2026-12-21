@@ -14,6 +14,7 @@ using Microsoft.Extensions.Options;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
@@ -215,6 +216,19 @@ public class ClientConnection
                                 }
                                 return;
                             }
+                        case "ReceiveNullableGuid":
+                            {
+                                var ___offset = 0;
+                                var ___span = ___sendRequest.BinaryData.Span;
+                                global::System.Guid? value = PrimitivesSpanSerializer.ReadBoolean(___span, ref ___offset) == false ? null : GuidSerializer.ReadGuid(___span, ref ___offset, ___maxBufferSize);
+                                foreach (var client in WssHubs)
+                                {
+                                    await client.Key.ReceiveNullableGuid(
+                                        value,
+                                        ___timeoutCts.Token);
+                                }
+                                return;
+                            }
                     }
                     break;
                 }
@@ -333,6 +347,7 @@ public class ClientConnection
         var ___span = value.Span;
         return StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
     }
+
 
 
     

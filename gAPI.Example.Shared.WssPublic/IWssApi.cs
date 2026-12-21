@@ -26,6 +26,11 @@ public interface IWssApi
     Task<string> InvokeTaskWithList(IAsyncEnumerable<string> list, CancellationToken ct);
     IAsyncEnumerable<string> InvokeList(string name, CancellationToken ct);
     IAsyncEnumerable<string> InvokeListWithList(IAsyncEnumerable<string> list, CancellationToken ct);
+    IAsyncEnumerable<byte[]> EchoBinaryItems(IAsyncEnumerable<byte[]> values, CancellationToken ct);
+    Task<byte[]> EchoBytes(int tag, byte[] value, int length, CancellationToken ct);
+    Task<long> CountStream(Stream source, CancellationToken ct);
+    Task<Stream> DownloadStream(int length, CancellationToken ct);
+    Task<byte[]> DownloadBytes(int length, CancellationToken ct);
     void Ping(string v);
     void Pong(string v);
     IAsyncEnumerable<ReadOnlyMemory<byte>> VideoFeedTest(CancellationToken ct);

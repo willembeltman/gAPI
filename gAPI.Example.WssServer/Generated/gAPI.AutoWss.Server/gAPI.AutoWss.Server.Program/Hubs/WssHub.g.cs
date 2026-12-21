@@ -9,6 +9,7 @@ using gAPI.Example.Shared.WssPublic;
 using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
@@ -590,6 +591,77 @@ public class WssHub(
             var ___length = ___offset;
             ___offset = 0;
             StringSerializer.WriteString(ref ___span, ref ___offset, v);
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public async Task ReceiveNullableGuid(System.Guid? value, CancellationToken ct)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        ___timeoutCts.CancelAfter(___timeOut.Value);
+        var ___ct = ___timeoutCts.Token;
+
+        await ___fabricClient.WaitForConnectionAsync(___ct);
+
+        var ___routing = new RoutingDto(
+            ___fabricClient.FabricManagerId,
+            ___fabricClient.FabricConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new("ReceiveNullableGuid"),
+            false,
+            false,
+            ___timeOut.Value,
+            ___userId,
+            ___sessionId,
+            ___throwIfNoReceiver
+        );
+
+        ___fabricClient.RegisterTimeout(
+            ___routing, 
+            ___timeoutCts);
+
+        try
+        {
+            using var ___payload = ___ReceiveNullableGuid_Serializer(
+                value);
+            
+
+            await ___fabricClient.SendAsync(
+                ___routing,
+                ___payload, 
+                ___timeoutCts);
+        }
+        finally
+        {
+            ___fabricClient.UnRegisterTimeout(
+                ___routing, 
+                ___timeoutCts);
+        }
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___ReceiveNullableGuid_Serializer(System.Guid? value)
+    {
+        var ___offset = 0;
+        PrimitivesSpanSerializer.LengthBoolean(ref ___offset, value != null);
+        if (value != null)
+            GuidSerializer.GetMessageLength(ref ___offset, value.Value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            PrimitivesSpanSerializer.WriteBoolean(ref ___span, ref ___offset, value != null);
+            if (value != null)
+                GuidSerializer.WriteGuid(ref ___span, ref ___offset, value.Value);
             if (___length != ___offset)
                 throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
             return ___buffer;

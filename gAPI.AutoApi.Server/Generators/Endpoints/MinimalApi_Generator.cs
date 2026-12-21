@@ -1,4 +1,4 @@
-﻿using gAPI.AutoApi.Server.Helpers;
+using gAPI.AutoApi.Server.Helpers;
 using gAPI.AutoApi.Server.Models;
 using Microsoft.CodeAnalysis;
 using System;
@@ -113,23 +113,29 @@ public static class {Name}
                 _ =>
                     $"MapGet(\"{nameLower}\", "
             };
-            var streamArgs = method.Arguments.Where(a => a.ParameterType.IsIAsyncEnumerable).ToArray();
+            var raw = BinaryHttpContract.RawInput(method);
+            var streamArgs = method.Arguments.Where(a => BinaryHttpContract.IsInputStream(a, raw)).ToArray();
             var streamResponse = method.ResponseType.IsIAsyncEnumerable;
             var streamParameters = streamArgs.Length == 0 ? "" : @",
                 [FromForm(Name = ""__gapiStreamSubscription"")] string ___streamSubscription,
                 [FromForm(Name = ""__gapiStreamRequest"")] string ___streamRequest,
+                [FromForm(Name = ""__gapiStreamBinary"")] bool? ___streamBinary,
                 [FromServices] global::gAPI.Core.Server.Collections.ServiceSubscriptionCollection ___subscriptions,
                 [FromServices] global::gAPI.Core.Server.Collections.StreamingCache ___streamingCache,
                 [FromServices] global::gAPI.Core.Server.Fabric.FabricClient ___fabric";
             var methodArguments = string.Join(", ",
             [
-                ..method.Arguments.Where(a => !a.ParameterType.IsIAsyncEnumerable).Select(arg =>
+                ..method.Arguments.Where(a => a != raw && !BinaryHttpContract.IsInputStream(a, raw)).Select(arg =>
                     (method, arg) switch
                     {
+                        (_, _) when BinaryHttpContract.IsBinaryForm(method, arg) =>
+                            $@"
+            [FromForm] global::Microsoft.AspNetCore.Http.IFormFile {arg.Name}",
+
                         // IFormFile is altijd body
                         (_, { IsIFormFile: true }) =>
                             $@"
-            [FromBody]{arg.ParameterType.Name} {arg.Name}",
+            [FromForm] {arg.ParameterType.Name} {arg.Name}",
 
                         // CancellationToken nooit annoteren
                         (_, { ParameterType.Name: "CancellationToken" }) =>
@@ -177,15 +183,13 @@ public static class {Name}
             [FromServices] {Interface} {Interface.CleanName.ToCamelCase()}"
             ]);
             var methodCallArguments = string.Join(", ", method.Arguments.Select(a =>
-                a.ParameterType.IsIAsyncEnumerable
-                    ? $"___streams.Read<{a.ParameterType.UnderlayingTypes[0].Name}>({Array.IndexOf(streamArgs, a)})"
-                    : a.Name));
+                BinaryHttpContract.InputExpression(method, a, raw, streamArgs, "___httpContext.Request", "___httpContext.RequestAborted")));
             var openStreams = streamArgs.Length == 0 ? "" : $@"
             var ___streams = global::gAPI.Core.Server.Sse.ApiInputStreamCall.Open(
                 ___authentication, ___subscriptions, ___streamingCache, ___fabric,
                 ___streamSubscription, ___streamRequest, ""{method.Name}"", ___httpContext.RequestAborted);
             if (___streams == null) return Results.NotFound();
-            ___httpContext.Response.RegisterForDispose(___streams);";
+            ___httpContext.Response.RegisterForDispose(___streams);" + BinaryHttpContract.CreateStreams(streamArgs, "___httpContext.Response");
 
             var underlaying = method.ResponseType.UnderlayingTypes.FirstOrDefault();
 
@@ -208,7 +212,17 @@ public static class {Name}
             if (initializeResult.Authenticated == false) return Results.Unauthorized();" : "")}{openStreams}{(
             streamResponse ? $@"
             await SetupResponse(___authentication, ___hostEnvironment, ___httpContext, ___dateTime, {ct?.Name ?? "default"});
-            return Results.Json({Interface.CleanName.ToCamelCase()}.{method.Name}({methodCallArguments}));" :
+            return Results.Json({BinaryHttpContract.StreamOutput(method, $"{Interface.CleanName.ToCamelCase()}.{method.Name}({methodCallArguments})", "___httpContext.Request", "___httpContext.RequestAborted")});" :
+            BinaryHttpContract.IsStream(underlaying) ? $@"
+            var response = await {Interface.CleanName.ToCamelCase()}.{method.Name}({methodCallArguments});
+            await SetupResponse(___authentication, ___hostEnvironment, ___httpContext, ___dateTime, {ct?.Name ?? "default"});
+            return Results.Stream(response, {BinaryHttpContract.MediaType});" :
+            BinaryHttpContract.IsBytes(underlaying) ? $@"
+            var response = await {Interface.CleanName.ToCamelCase()}.{method.Name}({methodCallArguments});
+            await SetupResponse(___authentication, ___hostEnvironment, ___httpContext, ___dateTime, {ct?.Name ?? "default"});
+            if ({BinaryHttpContract.Server}.WantsBinary(___httpContext.Request))
+                return Results.Bytes({BinaryHttpContract.BytesExpression(underlaying!, "response")}, {BinaryHttpContract.MediaType});
+            return Results.Ok(new {responseType}() {{ Success = true, Response = response }});" :
             underlaying == null
             ? $@"
             await {Interface.CleanName.ToCamelCase()}.{method.Name}({methodCallArguments});
