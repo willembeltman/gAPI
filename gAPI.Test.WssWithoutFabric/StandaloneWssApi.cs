@@ -11,6 +11,11 @@ public sealed class StandaloneWssApi(IAuthenticationService auth, IClientContext
 
     public Task<string> InvokeTask(string name, CancellationToken ct) => Task.FromResult(name);
 
+    public Task<Guid?> EchoNullableGuid(Guid? value, CancellationToken ct) => Task.FromResult(value);
+
+    public Task SendNullableGuidToClient(Guid? value, CancellationToken ct) =>
+        clients.WssHub.ToSession(auth.SessionId).ReceiveNullableGuid(value, ct);
+
     public async IAsyncEnumerable<string> InvokeList(string name, [EnumeratorCancellation] CancellationToken ct)
     {
         foreach (var item in new[] { "1", "2", "3" })

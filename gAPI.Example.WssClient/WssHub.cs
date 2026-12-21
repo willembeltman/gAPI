@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Client.Interfaces;
+using gAPI.Core.Client.Interfaces;
 using gAPI.Core.Ids;
 using gAPI.Example.Shared.WssPublic;
 using Microsoft.Extensions.Logging;
@@ -149,6 +149,8 @@ public class WssHub(
     {
         mainApi.Pong(v);
     }
+    public Task ReceiveNullableGuid(Guid? value, CancellationToken ct) => Task.CompletedTask;
+
     public void Pong(string v)
     {
         PongResult?.SetResult(v);

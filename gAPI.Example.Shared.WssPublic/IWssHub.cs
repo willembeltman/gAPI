@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Attributes;
+using gAPI.Core.Attributes;
 
 namespace gAPI.Example.Shared.WssPublic;
 
@@ -12,4 +12,5 @@ public interface IWssHub
     IAsyncEnumerable<string> InvokeListWithList(IAsyncEnumerable<string> list, CancellationToken ct);
     void Ping(string v);
     void Pong(string v);
+    Task ReceiveNullableGuid(Guid? value, CancellationToken ct);
 }

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using gAPI.Core.Client.Config;
 using gAPI.Core.Client.Interfaces;
 using gAPI.Core.Client.Wss;
@@ -54,7 +55,7 @@ public sealed class WssExampleHandshakeTests(AutoBusFabricFixture fixture)
     public Task SocketLoss_CancelsServerToClientStreamWithoutWaitingForIdleTimeout()
         => RunWithClientAsync(async (api, connection, relay, ct) =>
         {
-            var hub = new HeldOutputHub();
+            var hub = new TestHub();
             Assert.Single(await ((gAPI.Generated.IClientConnection)connection).SubscribeAsync(hub, ct));
             var probeId = Guid.NewGuid().ToString("N");
             await api.StartHubDisconnectProbe(probeId, ct);
@@ -67,9 +68,31 @@ public sealed class WssExampleHandshakeTests(AutoBusFabricFixture fixture)
             await fixture.WaitForWssLogAsync($"Hub stream probe {probeId} cancelled on disconnect", deadline.Token);
         });
 
-    private sealed class HeldOutputHub : IWssHub
+    [Fact]
+    public Task NullableGuid_RoundTripsAndReachesClientHub()
+        => RunWithClientAsync(async (api, connection, _, ct) =>
+        {
+            var hub = new TestHub();
+            Assert.Single(await ((gAPI.Generated.IClientConnection)connection).SubscribeAsync(hub, ct));
+
+            foreach (var value in new Guid?[] { null, Guid.Empty, new Guid("00112233-4455-6677-8899-aabbccddeeff") })
+            {
+                // The echo checks the generated API parameter and its return value.
+                Assert.Equal(value, await api.EchoNullableGuid(value, ct));
+
+                // A separate generated hub call sends the parameter from server to client.
+                await api.SendNullableGuidToClient(value, ct);
+                Assert.Equal(value, await hub.ReceivedGuids.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(8), ct));
+            }
+        });
+
+    private sealed class TestHub : IWssHub
     {
         public TaskCompletionSource AwaitingNextFrame { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Channel<Guid?> ReceivedGuids { get; } = Channel.CreateUnbounded<Guid?>();
+
+        public Task ReceiveNullableGuid(Guid? value, CancellationToken ct) =>
+            ReceivedGuids.Writer.WriteAsync(value, ct).AsTask();
 
         public async IAsyncEnumerable<string> InvokeList(string name, [EnumeratorCancellation] CancellationToken ct)
         {
