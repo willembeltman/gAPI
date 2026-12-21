@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Attributes;
+using gAPI.Core.Attributes;
 using gAPI.Core.Ids;
 
 namespace gAPI.Example.Shared.Private;
@@ -16,5 +16,9 @@ public interface IWssBus
     Task StartServiceTests(SessionId sessionId, CancellationToken ct);
     void Pong(string v);
     Task DoPing();
+    Task<Stream> OpenBinaryStream(bool holdOpen, CancellationToken ct);
+    Task<Stream> EchoBinaryStream(Stream input, CancellationToken ct);
+    Task<byte[]> EchoBinaryItem(string label, byte[] input, CancellationToken ct);
+    IAsyncEnumerable<ReadOnlyMemory<byte>> EchoBinaryItems(IAsyncEnumerable<ReadOnlyMemory<byte>> input, CancellationToken ct);
     IAsyncEnumerable<ReadOnlyMemory<byte>> VideoFeedTest(CancellationToken ct);
 }

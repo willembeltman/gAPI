@@ -129,6 +129,8 @@ public sealed class AutoApiStreamingTests(AutoBusFabricFixture fixture)
                 Assert.Equal(new byte[16], prefix);
             }
             Assert.Equal(new byte[] { 1, 2 }, await api.EchoBytes([1, 2], ct));
+            if (!minimal)
+                await VerifyWorkerStreamRelayAsync(services, ct);
 
             async IAsyncEnumerable<byte[]> Items()
             {
@@ -138,6 +140,48 @@ public sealed class AutoApiStreamingTests(AutoBusFabricFixture fixture)
                 yield return [11, 12];
             }
         });
+
+    private async Task VerifyWorkerStreamRelayAsync(IServiceProvider services, CancellationToken ct)
+    {
+        await fixture.GetWssServerAsync(ct);
+        var api = services.GetRequiredService<IBinaryControllerApi>();
+        var expected = new byte[] { 5, 0, 255, 17 };
+        var actual = new byte[expected.Length];
+
+        // The producer never completes normally but its first bytes must reach HTTP.
+        await using (var stream = await api.OpenBusDownload(true, ct))
+        {
+            await stream.ReadExactlyAsync(actual, ct);
+            Assert.Equal(expected, actual);
+        }
+
+        await using (var stream = await api.OpenBusDownload(false, ct))
+        {
+            await stream.ReadExactlyAsync(actual, ct);
+            Assert.Equal(expected, actual);
+            Assert.Equal(0, await stream.ReadAsync(actual, ct));
+        }
+
+        var bytes = Enumerable.Range(0, 1_100_000).Select(i => (byte)(i % 251)).ToArray();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var input = new gAPI.Core.Helpers.BinaryReadStream(Upload());
+        await using var echoed = await api.EchoThroughBus("bus", input, ct);
+        await echoed.ReadExactlyAsync(actual, ct);
+        Assert.Equal(expected, actual);
+        release.SetResult();
+        using var output = new MemoryStream();
+        await echoed.CopyToAsync(output, ct);
+        Assert.Equal(bytes, output.ToArray());
+        Assert.True(input.CanRead);
+
+        async IAsyncEnumerable<ReadOnlyMemory<byte>> Upload(
+            [EnumeratorCancellation] CancellationToken uploadCt = default)
+        {
+            yield return expected;
+            await release.Task.WaitAsync(uploadCt);
+            yield return bytes;
+        }
+    }
 
     private sealed record BinaryCalls(
         Func<byte[], CancellationToken, Task<byte[]>> EchoBytes,

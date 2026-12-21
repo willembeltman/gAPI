@@ -30,7 +30,10 @@ public static class AutoApiBinary
         return await HttpBinaryBody.ReadAsync(source, response.Content.Headers.ContentLength, maxBytes, ct).ConfigureAwait(false);
     }
 
-    public static async Task<Stream> OwnResponseAsync(HttpResponseMessage response, CancellationToken ct)
+    public static Task<Stream> OwnResponseAsync(HttpResponseMessage response, CancellationToken ct) =>
+        OwnResponseAsync(response, ct, null);
+
+    public static async Task<Stream> OwnResponseAsync(HttpResponseMessage response, CancellationToken ct, IAsyncDisposable? inputs)
     {
         try
         {
@@ -38,7 +41,7 @@ public static class AutoApiBinary
             if (!HttpBinaryBody.IsBinary(response.Content.Headers.ContentType?.MediaType))
                 throw new InvalidDataException("Expected a binary HTTP response.");
             var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-            return new OwnedBody(response, body);
+            return new OwnedBody(response, body, inputs);
         }
         catch
         {
@@ -68,8 +71,10 @@ public static class AutoApiBinary
         }
     }
 
-    private sealed class OwnedBody(HttpResponseMessage response, Stream body) : Stream
+    private sealed class OwnedBody(HttpResponseMessage response, Stream body, IAsyncDisposable? inputs) : Stream
     {
+        private readonly object disposeGate = new();
+        private Task? disposeTask;
         public override bool CanRead => body.CanRead;
         public override bool CanSeek => body.CanSeek;
         public override bool CanWrite => false;
@@ -85,10 +90,38 @@ public static class AutoApiBinary
         public override void Flush() { }
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        private Task Close()
+        {
+            lock (disposeGate)
+                return disposeTask ??= CloseAsync();
+        }
+
+        private async Task CloseAsync()
+        {
+            try { response.Dispose(); }
+            finally
+            {
+                if (inputs != null)
+                    await inputs.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+
+        private static async Task ObserveCloseAsync(Task task)
+        {
+            try { await task.ConfigureAwait(false); }
+            catch { /* DisposeAsync reports cleanup errors. */ }
+        }
+
         protected override void Dispose(bool disposing)
         {
-            if (disposing) response.Dispose();
+            if (disposing) _ = ObserveCloseAsync(Close());
             base.Dispose(disposing);
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            await Close().ConfigureAwait(false);
+            GC.SuppressFinalize(this);
         }
     }
 }

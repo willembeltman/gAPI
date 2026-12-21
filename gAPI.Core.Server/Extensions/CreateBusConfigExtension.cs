@@ -19,6 +19,10 @@ public static class CreateBusConfigExtension
 
         return new ServiceBusConfig(
             maxPackageSize,
-            connectionString);
+            connectionString)
+        {
+            BinaryStreamChunkBytes = m.GetValue("BinaryStreamChunkBytes", gAPI.Core.Helpers.BinaryPayloadChunks.DefaultStreamChunkBytes),
+            MaxBinaryItemBytes = m.GetValue("MaxBinaryItemBytes", gAPI.Core.Helpers.BinaryPayloadChunks.DefaultMaxItemBytes)
+        };
     }
 }

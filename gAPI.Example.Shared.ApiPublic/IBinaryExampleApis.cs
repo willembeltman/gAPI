@@ -10,6 +10,8 @@ public interface IBinaryControllerApi
     Task<long> CountStream(Stream input, CancellationToken ct);
     Task<long> CountTaggedStream(string tag, Stream input, CancellationToken ct);
     Task<Stream> OpenDownload(bool pauseAfterFirstBlock, CancellationToken ct);
+    Task<Stream> OpenBusDownload(bool holdOpen, CancellationToken ct);
+    Task<Stream> EchoThroughBus(string tag, Stream input, CancellationToken ct);
     IAsyncEnumerable<byte[]> EchoItems(IAsyncEnumerable<byte[]> items, CancellationToken ct);
 }
 
@@ -21,5 +23,7 @@ public interface IBinaryMinimalApi
     Task<long> CountStream(Stream input, CancellationToken ct);
     Task<long> CountTaggedStream(string tag, Stream input, CancellationToken ct);
     Task<Stream> OpenDownload(bool pauseAfterFirstBlock, CancellationToken ct);
+    Task<Stream> OpenBusDownload(bool holdOpen, CancellationToken ct);
+    Task<Stream> EchoThroughBus(string tag, Stream input, CancellationToken ct);
     IAsyncEnumerable<byte[]> EchoItems(IAsyncEnumerable<byte[]> items, CancellationToken ct);
 }

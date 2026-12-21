@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Ids;
+using gAPI.Core.Ids;
 using gAPI.Core.Server.Interfaces;
 using gAPI.Generated;
 using gAPI.Example.Shared.Private;
@@ -45,6 +45,24 @@ public class WssBus(
         {
             await Task.Delay(TimeSpan.FromSeconds(10));
         }
+    }
+
+    public Task<Stream> EchoBinaryStream(Stream input, CancellationToken ct) => Task.FromResult(input);
+
+    public Task<byte[]> EchoBinaryItem(string label, byte[] input, CancellationToken ct) =>
+        label == "bus" ? Task.FromResult(input) : throw new InvalidDataException("Incorrect label.");
+
+    public IAsyncEnumerable<ReadOnlyMemory<byte>> EchoBinaryItems(IAsyncEnumerable<ReadOnlyMemory<byte>> input, CancellationToken ct) => input;
+
+    public Task<Stream> OpenBinaryStream(bool holdOpen, CancellationToken ct) =>
+        Task.FromResult<Stream>(new gAPI.Core.Helpers.BinaryReadStream(Produce(holdOpen, ct)));
+
+    private static async IAsyncEnumerable<ReadOnlyMemory<byte>> Produce(
+        bool holdOpen, [EnumeratorCancellation] CancellationToken ct)
+    {
+        yield return new byte[] { 5, 0, 255, 17 };
+        if (holdOpen)
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
     }
 
     public async Task DoPing()

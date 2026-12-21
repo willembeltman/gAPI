@@ -113,6 +113,7 @@ public sealed class AutoBusFabricFixture : IAsyncLifetime
         hostBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["QueueName"] = "Standard",
+            ["MaxBinaryItemBytes"] = (2 * 1024 * 1024).ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["ConnectionStrings:ServiceBus"] = "Server=localhost;Port=30696"
         });
         hostBuilder.Services.AddAutoBus(hostBuilder.Configuration);
