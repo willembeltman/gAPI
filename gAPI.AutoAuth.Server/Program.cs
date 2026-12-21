@@ -1,4 +1,5 @@
-﻿using gAPI.AutoAuth.Server.Helpers;
+﻿using gAPI.AutoAuth.Server;
+using gAPI.AutoAuth.Server.Helpers;
 using gAPI.AutoAuth.Server.Models;
 using gAPI.AutoSerializer;
 using Microsoft.CodeAnalysis;
@@ -6,8 +7,6 @@ using Microsoft.CodeAnalysis.Text;
 using System;
 using System.Linq;
 using System.Text;
-
-namespace gAPI.AutoAuth.Server;
 
 [Generator]
 public class Program : IIncrementalGenerator

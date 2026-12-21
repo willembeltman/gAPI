@@ -1,14 +1,12 @@
-﻿using gAPI.AutoBus.Helpers;
+﻿using gAPI.AutoBus;
+using gAPI.AutoBus.Helpers;
 using gAPI.AutoBus.Models;
 using gAPI.AutoSerializer;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 using System;
-using System.Diagnostics;
 using System.Linq;
 using System.Text;
-
-namespace gAPI.AutoBus;
 
 [Generator]
 public class Program : IIncrementalGenerator

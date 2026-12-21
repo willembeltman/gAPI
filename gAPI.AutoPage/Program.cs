@@ -1,12 +1,11 @@
-﻿using gAPI.AutoPage.Helpers;
+﻿using gAPI.AutoPage;
+using gAPI.AutoPage.Helpers;
 using gAPI.AutoPage.Models;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 using System;
 using System.Linq;
 using System.Text;
-
-namespace gAPI.AutoPage;
 
 [Generator]
 public class Program : IIncrementalGenerator

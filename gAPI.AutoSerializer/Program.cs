@@ -1,15 +1,11 @@
-﻿using gAPI.AutoSerializer.Generators;
+﻿using gAPI.AutoSerializer;
+using gAPI.AutoSerializer.Generators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 using System;
-using System.Diagnostics;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-
-#nullable enable
-
-namespace gAPI.AutoSerializer;
 
 [Generator]
 public class Program : IIncrementalGenerator

@@ -7,8 +7,7 @@ using Microsoft.CodeAnalysis.Text;
 using System;
 using System.Linq;
 using System.Text;
-
-namespace gAPI.AutoWss.Client;
+using gAPI.AutoWss.Client;
 
 [Generator]
 public class Program : IIncrementalGenerator

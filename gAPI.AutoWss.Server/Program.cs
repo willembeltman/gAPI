@@ -1,4 +1,5 @@
 ﻿using gAPI.AutoSerializer;
+using gAPI.AutoWss.Server;
 using gAPI.AutoWss.Server.Helpers;
 using gAPI.AutoWss.Server.Models;
 using Microsoft.CodeAnalysis;
@@ -6,8 +7,6 @@ using Microsoft.CodeAnalysis.Text;
 using System;
 using System.Linq;
 using System.Text;
-
-namespace gAPI.AutoWss.Server;
 
 [Generator]
 public class Program : IIncrementalGenerator

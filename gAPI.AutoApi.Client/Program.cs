@@ -1,4 +1,5 @@
-﻿using gAPI.AutoApi.Client.Helpers;
+﻿using gAPI.AutoApi.Client;
+using gAPI.AutoApi.Client.Helpers;
 using gAPI.AutoApi.Client.Models;
 using gAPI.AutoSerializer;
 using gAPI.GeneratorCommon;
@@ -7,9 +8,6 @@ using Microsoft.CodeAnalysis.Text;
 using System;
 using System.Linq;
 using System.Text;
-
-
-namespace gAPI.AutoApi.Client;
 
 [Generator]
 public class Program : IIncrementalGenerator
