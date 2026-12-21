@@ -95,9 +95,13 @@ public class {Name}(
         var binaryResponse = method.ResponseType.IsTaskT && (IsStream(inner) || IsBytes(inner));
         var ownedResponse = method.ResponseType.IsTaskT && IsStream(inner);
         var streamArgs = args.Where(a => IsInputStream(a, raw)).ToArray();
+        var transferInputs = ownedResponse && streamArgs.Length > 0;
         var streamSetup = streamArgs.Length == 0 ? "" : $@"
-        await using var ___inputs = await global::gAPI.Core.Client.Sse.ApiInputStreams.OpenAsync(
-            ___streamLogger, clientAuthenticationService, ___sseClientConnection, ""{method.Name}"", {ct});{string.Join("", streamArgs.Select((a, i) => $@"
+        {(transferInputs ? "var" : "await using var")} ___inputs = await global::gAPI.Core.Client.Sse.ApiInputStreams.OpenAsync(
+            ___streamLogger, clientAuthenticationService, ___sseClientConnection, ""{method.Name}"", {ct});{(transferInputs ? @"
+        var ___transferred = false;
+        try
+        {" : "")}{string.Join("", streamArgs.Select((a, i) => $@"
         {GenerateInputRegistration(a, i, ct)}"))}
         ___inputs.WriteControls(___content);";
 
@@ -141,7 +145,9 @@ public class {Name}(
             : GenerateResponse(method, args, cancellationToken);
         var returnCode = ownedResponse
             ? $@"
-        return await global::gAPI.Core.Client.Http.AutoApiBinary.OwnResponseAsync(___response, {ct});"
+        {(transferInputs ? $@"var ___body = await global::gAPI.Core.Client.Http.AutoApiBinary.OwnResponseAsync(___response, {ct}, ___inputs);
+        ___transferred = true;
+        return ___body;" : $"return await global::gAPI.Core.Client.Http.AutoApiBinary.OwnResponseAsync(___response, {ct});")}"
             : binaryResponse ? $@"
         return await global::gAPI.Core.Client.Http.AutoApiBinary.ReadBytesAsync(___response, clientAuthenticationService.MaxBinaryItemBytes, {ct});"
             : method.ResponseType.IsIAsyncEnumerable
@@ -157,7 +163,13 @@ public class {Name}(
     {{
         {(raw is not null ? $@"using var ___content = global::gAPI.Core.Client.Http.AutoApiBinary.Content({raw.Name}{(IsStream(raw.ParameterType) ? "" : ", clientAuthenticationService.MaxBinaryItemBytes")});" : "using var ___content = new MultipartFormDataContent();" )}{writeProps}{streamSetup}
 
-{responseCode}{returnCode}
+{responseCode}{returnCode}{(transferInputs ? @"
+        }
+        finally
+        {
+            if (!___transferred)
+                await ___inputs.DisposeAsync();
+        }" : "")}
     }}";
     }
     private static string GenerateInputRegistration(InterfaceMethodArgument arg, int index, string ct)

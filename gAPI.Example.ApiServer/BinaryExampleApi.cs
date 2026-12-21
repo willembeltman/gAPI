@@ -3,8 +3,16 @@ using gAPI.Example.Shared.ApiPublic;
 
 namespace gAPI.Example.ApiServer.Server;
 
-public sealed class BinaryExampleApi : IBinaryControllerApi, IBinaryMinimalApi
+public sealed class BinaryExampleApi(gAPI.Generated.IBusContext busContext) : IBinaryControllerApi, IBinaryMinimalApi
 {
+    public Task<Stream> OpenBusDownload(bool holdOpen, CancellationToken ct) =>
+        busContext.WssBus.ToAny().OpenBinaryStream(holdOpen, ct);
+
+    public Task<Stream> EchoThroughBus(string tag, Stream input, CancellationToken ct) =>
+        tag == "bus"
+            ? busContext.WssBus.ToAny().EchoBinaryStream(input, ct)
+            : throw new InvalidDataException("Incorrect bus tag.");
+
     public Task<byte[]> EchoBytes(byte[] value, CancellationToken ct) => Task.FromResult(value);
 
     public Task<ReadOnlyMemory<byte>> EchoForm(string tag, ReadOnlyMemory<byte> value, CancellationToken ct) =>

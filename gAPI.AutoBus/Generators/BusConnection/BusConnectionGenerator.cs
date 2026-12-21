@@ -1,4 +1,4 @@
-﻿using gAPI.AutoBus.Helpers;
+using gAPI.AutoBus.Helpers;
 using gAPI.AutoBus.Models;
 using gAPI.AutoSerializer;
 using Microsoft.CodeAnalysis;
@@ -121,6 +121,9 @@ public class {Name}
     private readonly IHostApplicationLifetime ___AppLifetime;
     private readonly ILogger<{Name}> ___Logger;
     private readonly int ___maxBufferSize;
+    private readonly int ___maxBinaryItemBytes;
+    private readonly int ___binaryPackageSize;
+    private readonly int ___binaryStreamChunkBytes;
 
     public {Name}(
         IHostApplicationLifetime appLifetime,
@@ -132,6 +135,9 @@ public class {Name}
         ___AppLifetime = appLifetime;
         ___Logger = loggerFactory.CreateLogger<{Name}>();
         ___maxBufferSize = ServiceBusConfig.MaxPackageSize ?? 512 * 1024;
+        ___maxBinaryItemBytes = ServiceBusConfig.MaxBinaryItemBytes;
+        ___binaryPackageSize = ServiceBusConfig.BinaryItemPackageSize;
+        ___binaryStreamChunkBytes = ServiceBusConfig.BinaryStreamChunkBytes;
     }}
     
     public {HostedBusServices}? HostedBusServices {{ get; set; }}
@@ -281,7 +287,7 @@ public class {Name}
                     switch (___sendRequest.Routing.MethodId.Value)
                     {{{string.Join("", @interface.Methods.Where(a => a.ResponseType.IsVoid).Select(method => $@"
                         case ""{method}"":
-                            {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false) ? $@"
+                            {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && !IsStreamArgument(a.ParameterType)) ? $@"
                                 var ___offset = 0;" : "")}
                                 var ___span = ___sendRequest.BinaryData.Span;{string.Join("", method.Arguments
                                     .Select((arg, index) => (arg, index))
@@ -309,6 +315,36 @@ public class {Name}
         functions2 += functions;
         return code;
     }
+    private static bool IsStream(TypeHelper type) =>
+        !type.IsNullable && type.Type.Name == "Stream" && type.Type.ContainingNamespace.ToDisplayString() == "System.IO";
+
+    private static bool IsStreamArgument(TypeHelper type) => type.IsIAsyncEnumerable || IsStream(type);
+
+    private static bool IsOutOfBand(TypeHelper type, bool packed) =>
+        IsStreamArgument(type) || (packed && BinaryBusMethod.IsBinary(type));
+
+    private static IEnumerable<bool> PackedVersions(InterfaceMethod method) =>
+        BinaryBusMethod.IsPacked(method) ? new[] { false, true } : new[] { false };
+
+    private static string Route(InterfaceMethod method, bool packed) =>
+        packed ? method + "$binary-v1" : method.ToString();
+
+    private static string GeneratePackedArgument(InterfaceMethodArgument arg, int index, string request)
+    {
+        var source = $"RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>({request}.Routing, {index}, global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts)";
+        var name = arg.Name.ToCamelCase();
+        if (BinaryBusMethod.IsBinary(arg.ParameterType))
+            return $@"
+                                {arg.ParameterType} {name} = await global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadSingle({source}, ___binaryPackageSize, ___maxBinaryItemBytes, ___timeoutCts.Token);";
+        var join = arg.ParameterType.UnderlayingTypes[0].Type is IArrayTypeSymbol ? "JoinItems" : "JoinMemoryItems";
+        return $@"
+                                var {name} = global::gAPI.Core.Helpers.BinaryPayloadChunks.{join}({source}, ___binaryPackageSize, ___maxBinaryItemBytes, ___timeoutCts.Token);";
+    }
+
+    private static string GenerateStreamArgument(InterfaceMethodArgument arg, int index, string request) => $@"
+                                await using var {arg.Name.ToCamelCase()} = new global::gAPI.Core.Helpers.BinaryReadStream(
+                                    RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>({request}.Routing, {index}, global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts));";
+
     private string GenerateSendRequest(ref string functions2, HashSet<string> functionNames)
     {
         var functions = "";
@@ -320,14 +356,18 @@ public class {Name}
             case ""{@interface}"":
                 {{
                     switch (___sendRequest.Routing.MethodId.Value)
-                    {{{string.Join("", @interface.Methods.Where(a => a.ResponseType.IsTask).Select(method => $@"
-                        case ""{method}"":
-                            {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false) ? $@"
+                    {{{string.Join("", @interface.Methods.Where(a => a.ResponseType.IsTask).SelectMany(method => PackedVersions(method).Select(packed => $@"
+                        case ""{Route(method, packed)}"":
+                            {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(a.ParameterType, packed)) ? $@"
                                 var ___offset = 0;" : "")}
                                 var ___span = ___sendRequest.BinaryData.Span;{string.Join("", method.Arguments
                                     .Select((arg, index) => (arg, index))
                                     .Where(a => a.arg.ParameterType.IsCancellationToken == false)
-                                    .Select(a => a.arg.ParameterType.IsIAsyncEnumerable
+                                    .Select(a => IsStream(a.arg.ParameterType)
+                                        ? GenerateStreamArgument(a.arg, a.index, "___sendRequest")
+                                        : packed && (BinaryBusMethod.IsBinary(a.arg.ParameterType) || BinaryBusMethod.IsBinarySequence(a.arg.ParameterType))
+                                        ? GeneratePackedArgument(a.arg, a.index, "___sendRequest")
+                                        : a.arg.ParameterType.IsIAsyncEnumerable
                                         ? $@"
                                 var {a.arg.Name.ToCamelCase()} = RegisterRemoteAsyncEnumerableArgument<{a.arg.ParameterType.UnderlayingTypes.Single()}>(___sendRequest.Routing, {a.index}, {@method.Interface}_{method}_{a.index}_Deserializer, ___timeoutCts);"
                                         : $@"
@@ -343,7 +383,7 @@ public class {Name}
                                         ___timeoutCts.Token"))});
                                 }}
                                 return;
-                            }}"))}
+                            }}")))}
                     }}
                     break;
                 }}"))}
@@ -365,19 +405,23 @@ public class {Name}
             case ""{@interface}"":
                 {{
                     switch (___invokeRequest.Routing.MethodId.Value)
-                    {{{string.Join("", @interface.Methods.Where(a => a.ResponseType.IsTaskT || a.ResponseType.IsIAsyncEnumerable).Select(method =>
+                    {{{string.Join("", @interface.Methods.Where(a => a.ResponseType.IsTaskT || a.ResponseType.IsIAsyncEnumerable).SelectMany(method => PackedVersions(method).Select(packed =>
         {
             var returnTypeInner = method.ResponseType.UnderlayingTypes.Single();
             return
                 method.ResponseType.IsTaskT
                 ? $@"
-                        case ""{method}"":
-                            {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false) ? $@"
+                        case ""{Route(method, packed)}"":
+                            {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(a.ParameterType, packed)) ? $@"
                                 var ___offset = 0;" : "")}
                                 var ___span = ___invokeRequest.BinaryData.Span;{string.Join("", method.Arguments
             .Select((arg, index) => (arg, index))
             .Where(a => a.arg.ParameterType.IsCancellationToken == false)
-            .Select(a => a.arg.ParameterType.IsIAsyncEnumerable
+            .Select(a => IsStream(a.arg.ParameterType)
+                                        ? GenerateStreamArgument(a.arg, a.index, "___invokeRequest")
+                                        : packed && (BinaryBusMethod.IsBinary(a.arg.ParameterType) || BinaryBusMethod.IsBinarySequence(a.arg.ParameterType))
+                                        ? GeneratePackedArgument(a.arg, a.index, "___invokeRequest")
+                                        : a.arg.ParameterType.IsIAsyncEnumerable
                 ? $@"
                                 var {a.arg.Name.ToCamelCase()} = RegisterRemoteAsyncEnumerableArgument<{a.arg.ParameterType.UnderlayingTypes.Single()}>(___invokeRequest.Routing, {a.index}, {@method.Interface}_{method}_{a.index}_Deserializer, ___timeoutCts);"
                 : $@"
@@ -391,20 +435,27 @@ public class {Name}
                                     var response = await client.Key.{method}({string.Join(",", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken == false ? $@"
                                         {arg.Name.ToCamelCase()}" : $@"
                                         ___timeoutCts.Token"))});
-                                    yield return {@interface}_{method}_Serializer(response);
+                                    {(IsStream(returnTypeInner) ? $@"await using var ___stream = response;
+                                    await foreach (var ___block in global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadStream(___stream, global::gAPI.Core.Helpers.BinaryPayloadChunks.StreamPacketBudget(___maxBufferSize, ___binaryStreamChunkBytes), ___ct))
+                                        yield return global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(___block.Span);" : packed && BinaryBusMethod.IsBinary(returnTypeInner) ? $@"foreach (var ___packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(response, ___binaryPackageSize, ___maxBinaryItemBytes))
+                                        yield return ___packet;" : $"yield return {@interface}_{method}_Serializer(response);")}
                                 }}
                             }}
                             yield break;"
                 :
                     method.ResponseType.IsIAsyncEnumerable
                     ? $@"
-                        case ""{method}"":
-                            {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false) ? $@"
+                        case ""{Route(method, packed)}"":
+                            {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(a.ParameterType, packed)) ? $@"
                                 var ___offset = 0;" : "")}
                                 var ___span = ___invokeRequest.BinaryData.Span;{string.Join("", method.Arguments
                                     .Select((arg, index) => (arg, index))
                                     .Where(a => a.arg.ParameterType.IsCancellationToken == false)
-                                    .Select(a => a.arg.ParameterType.IsIAsyncEnumerable
+                                    .Select(a => IsStream(a.arg.ParameterType)
+                                        ? GenerateStreamArgument(a.arg, a.index, "___invokeRequest")
+                                        : packed && (BinaryBusMethod.IsBinary(a.arg.ParameterType) || BinaryBusMethod.IsBinarySequence(a.arg.ParameterType))
+                                        ? GeneratePackedArgument(a.arg, a.index, "___invokeRequest")
+                                        : a.arg.ParameterType.IsIAsyncEnumerable
                                     ? $@"
                                 var {a.arg.Name.ToCamelCase()} = RegisterRemoteAsyncEnumerableArgument<{a.arg.ParameterType.UnderlayingTypes.Single()}>(___invokeRequest.Routing, {a.index}, {@method.Interface}_{method}_{a.index}_Deserializer,  ___timeoutCts);"
                                     : $@"
@@ -420,13 +471,16 @@ public class {Name}
                                         ___timeoutCts.Token"))});
                                     await foreach (var response in responses)
                                     {{
-                                        yield return {@interface}_{method}_Serializer(response);
+                                        {(IsStream(returnTypeInner) ? $@"await using var ___stream = response;
+                                    await foreach (var ___block in global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadStream(___stream, global::gAPI.Core.Helpers.BinaryPayloadChunks.StreamPacketBudget(___maxBufferSize, ___binaryStreamChunkBytes), ___ct))
+                                        yield return global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(___block.Span);" : packed && BinaryBusMethod.IsBinary(returnTypeInner) ? $@"foreach (var ___packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(response, ___binaryPackageSize, ___maxBinaryItemBytes))
+                                        yield return ___packet;" : $"yield return {@interface}_{method}_Serializer(response);")}
                                     }}
                                 }}
                             }}
                             yield break;"
                     : "";
-        }))}
+        })))}
                     }}
                     break;
                 }}"))}
@@ -449,7 +503,7 @@ public class {Name}
         var code = "";
         var functions = "";
 
-        if (method.ResponseType.IsTaskT || method.ResponseType.IsIAsyncEnumerable)
+        if ((method.ResponseType.IsTaskT || method.ResponseType.IsIAsyncEnumerable) && !IsStream(method.ResponseType.UnderlayingTypes.Single()))
         {
             var returnTypeInner = method.ResponseType.UnderlayingTypes.Single();
             code = $@"

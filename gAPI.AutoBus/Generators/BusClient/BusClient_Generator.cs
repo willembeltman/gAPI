@@ -1,4 +1,4 @@
-﻿using gAPI.AutoBus.Models;
+using gAPI.AutoBus.Models;
 using gAPI.AutoSerializer;
 using Microsoft.CodeAnalysis;
 using System.Collections.Generic;
@@ -95,6 +95,8 @@ public class {Name}(
     readonly ILogger ___Logger = ___loggerFactory.CreateLogger<{Name}>();
     readonly {ServiceId} ___ServiceId = new(""{Interface.Name}"");
     int ___maxBufferSize => ___busConnection.Config.MaxPackageSize ?? 512 * 1024;
+    int ___binaryPackageSize => ___busConnection.Config.BinaryItemPackageSize;
+    int ___maxBinaryItemBytes => ___busConnection.Config.MaxBinaryItemBytes;
 {string.Join("\r\n", Interface.Methods.Select(method => GenerateMethod(method, ref functions, functionNames)))}
 {functions}
 {GenerateDispose()}
@@ -107,10 +109,16 @@ public class {Name}(
         var code = "";
 
         if (method.ResponseType.IsVoid)
+        {
+            if (method.Arguments.Any(arg => IsStream(arg.ParameterType)))
+                throw new System.NotSupportedException($"{method}: a Stream parameter requires a Task or IAsyncEnumerable return type.");
             code += GenerateVoid(method);
+        }
         if (method.ResponseType.IsTask)
             code += GenerateTask(method);
-        if (method.ResponseType.IsTaskT)
+        if (method.ResponseType.IsTaskT && IsStream(method.ResponseType.UnderlayingTypes.Single()))
+            code += GenerateStreamMethod(method, ref functions, functionNames);
+        else if (method.ResponseType.IsTaskT)
             code += GenerateTaskT(method, ref functions, functionNames);
         if (method.ResponseType.IsIAsyncEnumerable)
             code += GenerateIAsyncEnumerable(method, ref functions, functionNames);
@@ -140,7 +148,7 @@ public class {Name}(
                 ___busConnection.BusConnectionId,
                 {RequestId}.New(),
                 ___ServiceId,
-                new(""{method}""),
+                new(""{Route(method)}""),
                 ___timeOut.Value,
                 ___deliveryMode,
                 ___to,
@@ -155,7 +163,7 @@ public class {Name}(
 
             try
             {{
-                using var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"
+                using var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(method, a.ParameterType)).Select(arg => $@"
                     {arg.Name}"))});
 
                 await ___busConnection.SendFireAndForgetAsync(
@@ -196,13 +204,14 @@ public class {Name}(
         using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value, {ct.Name});")}
         var ___ct = ___timeoutCts.Token;
 
+        {GenerateBinarySizeChecks(method)}
         await ___busConnection.WaitForConnectionAsync(___ct);
 
         var ___routing = new {BusRoutingDto}(
             ___busConnection.BusConnectionId,
             {RequestId}.New(),
             ___ServiceId,
-            new(""{method}""),
+            new(""{Route(method)}""),
             ___timeOut.Value,
             ___deliveryMode,
             ___to,
@@ -214,10 +223,10 @@ public class {Name}(
             ___routing, 
             ___timeoutCts);
 
-        using var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"
+        using var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(method, a.ParameterType)).Select(arg => $@"
             {arg}"))});
-        {string.Join("", method.Arguments.Select((arg, index) => arg.ParameterType.IsIAsyncEnumerable ? $@"
-        ___busConnection.RegisterAsyncEnumerableArgument(___routing, {index}, {arg}, ___{method}_{index}_Serializer, ___timeoutCts);" : ""))}
+        {string.Join("", method.Arguments.Select((arg, index) => IsOutOfBand(method, arg.ParameterType) ? $@"
+        ___busConnection.RegisterAsyncEnumerableArgument(___routing, {index}, {GenerateArgumentSource(method, arg, index)}, ___timeoutCts);" : ""))}
         
         try
         {{
@@ -227,7 +236,7 @@ public class {Name}(
                 ___timeoutCts);
         }}
         finally
-        {{{string.Join("", method.Arguments.Select((arg, index) => arg.ParameterType.IsIAsyncEnumerable ? $@"
+        {{{string.Join("", method.Arguments.Select((arg, index) => IsOutOfBand(method, arg.ParameterType) ? $@"
             await ___busConnection.UnRegisterAsyncEnumerableArgument(___routing, {index});" : ""))}
             ___busConnection.UnRegisterTimeout(___routing, ___timeoutCts);
         }}
@@ -245,13 +254,14 @@ public class {Name}(
         using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value, {ct.Name});")}
         var ___ct = ___timeoutCts.Token;
 
+        {GenerateBinarySizeChecks(method)}
         await ___busConnection.WaitForConnectionAsync(___ct);
 
         var ___routing = new {BusRoutingDto}(
             ___busConnection.BusConnectionId,
             {RequestId}.New(),
             ___ServiceId,
-            new(""{method}""),
+            new(""{Route(method)}""),
             ___timeOut.Value,
             ___deliveryMode,
             ___to,
@@ -261,10 +271,10 @@ public class {Name}(
         );
         ___busConnection.RegisterTimeout(___routing, ___timeoutCts);
 
-        using var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"
+        using var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(method, a.ParameterType)).Select(arg => $@"
             {arg}"))});
-        {string.Join("", method.Arguments.Select((arg, index) => arg.ParameterType.IsIAsyncEnumerable ? $@"
-        ___busConnection.RegisterAsyncEnumerableArgument(___routing, {index}, {arg}, ___{method}_{index}_Serializer, ___timeoutCts);" : ""))}
+        {string.Join("", method.Arguments.Select((arg, index) => IsOutOfBand(method, arg.ParameterType) ? $@"
+        ___busConnection.RegisterAsyncEnumerableArgument(___routing, {index}, {GenerateArgumentSource(method, arg, index)}, ___timeoutCts);" : ""))}
        
         try
         {{
@@ -274,7 +284,8 @@ public class {Name}(
                 ___timeoutCts,
                 ___timeoutCts.Token);
 
-            await foreach (var ___response in ___responses)
+            {(BinaryBusMethod.IsBinary(responseInnerType) ? $@"await foreach (var ___item in global::gAPI.Core.Helpers.BinaryPayloadChunks.JoinPooledItems(___responses, ___binaryPackageSize, ___maxBinaryItemBytes, ___ct))
+                return ___item;" : $@"await foreach (var ___response in ___responses)
             {{
                 using (___response)
                 {{
@@ -287,10 +298,10 @@ public class {Name}(
                     var ___span = ___response.Span;
                     return {PropertyHelper.GenerateSpanReadCode(responseInnerType.Type, false, ref functions, functionNames)};
                 }}
-            }}
+            }}")}
         }}
         finally
-        {{{string.Join("", method.Arguments.Select((arg, index) => arg.ParameterType.IsIAsyncEnumerable ? $@"
+        {{{string.Join("", method.Arguments.Select((arg, index) => IsOutOfBand(method, arg.ParameterType) ? $@"
             await ___busConnection.UnRegisterAsyncEnumerableArgument(___routing, {index});" : ""))}
             ___busConnection.UnRegisterTimeout(___routing, ___timeoutCts);
         }}
@@ -300,25 +311,60 @@ public class {Name}(
     }}";
     }
 
-    private string GenerateIAsyncEnumerable(InterfaceMethod method, ref string functions, HashSet<string> functionNames)
+    private static bool IsStream(TypeHelper type) =>
+        !type.IsNullable && type.Type.Name == "Stream" && type.Type.ContainingNamespace.ToDisplayString() == "System.IO";
+
+    private static bool IsStreamArgument(TypeHelper type) => type.IsIAsyncEnumerable || IsStream(type);
+
+    private static bool IsOutOfBand(InterfaceMethod method, TypeHelper type) =>
+        IsStreamArgument(type) || (!method.ResponseType.IsVoid && BinaryBusMethod.IsBinary(type));
+
+    private static string GenerateBinarySizeChecks(InterfaceMethod method) =>
+        string.Join("", method.Arguments.Where(arg => BinaryBusMethod.IsBinary(arg.ParameterType)).Select(arg => $@"
+        global::gAPI.Core.Helpers.BinaryPayloadChunks.EnsureItemSize({arg}.Length, ___maxBinaryItemBytes);"));
+
+    private static string Route(InterfaceMethod method) =>
+        BinaryBusMethod.IsPacked(method) ? method + "$binary-v1" : method.ToString();
+
+    private static string GenerateArgumentSource(InterfaceMethod method, InterfaceMethodArgument arg, int index)
+    {
+        const string copy = "___block => global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(___block.Span)";
+        if (IsStream(arg.ParameterType))
+            return $"global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadStream({arg}, global::gAPI.Core.Helpers.BinaryPayloadChunks.StreamPacketBudget(___maxBufferSize, ___busConnection.Config.BinaryStreamChunkBytes), ___ct), {copy}";
+        if (BinaryBusMethod.IsBinary(arg.ParameterType))
+            return $"global::gAPI.Core.Helpers.BinaryPayloadChunks.EncodeSingle({arg}, ___binaryPackageSize, ___maxBinaryItemBytes, ___ct), {copy}";
+        if (BinaryBusMethod.IsBinarySequence(arg.ParameterType))
+            return $"global::gAPI.Core.Helpers.BinaryPayloadChunks.EncodeItems({arg}, ___value => ___value, ___binaryPackageSize, ___maxBinaryItemBytes, ___ct), {copy}";
+        return $"{arg}, ___{method}_{index}_Serializer";
+    }
+
+    private string GenerateStreamMethod(InterfaceMethod method, ref string functions, HashSet<string> functionNames) =>
+        $@"
+    public {method.ResponseType} {method.Name}({string.Join(", ", method.Arguments.Select(arg => $"{arg.ParameterType} {arg}"))}) =>
+        global::System.Threading.Tasks.Task.FromResult<global::System.IO.Stream>(
+            new global::gAPI.Core.Helpers.BinaryReadStream(___Read{method}Stream({string.Join(", ", method.Arguments.Select(arg => arg.ToString()))})));
+" + GenerateIAsyncEnumerable(method, ref functions, functionNames, streamResponse: true);
+
+    private string GenerateIAsyncEnumerable(InterfaceMethod method, ref string functions, HashSet<string> functionNames, bool streamResponse = false)
     {
         var ct = method.Arguments.FirstOrDefault(a => a.ParameterType.IsCancellationToken);
         var responseInnerType = method.ResponseType.UnderlayingTypes.Single();
         return $@"
-    public async {method.ResponseType} {method.Name}({string.Join(", ", method.Arguments.Select(arg => $@"{(arg.ParameterType.IsCancellationToken ? "[EnumeratorCancellation] " : "")}{arg.ParameterType.Name} {arg.Name}"))})
+    {(streamResponse ? $"private async IAsyncEnumerable<global::System.ReadOnlyMemory<byte>> ___Read{method}Stream" : $"public async {method.ResponseType} {method.Name}")}({string.Join(", ", method.Arguments.Select(arg => $@"{(arg.ParameterType.IsCancellationToken ? "[EnumeratorCancellation] " : "")}{arg.ParameterType.Name} {arg.Name}").Concat(streamResponse && ct == null ? new[] { "[EnumeratorCancellation] CancellationToken ___readCt = default" } : System.Array.Empty<string>()))})
     {{
         ___timeOut ??= TimeSpan.FromSeconds({method.Timeout});{(ct == null ? $@"
-        using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value);" : $@"
+        using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value{(streamResponse ? ", ___readCt" : "")});" : $@"
         using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value, {ct.Name});")}
         var ___ct = ___timeoutCts.Token;
 
+        {GenerateBinarySizeChecks(method)}
         await ___busConnection.WaitForConnectionAsync(___ct);
 
         var ___routing = new {BusRoutingDto}(
             ___busConnection.BusConnectionId,
             {RequestId}.New(),
             ___ServiceId,
-            new(""{method}""),
+            new(""{Route(method)}""),
             ___timeOut.Value,
             ___deliveryMode,
             ___to,
@@ -328,12 +374,12 @@ public class {Name}(
         );
         ___busConnection.RegisterTimeout(___routing, ___timeoutCts);
        
-        using var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"
+        using var ___payload = ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(method, a.ParameterType)).Select(arg => $@"
             {arg}"))});
-        {string.Join("", method.Arguments.Select((arg, index) => arg.ParameterType.IsIAsyncEnumerable ? $@"
-        ___busConnection.RegisterAsyncEnumerableArgument(___routing, {index}, {arg}, ___{method}_{index}_Serializer, ___timeoutCts);" : ""))}
+        {string.Join("", method.Arguments.Select((arg, index) => IsOutOfBand(method, arg.ParameterType) ? $@"
+        ___busConnection.RegisterAsyncEnumerableArgument(___routing, {index}, {GenerateArgumentSource(method, arg, index)}, ___timeoutCts);" : ""))}
        
-        {(method.Arguments.Any(a => a.ParameterType.IsIAsyncEnumerable) ? $@"
+        {(streamResponse || method.Arguments.Any(a => IsOutOfBand(method, a.ParameterType)) ? $@"
         try" : "")}
         {{
             var ___responses = ___busConnection.InvokeAsync(
@@ -342,7 +388,8 @@ public class {Name}(
                 ___timeoutCts,
                 ___timeoutCts.Token);
 
-            await foreach (var ___response in ___responses)
+            {(!streamResponse && BinaryBusMethod.IsBinary(responseInnerType) ? $@"await foreach (var ___item in global::gAPI.Core.Helpers.BinaryPayloadChunks.JoinPooledItems(___responses, ___binaryPackageSize, ___maxBinaryItemBytes, ___ct))
+                yield return ___item;" : $@"await foreach (var ___response in ___responses)
             {{
                 if (___ct.IsCancellationRequested)
                 {{
@@ -352,18 +399,19 @@ public class {Name}(
                 
                 ___timeoutCts.CancelAfter(___timeOut.Value);
 
-                {responseInnerType} ___result;
+                {(streamResponse ? $@"using (___response)
+                    yield return ___response.ReadOnlyMemory;" : $@"{responseInnerType} ___result;
                 using (___response)
                 {{
                     var ___offset = 0;
                     var ___span = ___response.Span;
                     ___result = {PropertyHelper.GenerateSpanReadCode(responseInnerType.Type, false, ref functions, functionNames)};
                 }}
-                yield return ___result;
-            }}
-        }}{(method.Arguments.Any(a => a.ParameterType.IsIAsyncEnumerable) ? $@"
+                yield return ___result;")}
+            }}")}
+        }}{(streamResponse || method.Arguments.Any(a => IsOutOfBand(method, a.ParameterType)) ? $@"
         finally
-        {{{string.Join("", method.Arguments.Select((arg, index) => arg.ParameterType.IsIAsyncEnumerable ? $@"
+        {{{string.Join("", method.Arguments.Select((arg, index) => IsOutOfBand(method, arg.ParameterType) ? $@"
             await ___busConnection.UnRegisterAsyncEnumerableArgument(___routing, {index});" : ""))}
             ___busConnection.UnRegisterTimeout(___routing, ___timeoutCts);
         }}" : "")}
@@ -372,15 +420,15 @@ public class {Name}(
     private string GenerateSerializer(InterfaceMethod method)
     {
         return $@"
-    private global::gAPI.Core.Helpers.PooledBuffer ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => $@"{arg.ParameterType} {arg}"))})
-    {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false) ? $@"
-        var ___offset = 0;{string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => PropertyHelper.GenerateSpanLengthCode(arg.ParameterSymbol.Type, arg.Name, "        ", false)))}
+    private global::gAPI.Core.Helpers.PooledBuffer ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(method, a.ParameterType)).Select(arg => $@"{arg.ParameterType} {arg}"))})
+    {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(method, a.ParameterType)) ? $@"
+        var ___offset = 0;{string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(method, a.ParameterType)).Select(arg => PropertyHelper.GenerateSpanLengthCode(arg.ParameterSymbol.Type, arg.Name, "        ", false)))}
         var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
         try
         {{
             var ___span = ___buffer.Span;
             var ___length = ___offset;
-            ___offset = 0;{string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && a.ParameterType.IsIAsyncEnumerable == false).Select(arg => PropertyHelper.GenerateSpanWriteCode(arg.ParameterSymbol.Type, arg.Name, "            ", false)))}
+            ___offset = 0;{string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(method, a.ParameterType)).Select(arg => PropertyHelper.GenerateSpanWriteCode(arg.ParameterSymbol.Type, arg.Name, "            ", false)))}
             if (___length != ___offset)
                 throw new Exception($""Binary length doesn't match: {{___length}} != {{___offset}}"");
             return ___buffer;
@@ -398,7 +446,7 @@ public class {Name}(
         var argumentSerializers = string.Empty;
         foreach (var (arg, index) in method.Arguments.Select((arg, index) => (arg, index)))
         {
-            if (!arg.ParameterType.IsIAsyncEnumerable)
+            if (!arg.ParameterType.IsIAsyncEnumerable || (!method.ResponseType.IsVoid && BinaryBusMethod.IsBinarySequence(arg.ParameterType)))
                 continue;
 
             var innerType = arg.ParameterType.UnderlayingTypes.Single();
