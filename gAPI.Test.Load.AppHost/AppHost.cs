@@ -20,6 +20,7 @@ builder.AddDotnetProject("wssserver", "../gAPI.Test.Load.Server/gAPI.Test.Load.S
     .WaitFor(worker)
     .WithEnvironment("LoadTest__RunId", runId)
     .WithEnvironment("UseMemoryDatabase", "true")
+    .WithEnvironment("LoadTest__PushEnabled", builder.Configuration["LoadTestPushEnabled"] ?? "false")
     .WithEnvironment("ConnectionStrings__FabricConnection", $"Server=127.0.0.1;Port={fabricPort}")
     .WithEnvironment("ConnectionStrings__ServiceBusConnection", busAddress)
     .WithEnvironment("ConnectionStrings__ServiceBus", busAddress)

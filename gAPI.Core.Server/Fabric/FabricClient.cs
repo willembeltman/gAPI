@@ -175,7 +175,8 @@ public sealed class FabricClient
                 Tcp.Connect(Host, Port);
                 Stream = Tcp.GetStream();
                 var reader = new BinaryReader(Stream);
-                var writer = new BinaryWriter(Stream);
+                // Flush each frame in the send loop; never replay a failed frame's buffered tail.
+                var writer = new BinaryWriter(new BufferedStream(Stream, 16 * 1024));
                 ConnectedCts = new CancellationTokenSource();
                 var connectedCts = ConnectedCts;
 

@@ -24,3 +24,58 @@ dotnet run --project gAPI.Test.Load -- --clients 4 --hold 1 --seconds 2 --route 
 ```
 
 For the two-machine test, add `--route both` to the LAN client command. Build the client and rebuild/recreate the test-server stack from the same revision before comparing.
+
+### Server-initiated pushes to connected WebSocket clients
+
+`--scenario push` starts the same local Aspire test stack. After
+authentication each client subscribes its hub and registers its own session.
+One loopback-only test-control request then starts the workload. During the
+measurement the API itself invokes each client's hub through the **Fabric
+WebSocket route**, not the AutoBus worker. The client returns exactly one
+correlated item. The server times that round trip, including stream completion,
+on its own clock. Each client is warmed first and has at most one push in flight
+during the measurement.
+
+```powershell
+dotnet run --project gAPI.Test.Load -c Release -- --scenario push --clients 4 --hold 1 --seconds 3
+dotnet run --project gAPI.Test.Load -c Release -- --scenario push --clients 500 --connect-parallelism 32 --hold 3 --seconds 30
+```
+
+The runner reports successful pushes/s, p50/p95/p99, errors, final connection
+count and reconnects. Registration, subscription and warm-up are outside
+the timed window; outstanding calls can finish after the window. This is
+per-session round-trip latency under offered load, **not** one-way send or
+broadcast latency. The scenario cannot target a remote or production server.
+
+### Attribute latency in the direct and Fabric echo routes
+
+Add `--scenario timings` to use the timed echo methods. The ordinary echo and
+registration scenarios are unchanged. The timed routes use identical request
+sizes and identical WebSocket response sizes. Each round warms the selected
+route on every authenticated socket before it starts. Run the existing
+single-machine Aspire stack without `--server`:
+
+```powershell
+dotnet run --project gAPI.Test.Load -c Release -- --scenario timings --route both --clients 100 --connect-parallelism 32 --hold 3 --seconds 30
+dotnet run --project gAPI.Test.Load -c Release -- --scenario timings --route both --clients 1000 --connect-parallelism 32 --hold 3 --seconds 30
+```
+
+All timings are elapsed durations, measured with each process's own monotonic
+clock. They return with the same echo, which the client checks against the
+unique request payload. The runner reports four non-overlapping components
+for each successful round trip, subtracting times **per request** before
+aggregating:
+
+- **Server handler outside bus call:** validation and handler overhead
+  before the call and after the reply, excluding the timing reply's encoding.
+- **Worker handler:** validation and construction of the worker echo.
+- **Bus round trip outside worker handler:** service-bus round trip minus
+  worker-handler time. This includes queueing, framing, transport, Fabric
+  forwarding, and scheduling in either direction.
+- **WebSocket round trip outside server handler:** end-to-end minus server
+  handler; includes both wire directions, dispatch and response handling.
+
+Means are additive up to timer rounding; percentiles are not. This does not
+separate one-way bus transit from the return, or isolate queueing from socket
+work. The load generator and services share a host; the numbers are not a
+multi-host capacity claim. See [the issue #61 results](FABRIC-ISSUE-61.md).
