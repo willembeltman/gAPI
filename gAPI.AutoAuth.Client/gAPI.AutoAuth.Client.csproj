@@ -40,7 +40,11 @@
 	</ItemGroup>
 
   <ItemGroup>
-    <Compile Include="../GeneratorCommon/WssEndpoints.cs" Link="Helpers/WssEndpoints.cs" />
+    <Compile Include="../gAPI.Auto.Common/WssEndpoints.cs" Link="Helpers/WssEndpoints.cs" />
   </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="../gAPI.Auto.Common/AutoSerializer/**/*.cs" Link="AutoSerializer/%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
 
 </Project>

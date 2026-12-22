@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+	<TargetFramework>net11.0</TargetFramework>
+	<ImplicitUsings>enable</ImplicitUsings>
+	<Nullable>enable</Nullable>
+	<IsPackable>false</IsPackable>
+	<IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+	<PackageReference Include="YamlDotNet" Version="18.1.2" />
+	<PackageReference Include="Aspire.Hosting.Testing" Version="17.0.1" />
+	<PackageReference Include="Microsoft.AspNetCore.WebUtilities" Version="11.0.1" />
+	<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+	<PackageReference Include="xunit" Version="2.9.3" />
+	<PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
+	  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+	  <PrivateAssets>all</PrivateAssets>
+	</PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+	<ProjectReference Include="..\..\..\Example\gAPI.Example.Shared.BusPrivate\gAPI.Example.Shared.BusPrivate.csproj" />
+	<ProjectReference Include="../../../Example/gAPI.Example.ApiClient/gAPI.Example.ApiClient.csproj" Aliases="AutoApiExample" />
+    <ProjectReference Include="..\..\..\Example\gAPI.Example.WssClient\gAPI.Example.WssClient.csproj" />
+	<ProjectReference Include="..\gAPI.Test.Integration.AppHost\gAPI.Test.Integration.AppHost.csproj" />
+	<ProjectReference Include="..\..\CameraApp\gAPI.Test.CameraAppHost\gAPI.Test.CameraAppHost.csproj" />
+	<ProjectReference Include="..\..\..\gAPI.AutoBus\gAPI.AutoBus.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

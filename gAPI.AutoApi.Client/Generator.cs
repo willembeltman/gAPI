@@ -1,4 +1,4 @@
-﻿using gAPI.AutoApi.Client.Generators;
+using gAPI.AutoApi.Client.Generators;
 using gAPI.AutoApi.Client.Generators.ClientConnection;
 using gAPI.AutoApi.Client.Generators.ClientConnectionHostedService;
 using gAPI.AutoApi.Client.Generators.Clients;
@@ -8,7 +8,7 @@ using gAPI.AutoApi.Client.Models;
 using gAPI.AutoSerializer;
 using gAPI.AutoSerializer.Generators;
 using Microsoft.CodeAnalysis;
-using gAPI.GeneratorCommon;
+using gAPI.Auto.Common;
 using Microsoft.CodeAnalysis.Text;
 using System.Collections.Generic;
 using System.IO;

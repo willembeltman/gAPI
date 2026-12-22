@@ -1,5 +1,5 @@
-﻿using gAPI.AutoSerializer;
-using gAPI.GeneratorCommon;
+using gAPI.AutoSerializer;
+using gAPI.Auto.Common;
 using gAPI.AutoWss.Client.Helpers;
 using gAPI.AutoWss.Client.Models;
 using Microsoft.CodeAnalysis;

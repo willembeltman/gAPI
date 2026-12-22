@@ -1,8 +1,8 @@
-﻿using gAPI.AutoAuth.Client;
+using gAPI.AutoAuth.Client;
 using gAPI.AutoAuth.Client.Helpers;
 using gAPI.AutoAuth.Client.Models;
 using gAPI.AutoSerializer;
-using gAPI.GeneratorCommon;
+using gAPI.Auto.Common;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 using System;

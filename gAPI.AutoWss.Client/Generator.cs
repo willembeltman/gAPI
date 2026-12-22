@@ -1,4 +1,4 @@
-﻿using gAPI.AutoSerializer;
+using gAPI.AutoSerializer;
 using gAPI.AutoSerializer.Generators;
 using gAPI.AutoWss.Client.Generators;
 using gAPI.AutoWss.Client.Generators.ClientConnection;
@@ -9,7 +9,7 @@ using gAPI.AutoWss.Client.Generators.Hubs;
 using gAPI.AutoWss.Client.Generators.Startup;
 using gAPI.AutoWss.Client.Models;
 using Microsoft.CodeAnalysis;
-using gAPI.GeneratorCommon;
+using gAPI.Auto.Common;
 using Microsoft.CodeAnalysis.Text;
 using System.Collections.Generic;
 using System.IO;
