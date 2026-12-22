@@ -84,7 +84,7 @@ public class CrudServiceInterfaceGenerator : BaseGenerator
                     (inverse?.IsReadOnly == true ? ", RelatedReadOnly = true" : "");
                 var code = $@"
 
-    [IsListBy(nameof({Dto.Name}.{nav.Name}), typeof({property.Type.Name}){relationFlags})]
+{(!string.IsNullOrWhiteSpace(inverse?.Title) ? $"    [Title({System.Text.Json.JsonSerializer.Serialize(inverse.Title)})]\r\n" : "")}    [IsListBy(nameof({Dto.Name}.{nav.Name}), typeof({property.Type.Name}){relationFlags})]
     Task<{BaseListResponseT.Name}<{Dto.Name}>> ListBy{property.NavigationItemProperty!.Name}({property.NavigationItemProperty!.TypeSimpleName} {property.NavigationItemProperty!.Name}, int? skip, int? take, string[]? orderby, CancellationToken ct);
 
     [IsListNotBy(nameof({Dto.Name}.{nav.Name}), typeof({property.Type.Name}))]

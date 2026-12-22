@@ -102,7 +102,7 @@ else
                         {{
                             <th>
                                 <a @onclick=""OrderBy{p.Name}Clicked"" id=""orderBy{p.Name}Button"" style=""cursor:pointer;"">
-                                    {p.Name}
+                                    {PropertyLabel.Text(p)}
                                     @if (DataSource.OrderByColumn == ""{p.Name} asc"")
                                     {{
                                         <span>▲</span>
@@ -116,7 +116,7 @@ else
                         }}";
                 }
             }))}
-                        <th></th>
+                        <th style=""width:1%;""></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -146,17 +146,19 @@ else
                             }}";
                 }
             }))}
-                            <td>
-                                @if (item.Model!.CanUpdate && {(!Dto.IsPageHidden).ToString().ToLowerInvariant()})
-                                {{
-                                    <a class=""btn btn-sm btn-primary"" href=""/{Dto.Name.ToLower().ToMultiple()}/edit/@(item.Model!.Id)"">✏️</a>
-                                }}
-                                @if (item.Model!.CanDelete && {(!Dto.IsPageHidden).ToString().ToLowerInvariant()})
-                                {{
-                                    <a class=""btn btn-sm btn-danger ms-1"" href=""/{Dto.Name.ToLower().ToMultiple()}/delete/@(item.Model!.Id)"">🗑️</a>
-                                }}{string.Join("", Dto.HasLinks.Select(link => link.Action == null ? $@"   
-                                <a class=""btn btn-sm btn-danger ms-1"" href=""/{link.Controller}/@(item.Model!.Id)"">{link.Text}</a>" : $@"   
-                                <a class=""btn btn-sm btn-danger ms-1"" href=""/{link.Controller}/{link.Action}/@(item.Model!.Id)"">{link.Text}</a>"))}
+                            <td style=""width:1%;"">
+                                <div class=""d-flex flex-wrap gap-1 align-items-start"" style=""width:max-content; max-width:min(16rem,25vw);"">
+                                    @if (item.Model!.CanUpdate && {(!Dto.IsPageHidden).ToString().ToLowerInvariant()})
+                                    {{
+                                        <a class=""btn btn-sm btn-primary"" href=""/{Dto.Name.ToLower().ToMultiple()}/edit/@(item.Model!.Id)"">✏️</a>
+                                    }}
+                                    @if (item.Model!.CanDelete && {(!Dto.IsPageHidden).ToString().ToLowerInvariant()})
+                                    {{
+                                        <a class=""btn btn-sm btn-danger"" href=""/{Dto.Name.ToLower().ToMultiple()}/delete/@(item.Model!.Id)"">🗑️</a>
+                                    }}{string.Join("", Dto.HasLinks.Select(link => link.Action == null ? $@"   
+                                    <a class=""btn btn-sm btn-danger"" href=""/{link.Controller}/@(item.Model!.Id)"">{link.Text}</a>" : $@"   
+                                    <a class=""btn btn-sm btn-danger"" href=""/{link.Controller}/{link.Action}/@(item.Model!.Id)"">{link.Text}</a>"))}
+                                </div>
                             </td>
                         </tr>
                     }}
@@ -182,11 +184,11 @@ else
                 {{
                     @if ({p.Name}__Selected)
                     {{
-                        <option value=""{p.Name}"" selected>{p.Name}</option>
+                        <option value=""{p.Name}"" selected>{PropertyLabel.Text(p)}</option>
                     }}
                     else
                     {{
-                        <option value=""{p.Name}"">{p.Name}</option>
+                        <option value=""{p.Name}"">{PropertyLabel.Text(p)}</option>
                     }}
                 }}"))}
             </select>
@@ -235,17 +237,17 @@ else
                 }
             }))}
                                 </div>
-                                <div class=""mt-2"">
+                                <div class=""mt-2 d-flex flex-wrap gap-1 align-items-start"">
                                     @if (item.Model!.CanUpdate && {(!Dto.IsPageHidden).ToString().ToLowerInvariant()})
                                     {{
                                         <a class=""btn btn-sm btn-primary"" href=""/{Dto.Name.ToLower().ToMultiple()}/edit/@(item.Model!.Id)"">@(EditText)</a>
                                     }}
                                     @if (item.Model!.CanDelete && {(!Dto.IsPageHidden).ToString().ToLowerInvariant()})
                                     {{
-                                        <a class=""btn btn-sm btn-danger ms-1"" href=""/{Dto.Name.ToLower().ToMultiple()}/delete/@(item.Model!.Id)"">@(DeleteText)</a>
+                                        <a class=""btn btn-sm btn-danger"" href=""/{Dto.Name.ToLower().ToMultiple()}/delete/@(item.Model!.Id)"">@(DeleteText)</a>
                                     }}{string.Join("", Dto.HasLinks.Select(link => link.Action == null ? $@"   
-                                    <a class=""btn btn-sm btn-danger ms-1"" href=""/{link.Controller}/@(item.Model!.Id)"">{link.Text}</a>" : $@"   
-                                    <a class=""btn btn-sm btn-danger ms-1"" href=""/{link.Controller}/{link.Action}/@(item.Model!.Id)"">{link.Text}</a>"))}
+                                    <a class=""btn btn-sm btn-danger"" href=""/{link.Controller}/@(item.Model!.Id)"">{link.Text}</a>" : $@"   
+                                    <a class=""btn btn-sm btn-danger"" href=""/{link.Controller}/{link.Action}/@(item.Model!.Id)"">{link.Text}</a>"))}
                                 </div>
                             </div>
                         </div>

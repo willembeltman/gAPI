@@ -49,6 +49,8 @@ public class Entity : SharedReference
     public bool IsAuthorize { get; }
     public EntityProperty[] Properties { get; }
 
+    public string? Title => Type.GetCustomAttribute<TitleAttribute>()?.Name;
+    public bool IsNavigationHidden => Type.GetCustomAttribute<IsNavigationHiddenAttribute>() != null;
     public bool IsPageHidden => Type.GetCustomAttribute<IsPageHiddenAttribute>() != null;
     public bool IsJunctionTable => Type.GetCustomAttribute<IsJunctionTableAttribute>() != null;
 

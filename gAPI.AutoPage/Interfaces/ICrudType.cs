@@ -4,6 +4,8 @@ namespace gAPI.AutoPage.Interfaces;
 
 public interface ICrudType : ISharedReference
 {
+    string? Title { get; }
+    bool IsNavigationHidden { get; }
     bool IsUser { get; }
     bool IsAuthorized { get; }
     bool IsStorageFileUrlProperty { get; }

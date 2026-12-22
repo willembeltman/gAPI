@@ -35,6 +35,9 @@ public class CrudType : ICrudType
     public CrudProperty[] Properties { get; }
 
     public string Name => ResponseTypeBase?.Name ?? string.Empty;
+    public string? Title => ResponseTypeBase?.TypeSymbol.GetAttributes()
+        .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "gAPI.Core.Attributes.TitleAttribute")?
+        .ConstructorArguments.FirstOrDefault().Value as string;
     public string Namespace => ResponseTypeBase?.Namespace ?? string.Empty;
     public string FullName => ResponseTypeBase?.FullName ?? string.Empty;
 
@@ -44,6 +47,7 @@ public class CrudType : ICrudType
 
     public bool IsStorageFileUrlProperty => Methods.Any(a => a.InterfaceMethod.IsFileDelete || a.InterfaceMethod.IsFileUpdate);
     public bool IsEntryPoint => ResponseTypeBase?.IsEntryPoint == true;
+    public bool IsNavigationHidden => ResponseTypeBase?.TypeSymbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "gAPI.Core.Attributes.IsNavigationHiddenAttribute") == true;
     public bool IsPageHidden => ResponseTypeBase?.IsPageHidden == true;
     public bool IsJunction => ResponseTypeBase?.IsJunction == true;
     public bool IsUser => ResponseTypeBase?.IsUser == true;

@@ -60,8 +60,8 @@ else
                     class=""form-control text-start d-flex justify-content-between align-items-center""
                     style=""min-width:0;""
                     @onclick=""() => DataSource.ToggleDropdown(Id)"">
-                <span>@(ForeignName ?? ChooseText)</span>
-                <span class=""ms-2"">?</span>
+                <span class=""text-break"" style=""min-width:0;"">@(ForeignName ?? ChooseText)</span>
+                <span class=""ms-2 flex-shrink-0"" aria-hidden=""true"">▾</span>
             </button>
             @if (SelectedItemLink != null)
             {{
@@ -73,10 +73,10 @@ else
 
         @if (DataSource.IsDropdownOpen(Id))
         {{
-        <div class=""card mt-1""
+        <div class=""card mt-1 list-group list-group-flush""
              style=""position:absolute; z-index:2000; width:100%; max-height:250px; overflow:auto;"">
 
-            <div class=""list-group-item list-group-item-action"" style=""cursor:pointer;""
+            <div class=""list-group-item list-group-item-action py-2 text-break"" style=""cursor:pointer;""
                  @onclick=""() => SelectItem(null)"">
                 @(ChooseText)
             </div>
@@ -86,7 +86,7 @@ else
                 @if (GetItemLink(item.Model!.{CrudType.KeyProperty.Name}) is string itemLink)
                 {{
                     <div class=""list-group-item d-flex align-items-center p-0"">
-                        <button type=""button"" class=""btn text-start flex-grow-1"" style=""min-width:0;""
+                        <button type=""button"" class=""btn text-start flex-grow-1 py-2 text-break"" style=""min-width:0; white-space:normal;""
                                 @onclick=""() => SelectItem(item)"">
                             @item.Model!.ToString()
                         </button>
@@ -97,7 +97,7 @@ else
                 }}
                 else
                 {{
-                    <div class=""list-group-item list-group-item-action"" style=""cursor:pointer;""
+                    <div class=""list-group-item list-group-item-action py-2 text-break"" style=""cursor:pointer;""
                          @onclick=""() => SelectItem(item)"">
                         @item.Model!.ToString()
                     </div>

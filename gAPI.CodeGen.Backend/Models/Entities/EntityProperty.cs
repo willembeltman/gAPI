@@ -32,6 +32,7 @@ public class EntityProperty : IPropertyInfoRapport
 
     public Entity ParentEntity { get; }
     public PropertyInfo PropertyInfo { get; }
+    public string? Title => PropertyInfo.GetCustomAttribute<TitleAttribute>()?.Name;
     public bool IsHidden { get; }
     public bool IsState { get; }
     public bool IsReadOnly { get; }

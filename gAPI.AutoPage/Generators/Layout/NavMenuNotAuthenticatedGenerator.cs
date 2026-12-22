@@ -32,10 +32,11 @@ public class NavMenuNotAuthenticatedGenerator : BaseGenerator
         Imports.Reg("Microsoft.AspNetCore.Components.Web");
 
         Code = string.Join("\r\n\r\n", Context.Cruds
-            .Where(a => a.IsAuthorized == false && a.IsEntryPoint && a.ListMethod != null && a.IsJunction == false)
+            .Where(a => !a.IsNavigationHidden && a.IsAuthorized == false && a.IsEntryPoint && a.ListMethod != null && a.IsJunction == false)
+            .OrderBy(a => string.IsNullOrWhiteSpace(a.Title) ? a.Name!.ToMultiple() : a.Title, System.StringComparer.InvariantCultureIgnoreCase)
             .Select(a => $@"<div class=""nav-item px-3"">
     <NavLink class=""nav-link"" href=""{a.Name!.ToMultiple().ToLower()}"">
-        <span class=""bi bi-list-nested-nav-menu"" aria-hidden=""true""></span> {a.Name!.ToMultiple()}
+        <span class=""bi bi-list-nested-nav-menu"" aria-hidden=""true""></span> {System.Net.WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(a.Title) ? a.Name!.ToMultiple() : a.Title).Replace("@", "&#64;")}
     </NavLink>
 </div>")
             .Concat(Context.PageIndexes

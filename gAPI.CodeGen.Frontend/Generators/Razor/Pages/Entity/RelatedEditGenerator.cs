@@ -39,7 +39,7 @@ internal sealed class RelatedEditGenerator
 
             imports.Reg(child);
             var prefix = "Related" + child.Name + "By" + foreign.Name;
-            var title = child.Name.ToMultiple() + " (" + foreign.Name + ")";
+            var title = RelationTitle(listBy, child.Name.ToMultiple() + " (" + foreign.Name + ")");
             if (relation?.RelatedReadOnly == true || foreign.IsReadOnly)
             {
                 var tableName = (config.UseAutoComponents ? "Auto" : "") + child.Name + "TableList";
@@ -100,6 +100,12 @@ internal sealed class RelatedEditGenerator
         }
     }
 
+    private static string RelationTitle(CrudMethod method, string fallback)
+    {
+        var title = method.InterfaceMethod.MethodInfo.GetCustomAttribute<TitleAttribute>()?.Name;
+        return System.Net.WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(title) ? fallback : title).Replace("@", "&#64;");
+    }
+
     private static bool IsJunctionEnd(CrudType owner, CrudType child, CrudProperty other)
     {
         var target = other.ForeignKeyType!;
@@ -126,7 +132,7 @@ internal sealed class RelatedEditGenerator
             @if ({{owner.Name}}?.Model is { } junctionParent{{child.Name}}{{foreign.Name}})
             {
                 <section class="mt-4">
-                    <h4>{{target.Name.ToMultiple()}}</h4>
+                    <h4>{{RelationTitle(listBy, target.Name.ToMultiple())}}</h4>
                     <JunctionPicker TLink="{{child.Name}}" TTarget="{{target.Name}}" TTargetKey="{{target.KeyProperty.TypeSimpleName}}"
                         @key="junctionParent{{child.Name}}{{foreign.Name}}.{{owner.KeyProperty.Name}}"
                         ListLinked="(skip, take, orderBy, ct) => {{list}}(junctionParent{{child.Name}}{{foreign.Name}}.{{owner.KeyProperty.Name}}, skip, take, orderBy, ct)"
