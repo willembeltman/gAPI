@@ -69,11 +69,14 @@ public class MultipleWssEndpointTests
             Assert.Single(typeof(MultipleWssEndpointTests).Assembly.GetTypes(),
                 type => type.Name == "WssSharedDetailSpanSerializer");
 
-            firstLanSocket.Abort();
+            // This probe server does not reply to application pings. A half-open socket must be replaced.
+            Assert.False(await lanWss.CheckConnectionAsync(ct));
+            var reconnect = lanWss.WaitForConnectionAsync(ct);
             homeProxy.Probe("home while lan reconnects", ct);
             Assert.Equal(("home while lan reconnects", home.Session), await home.Requests.Reader.ReadAsync(ct));
 
             var nextLanSocket = await lan.Connections.Reader.ReadAsync(ct);
+            await reconnect;
             Assert.Equal(lan.Session, nextLanSocket.Request.Query["SessionId"].ToString());
             lanProxy.Probe("lan after reconnect", ct);
             Assert.Equal(("lan after reconnect", lan.Session), await lan.Requests.Reader.ReadAsync(ct));

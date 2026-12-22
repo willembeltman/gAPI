@@ -73,6 +73,10 @@ public sealed class WssWithoutFabricTests
             var api = client.GetRequiredService<IWssApi>();
             Assert.False(string.IsNullOrWhiteSpace(await api.GetAuthenticatedUserId(ct)));
             Assert.Equal(suffix, await api.InvokeTask(suffix, ct));
+
+            // Concurrent liveness probes must all receive a pong without disconnecting.
+            var checks = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => connection.CheckConnectionAsync(ct)));
+            Assert.All(checks, result => Assert.True(result));
             Assert.Null(await api.EchoNullableGuid(null, ct));
             Assert.Equal(Guid.Empty, await api.EchoNullableGuid(Guid.Empty, ct));
 

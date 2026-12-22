@@ -67,6 +67,8 @@ public abstract class WssClientConnection : IWssClientConnection
     private Task? ConnectionLoopTask;
     private TaskCompletionSource ConnectedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private TaskCompletionSource? PendingPongTcs;
+    private readonly SemaphoreSlim ConnectionCheckGate = new(1, 1);
+    private readonly SemaphoreSlim ReconnectSignal = new(0, 1);
     private DateTime LastReceivedUtc = DateTime.UtcNow;
 
     private TimeSpan KeepAliveInterval => Config.KeepAliveInterval ?? TimeSpan.FromSeconds(20);
@@ -102,6 +104,8 @@ public abstract class WssClientConnection : IWssClientConnection
                 return;
 
             RunningRequested = true;
+            if (OperatingSystem.IsBrowser())
+                BrowserWssLifecycle.Register(this);
             LifecycleCts?.Dispose();
             LifecycleCts = ct.HasValue && ct.Value.CanBeCanceled
                 ? CancellationTokenSource.CreateLinkedTokenSource(ct.Value)
@@ -142,6 +146,10 @@ public abstract class WssClientConnection : IWssClientConnection
                 if (IsConnected && ConnectedCts != null && !ConnectedCts.IsCancellationRequested)
                     return;
 
+                // The old connection may have closed before its teardown resets the signal.
+                // Never spin on a completed task while waiting for the next socket.
+                if (ConnectedTcs.Task.IsCompletedSuccessfully)
+                    ConnectedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 waitTask = ConnectedTcs.Task;
             }
 
@@ -151,37 +159,66 @@ public abstract class WssClientConnection : IWssClientConnection
 
     public async Task<bool> CheckConnectionAsync(CancellationToken ct = default)
     {
-        var connectedCts = ConnectedCts;
-        if (!IsConnected || connectedCts == null || connectedCts.IsCancellationRequested)
-            return false;
-
-        var pongTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Volatile.Write(ref PendingPongTcs, pongTcs);
-
+        // Keep-alive and browser-resume probes must not overwrite each other's pong waiter.
+        await ConnectionCheckGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, connectedCts.Token);
-            await Sender.Send_Ping_ToServerAsync(linkedCts.Token).ConfigureAwait(false);
-            await pongTcs.Task.WaitAsync(KeepAliveTimeout, linkedCts.Token).ConfigureAwait(false);
-            return true;
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "WSS keep-alive ping failed, triggering reconnect.");
-            try { await connectedCts.CancelAsync(); } catch { }
-            try { Ws?.Abort(); } catch { }
-            return false;
+            var socket = Ws;
+            var connectedCts = ConnectedCts;
+            if (socket?.State != WebSocketState.Open || connectedCts == null || connectedCts.IsCancellationRequested)
+                return false;
+
+            var pongTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Volatile.Write(ref PendingPongTcs, pongTcs);
+            try
+            {
+                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, connectedCts.Token);
+                linkedCts.CancelAfter(KeepAliveTimeout);
+                await Sender.Send_Ping_ToServerAsync(linkedCts.Token).ConfigureAwait(false);
+                await pongTcs.Task.WaitAsync(linkedCts.Token).ConfigureAwait(false);
+                return true;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "WSS keep-alive ping failed, triggering reconnect.");
+                // Abort only the socket that was checked, never a new connection.
+                try { socket.Abort(); } catch { }
+                try { await connectedCts.CancelAsync(); } catch { }
+                return false;
+            }
+            finally
+            {
+                Interlocked.CompareExchange(ref PendingPongTcs, null, pongTcs);
+            }
         }
         finally
         {
-            Interlocked.CompareExchange(ref PendingPongTcs, null, pongTcs);
+            ConnectionCheckGate.Release();
         }
     }
 
+    internal async Task BrowserResumedAsync()
+    {
+        if (!RunningRequested)
+            return;
+
+        if (!await CheckConnectionAsync().ConfigureAwait(false))
+        {
+            try { ReconnectSignal.Release(); }
+            catch (SemaphoreFullException) { }
+        }
+    }
+
+    internal void BrowserPageHidden()
+    {
+        // pagehide may indicate a reload or navigation into the back-forward cache.
+        // Leave the connection owner responsible for cleanup and subscription restore.
+        try { Ws?.Abort(); } catch { }
+    }
     private async Task RunConnectionLoopAsync(CancellationToken lifecycleCt)
     {
         var baseUri = Config.WssBackendUrl;
@@ -315,7 +352,7 @@ public abstract class WssClientConnection : IWssClientConnection
             {
                 try
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(5), lifecycleCt);
+                    await ReconnectSignal.WaitAsync(TimeSpan.FromSeconds(5), lifecycleCt);
                 }
                 catch (OperationCanceledException)
                 {
@@ -2043,6 +2080,8 @@ public abstract class WssClientConnection : IWssClientConnection
         Ws = null;
         LifecycleCts?.Dispose();
         LifecycleCts = null;
+        if (OperatingSystem.IsBrowser())
+            BrowserWssLifecycle.Unregister(this);
         GC.SuppressFinalize(this);
     }
 
