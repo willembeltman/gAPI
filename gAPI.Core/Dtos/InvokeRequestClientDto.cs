@@ -8,5 +8,6 @@ public record InvokeRequestClientDto(
     RoutingDto Routing,
     PooledBuffer BinaryData,
     bool StateIsChanged,
-    string? StateData)
+    string? StateData,
+    string? ClientPath = null)
     : InvokeRequestDto(Routing, BinaryData);

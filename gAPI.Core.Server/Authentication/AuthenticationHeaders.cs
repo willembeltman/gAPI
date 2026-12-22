@@ -9,6 +9,8 @@ public class AuthenticationHeaders
 {
     public PathString Path { get; }
     public QueryString Query { get; }
+    public string? AnalyticsMethod { get; set; }
+    public string? AnalyticsPath { get; set; }
     public IPAddress IpAdress { get; }
     public SessionId SessionId { get; set; }
     public string? StateData { get; set; }

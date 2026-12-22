@@ -14,6 +14,8 @@ using gAPI.Generated;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
+using gAPI.Core.Server.Entities;
 using Xunit;
 using ExampleClient = WssExampleClient::gAPI.Generated;
 
@@ -51,6 +53,8 @@ public sealed class WssWithoutFabricTests
         var services = new ServiceCollection().AddLogging();
         ExampleClient.AddAutoAuthClientExtension.AddAutoAuthClient(services, clientConfig);
         ExampleClient.AddAutoWssClientExtension.AddAutoWssClient(services, clientConfig);
+        var navigation = new TestNavigation();
+        services.AddSingleton<IUriNavigationManager>(navigation);
         await using var client = services.BuildServiceProvider();
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
@@ -74,6 +78,8 @@ public sealed class WssWithoutFabricTests
             var api = client.GetRequiredService<IWssApi>();
             Assert.False(string.IsNullOrWhiteSpace(await api.GetAuthenticatedUserId(ct)));
             Assert.Equal(suffix, await api.InvokeTask(suffix, ct));
+
+            navigation.Path = "second-page?secret=ignored";
 
             // Concurrent liveness probes must all receive a pong without disconnecting.
             var checks = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => connection.CheckConnectionAsync(ct)));
@@ -152,11 +158,44 @@ public sealed class WssWithoutFabricTests
             Assert.Equal(suffix, await hub.Received.Task.WaitAsync(TimeSpan.FromSeconds(6), ct));
 
             Assert.False(fabric.IsConnected);
+
+            // Count logical calls once, not ping/pong packets, state refreshes or file chunks.
+            var dbFactory = app.Services.GetRequiredService<IDbContextFactory<AuthenticationDbContext<AuthUser>>>();
+            var analyticsDeadline = DateTime.UtcNow.AddSeconds(5);
+            while (true)
+            {
+                await using var db = await dbFactory.CreateDbContextAsync(ct);
+                var requests = await db.UserIpSessionTokenRouteRequests
+                    .Include(a => a.UserIpSessionTokenRoute).ThenInclude(a => a!.Route)
+                    .ToListAsync(ct);
+                var methodCounts = requests.Where(a => a.Method.Length != 0).GroupBy(a => a.Method)
+                    .ToDictionary(g => g.Key, g => g.Sum(a => a.Count));
+                var invokeCount = methodCounts.Where(a => a.Key.StartsWith("WSS ") && a.Key.EndsWith("/InvokeTask")).Sum(a => a.Value);
+                var fileCount = methodCounts.Where(a => a.Key.StartsWith("WSS ") && a.Key.EndsWith("/EchoFormFile")).Sum(a => a.Value);
+                var binaryCount = methodCounts.Where(a => a.Key.StartsWith("WSS ") && a.Key.EndsWith("/EchoBytes")).Sum(a => a.Value);
+                if (invokeCount >= 2 && fileCount >= 1 && binaryCount >= 2)
+                {
+                    Assert.Equal(2, invokeCount);
+                    Assert.Equal(1, fileCount);
+                    Assert.Equal(2, binaryCount);
+                    var invokes = requests.Where(a => a.Method.EndsWith("/InvokeTask")).ToArray();
+                    Assert.Equal(new[] { "/first-page", "/second-page" }, invokes.Select(a => WebUtility.UrlDecode(a.UserIpSessionTokenRoute!.Route!.RouteName!)).Order().ToArray());
+                    break;
+                }
+                Assert.True(DateTime.UtcNow < analyticsDeadline, "Observed analytics: " + string.Join(", ", methodCounts.Select(a => $"{a.Key}={a.Value}")));
+                await Task.Delay(50, ct);
+            }
         }
         finally
         {
             await lifetime.CancelAsync();
         }
+    }
+
+    private sealed class TestNavigation : IUriNavigationManager
+    {
+        public string Path { get; set; } = "first-page";
+        public string GetPathAndQuery() => Path;
     }
 
     private static async IAsyncEnumerable<byte[]> Upload(byte[] value)

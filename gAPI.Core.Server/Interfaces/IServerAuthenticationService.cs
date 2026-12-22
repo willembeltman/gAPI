@@ -23,6 +23,11 @@ public interface IServerAuthenticationService
         string? stateData,
         CancellationToken ct);
 
+    Task<AuthenticationInitializeResult> InitializeAsync(PathString path, QueryString query, IPAddress? ipAddress, string? cookieData, string? sessionData, string? stateData, CancellationToken ct, string? analyticsPath, string? analyticsMethod)
+        => InitializeAsync(path, query, ipAddress, cookieData, sessionData, stateData, ct);
+
+    ValueTask RecordRequestAsync(string path, CancellationToken ct, string? method = null) => ValueTask.CompletedTask;
+
     bool IsStateDataChanged();
     string? GetStateData();
     Task<AuthenticationInitializeResult> UpdateStateDataAsync(string? stateData, CancellationToken ct);

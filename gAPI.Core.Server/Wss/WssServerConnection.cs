@@ -424,7 +424,7 @@ public abstract class WssServerConnection : IServerConnection
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Receive_Initialize_FromClientAsync({sessionId})", DateTime.Now.ToString("HH:mm:ss.fff"), sessionId);
 
-        await AuthenticationService.InitializeAsync(path, queryString, ipAddress, cookieData, sessionId, initialize.StateData, ct);
+        await AuthenticationService.InitializeAsync(path, queryString, ipAddress, cookieData, sessionId, initialize.StateData, ct, initialize.ClientPath, null);
     }
 
     private async Task Receive_Subscribe_FromClientAsync(SubscribeDto message, CancellationToken connectionLifecycleCt)
@@ -508,6 +508,19 @@ public abstract class WssServerConnection : IServerConnection
         //}
     }
 
+    private ValueTask RecordMethodCallAsync(RoutingDto routing, CancellationToken ct, string? clientPath)
+    {
+        // Bound and encode untrusted protocol identifiers; do not record arguments or tokens.
+        static string Segment(string value) => string.IsNullOrEmpty(value) || value.Length > 256 ? "unknown" : Uri.EscapeDataString(value);
+        var method = routing.MethodId.Value;
+        if (method.EndsWith("$binary-v1", StringComparison.Ordinal))
+            method = method[..^"$binary-v1".Length];
+        else if (method.EndsWith("$formfile-v1", StringComparison.Ordinal))
+            method = method[..^"$formfile-v1".Length];
+        var requestMethod = $"WSS {Segment(routing.ServiceId.Value)}/{Segment(method)}";
+        return AuthenticationService.RecordRequestAsync(clientPath ?? "/", ct, requestMethod);
+    }
+
     private async Task Receive_SendAndForgetRequest_FromClientAsync(SendRequestClientDto message, CancellationToken connectionLifecycleCt)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
@@ -521,6 +534,7 @@ public abstract class WssServerConnection : IServerConnection
             //try
             //{
 
+            await RecordMethodCallAsync(message.Routing, connectionLifecycleCt, message.ClientPath);
             await Send_SendAndForgetRequest_ToServiceAsync(message, connectionLifecycleCt);
         }
 
@@ -587,6 +601,7 @@ public abstract class WssServerConnection : IServerConnection
                 if (message.StateIsChanged)
                     await AuthenticationService.UpdateStateDataAsync(message.StateData, ct);
 
+                await RecordMethodCallAsync(message.Routing, ct, message.ClientPath);
                 await Send_SendRequest_ToServiceAsync(message, timeoutCts);
 
                 var stateIsChanged = AuthenticationService.IsStateDataChanged();
@@ -700,6 +715,7 @@ public abstract class WssServerConnection : IServerConnection
                 await AuthenticationService.UpdateStateDataAsync(message.StateData, ct);
 
             // Get the enumerable
+            await RecordMethodCallAsync(message.Routing, ct, message.ClientPath);
             var enumerable = Send_InvokeRequest_ToServiceAsync(message, timeoutCts, ct);
 
             // Register it for streaming

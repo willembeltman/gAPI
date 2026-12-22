@@ -317,3 +317,11 @@ This provides a simple default configuration without preventing full control whe
 ## Status
 
 This package is currently released as a beta version.
+
+## Request analytics
+
+With database-backed AutoAuth, HTTP initializations and WebSocket initializations are recorded using the existing IP/user/session/token/route dimensions. Routes contain the client page path (without query or fragment). HTTP requests store the HTTP verb and endpoint template in the Method column; incoming WebSocket send, send-and-forget and invoke requests carry their current client path and store WSS service/method in that same column. Protocol binary/form-file variants share the same logical method. Ping/pong frames, streaming chunks, acknowledgments and state-only refreshes are not additional method calls.
+
+Requests are buffered in a bounded queue and grouped by page, method and UTC hour before being written. The existing route lookup cache is reused; the queue does not change authentication, token validation or authorization. If a relational counter already exists, its count is incremented atomically. Historical rows and concurrent initial bucket inserts can share the same hour, so queries must sum Count rather than count database rows. Add the Method column through an EF migration before deploying; historical records use an empty Method. Both WebSocket endpoints must use the updated request DTO schema.
+
+The queue drains on graceful shutdown within the host deadline. An abrupt process exit or database failure can lose buffered events; failed writes are logged. This is observational analytics, not an authoritative abuse limiter. Read the stored counts for historical reporting; live telemetry can be forwarded separately to the Fabric diagnostics layer.

@@ -70,6 +70,7 @@ public class {Name}(
     public {SessionId} SessionId {{ get; private set; }} = SessionId.New();
     public {UserId}? UserId => State?.User == null ? null : new {UserId}(State.User.Id.ToString());
     public Uri? BaseUri => HttpClient.BaseAddress;
+    public string GetClientPath() => ""/"" + navigation.GetPathAndQuery();
 
     public async Task<bool?> IsAuthenticatedAsync(CancellationToken ct)
     {{
@@ -306,7 +307,7 @@ public class {Name}(
     private HttpRequestMessage CreateRequest(HttpMethod method, string url)
     {{
         var request = new HttpRequestMessage(method, url);
-        var pathAndQuery = ""/"" + navigation.GetPathAndQuery();
+        var pathAndQuery = GetClientPath();
         request.Headers.TryAddWithoutValidation(""X-Forwarded-Uri"", pathAndQuery);
         request.Headers.TryAddWithoutValidation(""X-SessionId"", SessionId.ToString());
         request.Headers.TryAddWithoutValidation(""X-StateData"", stateSerializer.ToStringBase64(State));

@@ -253,7 +253,7 @@ public abstract class WssClientConnection : IWssClientConnection
                 LastReceivedUtc = DateTime.UtcNow;
                 wasConnected = true;
 
-                var initialize = new InitializeDto(stateData, sessionId);
+                var initialize = new InitializeDto(stateData, sessionId, GetAnalyticsClientPath());
                 var token = connectedCts.Token;
 
                 senderTask = Task.Run(() => Sender.SendKernel(socket, initialize, token));
@@ -1493,13 +1493,21 @@ public abstract class WssClientConnection : IWssClientConnection
         OutgoingTimeouts.TryRemove(routing.RequestId, out _);
     }
 
+    private string GetAnalyticsClientPath()
+    {
+        var path = HttpClient.GetClientPath();
+        var end = path.IndexOfAny(['?', '#']);
+        if (end >= 0) path = path[..end];
+        return path.Length <= 2048 && path.StartsWith('/') ? path : "/";
+    }
+
     public async Task Send_FireAndForget_ToServerAsync(RoutingDto routing, PooledBuffer data, CancellationToken ct)
     {
         try
         {
             var stateIsChanged = HttpClient.IsStateDataChanged();
             var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync(false, ct) : null;
-            var sendRequest = new SendRequestClientDto(routing, data, stateIsChanged, stateData);
+            var sendRequest = new SendRequestClientDto(routing, data, stateIsChanged, stateData, GetAnalyticsClientPath());
 
             await Sender.Send_SendAndForgetRequest_ToServerAsync(sendRequest, ct);
         }
@@ -1528,7 +1536,7 @@ public abstract class WssClientConnection : IWssClientConnection
             var ct = timeoutCts.Token;
             var stateIsChanged = HttpClient.IsStateDataChanged();
             var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync(false, ct) : null;
-            var sendRequest = new SendRequestClientDto(routing, data, stateIsChanged, stateData);
+            var sendRequest = new SendRequestClientDto(routing, data, stateIsChanged, stateData, GetAnalyticsClientPath());
 
             await Sender.Send_SendRequest_ToServerAsync(sendRequest, ct);
 
@@ -1587,7 +1595,7 @@ public abstract class WssClientConnection : IWssClientConnection
             //var ct = timeoutCts.Token;
             var stateIsChanged = HttpClient.IsStateDataChanged();
             var stateData = stateIsChanged ? await HttpClient.GetStateDataAsync(false, ct) : null;
-            var invokeRequest = new InvokeRequestClientDto(routing, data, stateIsChanged, stateData);
+            var invokeRequest = new InvokeRequestClientDto(routing, data, stateIsChanged, stateData, GetAnalyticsClientPath());
 
             await Sender.Send_InvokeRequest_ToServerAsync(invokeRequest, ct);
             invokeRequest.Dispose();

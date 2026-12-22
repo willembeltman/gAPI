@@ -3,9 +3,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace gAPI.Test.Integration;
 
-internal sealed class AuthenticationTestDbContextFactory : IDbContextFactory<AuthenticationDbContext<AuthUser>>
+internal sealed class AuthenticationTestDbContextFactory(DbContextOptions? options = null) : IDbContextFactory<AuthenticationDbContext<AuthUser>>
 {
-    private readonly DbContextOptions Options = new DbContextOptionsBuilder()
+    private readonly DbContextOptions Options = options ?? new DbContextOptionsBuilder()
         .UseInMemoryDatabase(Guid.NewGuid().ToString())
         .Options;
     private int Count;

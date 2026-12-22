@@ -86,6 +86,8 @@ public static class AddAutoAuthServerExtension
                     changePasswordMaxAttemptTimeout));
 
             services.AddSingleton(_ => new gAPI.Core.Server.Authentication.AuthenticationLookupCache<gAPI.Core.Server.Entities.AuthUser>(authenticationTokenCacheSeconds));
+            services.AddSingleton<gAPI.Core.Server.Authentication.AuthenticationAnalyticsQueue<gAPI.Core.Server.Entities.AuthUser>>();
+            services.AddHostedService(sp => sp.GetRequiredService<gAPI.Core.Server.Authentication.AuthenticationAnalyticsQueue<gAPI.Core.Server.Entities.AuthUser>>());
             services.AddScoped<IAuthenticationStateFactory<gAPI.Core.Server.Entities.AuthUser>>(sp => 
                 new AuthenticationStateFactory<gAPI.Core.Server.Entities.AuthUser>(
                     sp.GetRequiredService<IDbContextFactory<gAPI.Core.Server.Entities.AuthenticationDbContext<gAPI.Core.Server.Entities.AuthUser>>>(),
@@ -93,7 +95,8 @@ public static class AddAutoAuthServerExtension
                     shortHoursAgo,
                     longHoursAgo,
                     useMemoryDatabase,
-                    sp.GetRequiredService<gAPI.Core.Server.Authentication.AuthenticationLookupCache<gAPI.Core.Server.Entities.AuthUser>>()));
+                    sp.GetRequiredService<gAPI.Core.Server.Authentication.AuthenticationLookupCache<gAPI.Core.Server.Entities.AuthUser>>(),
+                    sp.GetRequiredService<gAPI.Core.Server.Authentication.AuthenticationAnalyticsQueue<gAPI.Core.Server.Entities.AuthUser>>()));
 
             services.AddScoped<gAPI.Core.Server.Authentication.IUserTokenFactory<gAPI.Core.Server.Entities.AuthUser>, UserTokenFactory<gAPI.Core.Server.Entities.AuthUser>>();
             services.AddScoped<gAPI.Core.Interfaces.IAccountServiceApi, gAPI.Core.Server.Authentication.AccountServiceApi<gAPI.Core.Server.Entities.AuthUser, gAPI.Core.Dtos.AuthStateDto>>();

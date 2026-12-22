@@ -11,6 +11,7 @@ public interface IClientAuthenticatedHttpClient : IDisposable
     SessionId SessionId { get; }
     UserId? UserId { get; }
     Uri? BaseUri { get; }
+    string GetClientPath() => "/";
 
     Task<bool?> IsAuthenticatedAsync(CancellationToken ct = default);
 
