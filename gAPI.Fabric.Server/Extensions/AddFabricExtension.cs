@@ -16,9 +16,14 @@ public static class AddFabricExtension
         var nameGetter = new ApplicationNameGetter(name);
         builder.Services.AddSingleton(nameGetter);
 
-        //var consoleBuffer = new ConsoleBuffer();
-        //builder.Services.AddSingleton(consoleBuffer);
-        //builder.Logging.AddProvider(consoleBuffer);
+        if (useConsoleDashboard && CanRenderConsole())
+        {
+            var consoleBuffer = new ConsoleBuffer();
+            builder.Services.AddSingleton(consoleBuffer);
+            builder.Logging.ClearProviders();
+            builder.Logging.AddProvider(consoleBuffer);
+            builder.Services.AddHostedService<DashboardConsoleOutput>();
+        }
 
         builder.Services.AddSingleton<FabricManager>();
         builder.Services.AddSingleton<IDashboardName>(sp => config);
@@ -28,10 +33,6 @@ public static class AddFabricExtension
         builder.Services.AddHostedService<FabricServer>();
         builder.Services.AddHostedService<FabricBusServer>();
 
-        //if (useConsoleDashboard && CanRenderConsole())
-        //    builder.Services.AddHostedService<DashboardConsoleOutput>();
-        //else
-        //    builder.Services.AddHostedService<NormalConsoleOutput>();
     }
 
     private static bool CanRenderConsole()

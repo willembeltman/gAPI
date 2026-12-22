@@ -6,14 +6,16 @@ namespace gAPI.Core.Server.Dashboard;
 public sealed record FabricDashboardSnapshot(
     DateTimeOffset CapturedAt,
     IReadOnlyList<FabricConnectionSnapshot> Connections,
-    IReadOnlyList<FabricServiceSnapshot> Services);
+    IReadOnlyList<FabricServiceSnapshot> Services,
+    IReadOnlyList<FabricTrafficAlert>? TrafficAlerts = null);
 
 public sealed record FabricConnectionSnapshot(
     string ConnectionId,
     long SentBytesPerSecond,
     long ReceivedBytesPerSecond,
     int SentCount,
-    int ReceivedCount)
+    int ReceivedCount,
+    ApiTrafficStatus? ApiTraffic = null)
 {
     public string? DisplayName { get; init; }
 }
