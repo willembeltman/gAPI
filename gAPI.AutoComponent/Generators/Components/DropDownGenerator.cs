@@ -1,4 +1,4 @@
-﻿using gAPI.AutoComponent.Helpers;
+using gAPI.AutoComponent.Helpers;
 using gAPI.AutoComponent.Interfaces;
 
 namespace gAPI.AutoComponent.Generators.Components;
@@ -40,7 +40,7 @@ public class DropDownGenerator : BaseGenerator
         Imports.Reg(ListDataSource);
         Imports.Reg(CrudType.Namespace);
 
-        Code = $@"@if (DataSource == null || DataSource.Items.Count == 0)
+        Code = $@"@if (DataSource == null || (DataSource.Items.Count == 0 && SelectedItemLink == null))
 {{
     @if (DataSource == null || DataSource.HasMore == false)
     {{
@@ -54,13 +54,22 @@ public class DropDownGenerator : BaseGenerator
 else
 {{
     <div class=""position-relative"">
-        <button type=""button""
-                id=""@(Id)""
-                class=""form-control text-start d-flex justify-content-between align-items-center""
-                @onclick=""() => DataSource.ToggleDropdown(Id)"">
-            <span>@(ForeignName ?? ChooseText)</span>
-            <span class=""ms-2"">▾</span>
-        </button>
+        <div class=""d-flex align-items-center gap-1"">
+            <button type=""button""
+                    id=""@(Id)""
+                    class=""form-control text-start d-flex justify-content-between align-items-center""
+                    style=""min-width:0;""
+                    @onclick=""() => DataSource.ToggleDropdown(Id)"">
+                <span>@(ForeignName ?? ChooseText)</span>
+                <span class=""ms-2"">?</span>
+            </button>
+            @if (SelectedItemLink != null)
+            {{
+                <a class=""btn btn-link btn-sm flex-shrink-0"" href=""@(SelectedItemLink)"" title=""Open linked item"" aria-label=""Open linked item"">
+                    {ItemLinkMarkup.Icon}
+                </a>
+            }}
+        </div>
 
         @if (DataSource.IsDropdownOpen(Id))
         {{
@@ -74,10 +83,25 @@ else
 
             @foreach (var item in DataSource.Items)
             {{
-                <div class=""list-group-item list-group-item-action"" style=""cursor:pointer;""
-                     @onclick=""() => SelectItem(item)"">
-                    @item.Model!.ToString()
-                </div>
+                @if (GetItemLink(item.Model!.{CrudType.KeyProperty.Name}) is string itemLink)
+                {{
+                    <div class=""list-group-item d-flex align-items-center p-0"">
+                        <button type=""button"" class=""btn text-start flex-grow-1"" style=""min-width:0;""
+                                @onclick=""() => SelectItem(item)"">
+                            @item.Model!.ToString()
+                        </button>
+                        <a class=""btn btn-link btn-sm flex-shrink-0"" href=""@(itemLink)"" title=""Open linked item"" aria-label=""Open linked item"">
+                            {ItemLinkMarkup.Icon}
+                        </a>
+                    </div>
+                }}
+                else
+                {{
+                    <div class=""list-group-item list-group-item-action"" style=""cursor:pointer;""
+                         @onclick=""() => SelectItem(item)"">
+                        @item.Model!.ToString()
+                    </div>
+                }}
             }}
 
             @if (DataSource.HasMore)
@@ -103,6 +127,8 @@ else
     [Parameter] public string? bindtype_NullableValue {{ get; set; }}
     [Parameter] public System.Linq.Expressions.Expression<Func<{CrudType.KeyProperty.TypeSimpleName}?>>? NullableValueExpression {{ get; set; }}
 
+    [Parameter] public string? ItemBasePath {{ get; set; }}
+
     [Parameter] public string? ForeignName {{ get; set; }}
     [Parameter] public EventCallback<string?> ForeignNameChanged {{ get; set; }}
     [Parameter] public string? bindtype_ForeignName {{ get; set; }}
@@ -114,6 +140,16 @@ else
     [Parameter] public string LoadingText {{ get; set; }} = ""Loading {CrudType.Name.ToMultiple().ToLower()}..."";
     [Parameter] public string NoItemsText {{ get; set; }} = ""No {CrudType.Name.ToMultiple().ToLower()} available."";
     [Parameter] public string LoadingMoreText {{ get; set; }} = ""Loading more..."";
+
+    private string? SelectedItemLink => GetItemLink(
+        NullableValueChanged.HasDelegate || NullableValueExpression != null || bindtype_NullableValue != null
+            ? NullableValue
+            : ValueChanged.HasDelegate || ValueExpression != null || bindtype_Value != null
+                ? Value
+                : NullableValue ?? Value);
+
+    private string? GetItemLink({CrudType.KeyProperty.TypeSimpleName}? key) =>
+        global::gAPI.Core.Client.Razor.DropDownItemLink.Build(ItemBasePath ?? DataSource?.ItemBasePath, key);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {{

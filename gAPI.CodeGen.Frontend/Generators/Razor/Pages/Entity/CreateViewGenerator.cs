@@ -1,4 +1,4 @@
-﻿using gAPI.AutoComponent.Interfaces;
+using gAPI.AutoComponent.Interfaces;
 using gAPI.CodeGen.Frontend.Helpers;
 using gAPI.CodeGen.Frontend.Models.Configs;
 using gAPI.CodeGen.Frontend.Models.CrudModels;
@@ -172,7 +172,7 @@ public class CreateViewGenerator : BaseGenerator
             Create: null,
             Read: null,
             Update: null,
-            Delete: null
+            Delete: null{DropDownNavigation.SourceArgument(p.ForeignKeyType)}
         );
         await {p.Name.ToMultiple()}.InitialiseAsync();"))}
     }}

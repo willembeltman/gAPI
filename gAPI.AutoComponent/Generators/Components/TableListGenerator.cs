@@ -54,18 +54,27 @@ public class TableListGenerator : BaseGenerator
 
         // Genereer dynamisch de kolommen
 
-        var storageFileProps = Dto.Properties
-            .Where(p => p.IsStorageFileUrlProperty)
+        // Previous column ordering, retained for comparison.
+        // var storageFileProps = Dto.Properties
+        // .Where(p => p.IsStorageFileUrlProperty)
+        // .ToArray();
+        //
+        // var orderableProps = Dto.Properties
+        // .Where(p => !p.IsStorageFileUrlProperty && p.Name is not ("CanUpdate" or "CanDelete"))// && !p.IsReadOnly) //p.IsName || p.IsForeignName)
+        // .OrderByDescending(a => a.IsKey)
+        // .ThenByDescending(a => a.IsName)
+        // .ThenByDescending(a => a.IsForeignName)
+        // .ToArray();
+        //
+        // var displayProps = storageFileProps.Concat(orderableProps).ToArray();
+
+        var displayProps = Dto.Properties
+            .Where(p => p.Name is not ("CanUpdate" or "CanDelete"))
             .ToArray();
 
-        var orderableProps = Dto.Properties
-            .Where(p => !p.IsStorageFileUrlProperty)// && !p.IsReadOnly) //p.IsName || p.IsForeignName)
-            .OrderByDescending(a => a.IsKey)
-            .ThenByDescending(a => a.IsName)
-            .ThenByDescending(a => a.IsForeignName)
+        var orderableProps = displayProps
+            .Where(p => !p.IsStorageFileUrlProperty)
             .ToArray();
-
-        var displayProps = storageFileProps.Concat(orderableProps).ToArray();
 
 
 

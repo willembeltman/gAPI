@@ -188,7 +188,7 @@ public class EditViewGenerator : BaseGenerator
             Create: {p.ListMethod.Interface.Name.ToCamelCase()}.Create,
             Read: {p.ListMethod.Interface.Name.ToCamelCase()}.Read,
             Update: {p.ListMethod.Interface.Name.ToCamelCase()}.Update,
-            Delete: {p.ListMethod.Interface.Name.ToCamelCase()}.Delete
+            Delete: {p.ListMethod.Interface.Name.ToCamelCase()}.Delete{DropDownNavigation.SourceArgument(p.ForeignKeyType)}
         );
         loadTasks.Add({p.Name.ToMultiple()}.InitialiseAsync());"))}
         {(string.IsNullOrWhiteSpace(related.Load) ? "" : $@"if ({entityName}.Model is {{ }} relationParent)

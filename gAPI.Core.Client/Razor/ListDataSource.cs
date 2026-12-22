@@ -21,7 +21,8 @@ public class ListDataSource<T, TKey>(
     Func<T, CancellationToken, Task<BaseResponseT<T>>>? Update = null,
     Func<TKey, CancellationToken, Task<BaseResponseT<bool>>>? Delete = null,
     Func<TKey, IFormFile?, CancellationToken, Task<BaseResponseT<T>>>? FileUpdate = null,
-    Func<TKey, CancellationToken, Task<BaseResponseT<bool>>>? FileDelete = null) : IAsyncDisposable
+    Func<TKey, CancellationToken, Task<BaseResponseT<bool>>>? FileDelete = null,
+    string? ItemBasePath = null) : IAsyncDisposable
     where T : class, new()
     where TKey : struct
 {
@@ -41,6 +42,7 @@ public class ListDataSource<T, TKey>(
     public bool OrderByDirectionAsc => !OrderByDirectionDesc;
     public string OrderByColumn { get; private set; } = "";
     public bool OrderByColumnIsNull => string.IsNullOrEmpty(OrderByColumn);
+    public string? ItemBasePath { get; set; } = ItemBasePath;
     public bool ShowDropdown { get; set; } = false;
     public bool IsLoading { get; private set; } = false;
 
