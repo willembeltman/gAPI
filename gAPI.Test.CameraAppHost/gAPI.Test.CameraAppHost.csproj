@@ -5,6 +5,7 @@
     <ProjectReference Include="../gAPI.Test.CameraApiHost/gAPI.Test.CameraApi.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../gAPI.Test.CameraClient/gAPI.Test.CameraClient.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../gAPI.Test.LanCloudHost/gAPI.Test.CameraBus.csproj" ReferenceOutputAssembly="false" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
     <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.1" />
   </ItemGroup>
 </Project>
