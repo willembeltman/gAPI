@@ -154,7 +154,7 @@ else
                     return $@"
                             @if (HideColumnNames.Contains(""{p.Name}"") == false)
                             {{
-                                <td>@(item.Model!.{p.Name})</td>
+                                <td>{ItemLinkMarkup.ForeignValue(Dto, p, "                                    ")}</td>
                             }}";
                 }
             }))}
@@ -242,7 +242,7 @@ else
                     return $@"
                                     @if (HideColumnNames.Contains(""{p.Name}"") == false)
                                     {{
-                                        <div class=""text-muted text-break"">@(item.Model!.{p.Name})</div>
+                                        <div class=""text-muted text-break"">{ItemLinkMarkup.ForeignValue(Dto, p, "                                        ")}</div>
                                     }}";
                 }
             }))}

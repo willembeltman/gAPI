@@ -22,7 +22,8 @@ public class ListDataSource<T, TKey>(
     Func<TKey, CancellationToken, Task<BaseResponseT<bool>>>? Delete = null,
     Func<TKey, IFormFile?, CancellationToken, Task<BaseResponseT<T>>>? FileUpdate = null,
     Func<TKey, CancellationToken, Task<BaseResponseT<bool>>>? FileDelete = null,
-    string? ItemBasePath = null) : IAsyncDisposable
+    string? ItemBasePath = null,
+    IReadOnlyDictionary<string, string>? ForeignItemBasePaths = null) : IAsyncDisposable
     where T : class, new()
     where TKey : struct
 {
@@ -43,6 +44,11 @@ public class ListDataSource<T, TKey>(
     public string OrderByColumn { get; private set; } = "";
     public bool OrderByColumnIsNull => string.IsNullOrEmpty(OrderByColumn);
     public string? ItemBasePath { get; set; } = ItemBasePath;
+    public string? GetForeignItemLink<TForeignKey>(string propertyName, TForeignKey? key) where TForeignKey : struct
+        => ForeignItemBasePaths?.TryGetValue(propertyName, out var path) == true
+            ? DropDownItemLink.Build<TForeignKey>(path, key)
+            : null;
+
     public bool ShowDropdown { get; set; } = false;
     public bool IsLoading { get; private set; } = false;
 

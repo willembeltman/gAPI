@@ -59,7 +59,7 @@ internal sealed class RelatedEditGenerator
                 """);
                 MarkupCode.AppendLine();
                 AddSource(prefix, child, listDataSource, listBy,
-                    "parentKey, skip, take, orderBy, ct", "null", false);
+                    "parentKey, skip, take, orderBy, ct", "null", false, tableForeignKey: foreign.Name);
                 continue;
             }
 
@@ -143,7 +143,7 @@ internal sealed class RelatedEditGenerator
         MarkupCode.AppendLine();
     }
 
-    private void AddSource(string variable, CrudType type, ISharedReference listDataSource, CrudMethod list, string listArgs, string setForeignKey, bool editable, bool isDropdown = false)
+    private void AddSource(string variable, CrudType type, ISharedReference listDataSource, CrudMethod list, string listArgs, string setForeignKey, bool editable, bool isDropdown = false, string? tableForeignKey = null)
     {
         var dataType = $"{listDataSource.Name}<{type.Name}, {type.KeyProperty.TypeSimpleName}>";
         FieldCode.AppendLine($"private {dataType}? {variable};");
@@ -159,7 +159,7 @@ internal sealed class RelatedEditGenerator
                 Update: {(editable ? Method(type.UpdateMethod) : "null")},
                 Delete: {(editable ? Method(type.DeleteMethod) : "null")},
                 FileUpdate: {(editable ? Method(type.Methods.FirstOrDefault(m => m.InterfaceMethod.IsFileUpdate)) : "null")},
-                FileDelete: {(editable ? Method(type.Methods.FirstOrDefault(m => m.InterfaceMethod.IsFileDelete)) : "null")}{(isDropdown ? DropDownNavigation.SourceArgument(type, 4) : "")});
+                FileDelete: {(editable ? Method(type.Methods.FirstOrDefault(m => m.InterfaceMethod.IsFileDelete)) : "null")}{(isDropdown ? DropDownNavigation.SourceArgument(type, 4) : tableForeignKey != null ? DropDownNavigation.TableSourceArgument(type, tableForeignKey, 4) : "")});
             loadTasks.Add({variable}.InitialiseAsync());
             """);
         LoadCode.AppendLine();
