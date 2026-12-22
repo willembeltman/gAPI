@@ -90,7 +90,7 @@ public static class AutoApiBinary
         public override void Flush() { }
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        private Task Close()
+        private Task GatedClose()
         {
             lock (disposeGate)
                 return disposeTask ??= CloseAsync();
@@ -114,13 +114,13 @@ public static class AutoApiBinary
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) _ = ObserveCloseAsync(Close());
+            if (disposing) _ = ObserveCloseAsync(GatedClose());
             base.Dispose(disposing);
         }
 
         public override async ValueTask DisposeAsync()
         {
-            await Close().ConfigureAwait(false);
+            await GatedClose().ConfigureAwait(false);
             GC.SuppressFinalize(this);
         }
     }
