@@ -28,14 +28,14 @@ public static class AutoApiSseClientExtension
 
     public static IServiceCollection AddAutoApiClient(this IServiceCollection services, ClientConfig clientConfig)
     {
-        services.AddScoped<IApiApi, ApiApi>();
-        services.AddScoped<IBinaryControllerApi, BinaryControllerApi>();
-        services.AddScoped<IAccountServiceApi, AccountServiceApi>();
-        services.AddScoped<IBinaryMinimalApi, BinaryMinimalApi>();
+        services.AddSingleton<IApiApi, ApiApi>();
+        services.AddSingleton<IBinaryControllerApi, BinaryControllerApi>();
+        services.AddSingleton<IAccountServiceApi, AccountServiceApi>();
+        services.AddSingleton<IBinaryMinimalApi, BinaryMinimalApi>();
         services.AddSingleton(clientConfig);
-        services.AddScoped<ClientConnection>();
-        services.AddScoped<IClientConnection>(sp => sp.GetRequiredService<ClientConnection>());
-        services.AddScoped<ISseClientConnection>(sp => sp.GetRequiredService<ClientConnection>());
+        services.AddSingleton<ClientConnection>();
+        services.AddSingleton<IClientConnection>(sp => sp.GetRequiredService<ClientConnection>());
+        services.AddSingleton<ISseClientConnection>(sp => sp.GetRequiredService<ClientConnection>());
 
         var sseManagerCollection = new SseManagerCollection();
         services.AddSingleton(sseManagerCollection);
@@ -44,7 +44,7 @@ public static class AutoApiSseClientExtension
         services.AddHostedService<ClientConnectionHostedService>();
 
         // Het kan helaas niet anders
-        services.AddScoped<IUriNavigationManager>(sp =>
+        services.AddSingleton<IUriNavigationManager>(sp =>
         {
             var navigationManager = sp.GetService<NavigationManager>();
             if (navigationManager != null)

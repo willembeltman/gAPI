@@ -1,6 +1,6 @@
 <Project>
 	<PropertyGroup>
-		<Version>0.0.7-beta</Version>
+		<Version>0.0.8-beta</Version>
 		<Authors>Willem Beltman</Authors>
 		<Company>Willem Beltman</Company>
 		<PackageProjectUrl>https://github.com/willembeltman/gAPI</PackageProjectUrl>
