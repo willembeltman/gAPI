@@ -2,7 +2,7 @@ using System.Linq;
 using gAPI.AutoApi.Server.Models;
 using Microsoft.CodeAnalysis;
 
-namespace gAPI.AutoApi.Server.Generators.Endpoints;
+namespace gAPI.AutoApi.Server.Helpers;
 
 internal static class BinaryHttpContract
 {
@@ -33,6 +33,10 @@ internal static class BinaryHttpContract
 
     public static bool IsInputStream(InterfaceMethodArgument arg, InterfaceMethodArgument? raw) =>
         arg != raw && (arg.ParameterType.IsIAsyncEnumerable || IsStream(arg.ParameterType));
+
+    // The generated endpoint declares its expected multipart file parts, before ASP.NET binds them.
+    public static int FormFileCount(InterfaceMethod method, InterfaceMethodArgument? raw) =>
+        method.Arguments.Count(arg => arg != raw && (arg.IsIFormFile || IsBinaryForm(method, arg)));
 
     public static bool IsBinaryForm(InterfaceMethod method, InterfaceMethodArgument arg) =>
         CanHaveBinaryBody(method) && IsBytes(arg.ParameterType);

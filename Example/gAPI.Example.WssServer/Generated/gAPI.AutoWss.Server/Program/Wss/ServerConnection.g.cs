@@ -7,6 +7,7 @@ using gAPI.Core.Server.Fabric;
 using gAPI.Core.Server.Interfaces;
 using gAPI.Core.Server.Wss;
 using gAPI.Example.Shared.WssPublic;
+using Microsoft.AspNetCore.Http;
 using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
@@ -161,6 +162,22 @@ public class ServerConnection : WssServerConnection
                                 ___timeoutCts.Token);
                         }
                         return;
+                    case "SendFormFile":
+                    case "SendFormFile$formfile-v1":
+                        {
+                            var ___chunkedFormFiles = ___sendRequest.Routing.MethodId.Value == "SendFormFile$formfile-v1";
+                            IFormFile ___arg0 = ___chunkedFormFiles ? default! : global::gAPI.Core.Server.Serializers.FormFileLegacySerializer.Read(___span, ref ___offset, ___maxBufferSize, false)!;
+                            if (___chunkedFormFiles)
+                                ___arg0 = (await global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Decode(
+                                    RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>(___sendRequest.Routing, 0,
+                                        global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts),
+                                    ___maxBufferSize, ___maxBinaryItemBytes, ___timeoutCts.Token)) ?? throw new global::System.IO.InvalidDataException("Required form file is missing.");
+                            await IWssApi_SendFormFile(
+                                ___sendRequest,
+                                ___arg0,
+                                ___timeoutCts.Token);
+                        }
+                        return;
                 }
                 break;
         }
@@ -297,6 +314,55 @@ public class ServerConnection : WssServerConnection
                         {
                             var ___arg0 = new global::gAPI.Core.Helpers.BinaryReadStream(RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>(___invokeRequest.Routing, 0, global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts));
                             await foreach (var ___packet in IWssApi_CountStream(
+                                ___invokeRequest,
+                                ___arg0,
+                                ___timeoutCts.Token))
+                            {
+                                yield return ___packet;
+                            }
+                            yield break;
+                        }
+                    case "EchoFormFile":
+                    case "EchoFormFile$binary-v1":
+                    case "EchoFormFile$formfile-v1":
+                        {
+                            var ___chunkedFormFiles = ___invokeRequest.Routing.MethodId.Value == "EchoFormFile$formfile-v1";
+                            var ___largeBinary = ___invokeRequest.Routing.MethodId.Value == "EchoFormFile$binary-v1" || ___chunkedFormFiles;
+                            string ___arg0 = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                            IFormFile ___arg1 = ___chunkedFormFiles ? default! : global::gAPI.Core.Server.Serializers.FormFileLegacySerializer.Read(___span, ref ___offset, ___maxBufferSize, false)!;
+                            byte[] ___arg2 = ___largeBinary ? default! : ByteArraySerializer.ReadByteArray(___span, ref ___offset, ___maxBufferSize);
+                            if (___chunkedFormFiles)
+                                ___arg1 = (await global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Decode(
+                                    RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>(___invokeRequest.Routing, 1,
+                                        global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts),
+                                    ___maxBufferSize, ___maxBinaryItemBytes, ___timeoutCts.Token)) ?? throw new global::System.IO.InvalidDataException("Required form file is missing.");
+                            if (___largeBinary)
+                                ___arg2 = await global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadSingle(
+                                    RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>(___invokeRequest.Routing, 2,
+                                        global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts),
+                                    ___maxBufferSize, ___maxBinaryItemBytes, ___timeoutCts.Token);
+                            await foreach (var ___packet in IWssApi_EchoFormFile(
+                                ___invokeRequest,
+                                ___arg0,
+                                ___arg1,
+                                ___arg2,
+                                ___timeoutCts.Token))
+                            {
+                                yield return ___packet;
+                            }
+                            yield break;
+                        }
+                    case "NullableFormFileLength":
+                    case "NullableFormFileLength$formfile-v1":
+                        {
+                            var ___chunkedFormFiles = ___invokeRequest.Routing.MethodId.Value == "NullableFormFileLength$formfile-v1";
+                            IFormFile? ___arg0 = ___chunkedFormFiles ? default! : global::gAPI.Core.Server.Serializers.FormFileLegacySerializer.Read(___span, ref ___offset, ___maxBufferSize, true);
+                            if (___chunkedFormFiles)
+                                ___arg0 = (await global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Decode(
+                                    RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>(___invokeRequest.Routing, 0,
+                                        global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts),
+                                    ___maxBufferSize, ___maxBinaryItemBytes, ___timeoutCts.Token));
+                            await foreach (var ___packet in IWssApi_NullableFormFileLength(
                                 ___invokeRequest,
                                 ___arg0,
                                 ___timeoutCts.Token))
@@ -673,6 +739,76 @@ public class ServerConnection : WssServerConnection
             ___buffer.Dispose();
             throw;
         }
+    }
+
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_EchoFormFile(InvokeRequestDto ___invokeRequest, string marker, IFormFile file, byte[] extra, [EnumeratorCancellation] CancellationToken ___ct)
+    {
+        var ___responseTaskResult = await WssApi.EchoFormFile(
+            marker,
+            file,
+            extra,
+            ___ct);
+
+        foreach (var packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(___responseTaskResult, ___maxBufferSize, ___maxBinaryItemBytes))
+            yield return packet;
+    }
+    public global::gAPI.Core.Helpers.PooledBuffer IWssApi_EchoFormFile_Serializer(byte[] value)
+    {
+        var ___offset = 0;
+        
+        ByteArraySerializer.Length(ref ___offset, value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            ByteArraySerializer.Write(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_NullableFormFileLength(InvokeRequestDto ___invokeRequest, IFormFile? file, [EnumeratorCancellation] CancellationToken ___ct)
+    {
+        var ___responseTaskResult = await WssApi.NullableFormFileLength(
+            file,
+            ___ct);
+
+        yield return IWssApi_NullableFormFileLength_Serializer(___responseTaskResult);
+    }
+    public global::gAPI.Core.Helpers.PooledBuffer IWssApi_NullableFormFileLength_Serializer(long? value)
+    {
+        var ___offset = 0;
+        
+        PrimitivesSpanSerializer.LengthBoolean(ref ___offset, value != null);
+        if (value != null)
+            PrimitivesSpanSerializer.LengthInt64(ref ___offset, value.Value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            PrimitivesSpanSerializer.WriteBoolean(ref ___span, ref ___offset, value != null);
+            if (value != null)
+                PrimitivesSpanSerializer.WriteInt64(ref ___span, ref ___offset, value.Value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public Task IWssApi_SendFormFile(SendRequestDto ___sendRequest, IFormFile file, CancellationToken ___ct)
+    {
+        return WssApi.SendFormFile(file, ___ct);
     }
 
     public async IAsyncEnumerable<global::gAPI.Core.Helpers.PooledBuffer> IWssApi_DownloadStream(InvokeRequestDto ___invokeRequest, int length, [EnumeratorCancellation] CancellationToken ___ct)

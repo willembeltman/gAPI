@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Attributes;
+using gAPI.Core.Attributes;
 using gAPI.Core.Serializers;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Http;
@@ -41,6 +41,6 @@ public class FormFile : IFormFile
 
     public async Task CopyToAsync(Stream target, CancellationToken cancellationToken = default)
     {
-        await target.WriteAsync(Buffer, 0, Buffer.Length);
+        await target.WriteAsync(Buffer.AsMemory(), cancellationToken);
     }
 }

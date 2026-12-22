@@ -114,6 +114,8 @@ public static class {Name}
                     $"MapGet(\"{nameLower}\", "
             };
             var raw = BinaryHttpContract.RawInput(method);
+            var formFileCount = BinaryHttpContract.FormFileCount(method, raw);
+            var formFileMetadata = formFileCount == 0 ? "" : $"\r\n        .WithMetadata(new global::gAPI.Core.Server.Http.AutoApiFileUploadAttribute({formFileCount}))";
             var streamArgs = method.Arguments.Where(a => BinaryHttpContract.IsInputStream(a, raw)).ToArray();
             var streamResponse = method.ResponseType.IsIAsyncEnumerable;
             var streamParameters = streamArgs.Length == 0 ? "" : @",
@@ -239,7 +241,7 @@ public static class {Name}
             var response = await {Interface.CleanName.ToCamelCase()}.{method.Name}({methodCallArguments});
             await SetupResponse(___authentication, ___hostEnvironment, ___httpContext, ___dateTime, {ct?.Name ?? "default"});
             return Results.Ok(new {responseType}() {{ Success = true, Response = response }});")}
-        }})
+        }}){formFileMetadata}
         .AllowAnonymous()
         .DisableAntiforgery();
         return app;

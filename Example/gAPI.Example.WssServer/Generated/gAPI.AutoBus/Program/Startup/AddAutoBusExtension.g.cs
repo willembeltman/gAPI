@@ -5,6 +5,7 @@ using gAPI.Core.Server.Extensions;
 using gAPI.Core.Server.Fabric;
 using gAPI.Example.Shared.Private;
 using gAPI.Example.WssServer.Server;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

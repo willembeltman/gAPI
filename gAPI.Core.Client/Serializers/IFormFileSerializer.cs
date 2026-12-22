@@ -1,4 +1,4 @@
-﻿using gAPI.Core.AttributesSerializers;
+using gAPI.Core.AttributesSerializers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Primitives;
 using System.Net.Http.Headers;
@@ -172,7 +172,7 @@ public static class IFormFileSerializer
     }
 
     [IsMultipartFormDataContentSerializer]
-    public static void Write(MultipartFormDataContent content, string propertyName, IFormFile value)
+    public static void Write(MultipartFormDataContent content, string propertyName, IFormFile? value)
     {
         if (value == null)
             return;

@@ -2,6 +2,7 @@ using gAPI.Core.Ids;
 using gAPI.Core.Server.Interfaces;
 using gAPI.Generated;
 using gAPI.Example.Shared.Private;
+using Microsoft.AspNetCore.Http;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
@@ -51,6 +52,34 @@ public class WssBus(
 
     public Task<byte[]> EchoBinaryItem(string label, byte[] input, CancellationToken ct) =>
         label == "bus" ? Task.FromResult(input) : throw new InvalidDataException("Incorrect label.");
+
+    public async Task<byte[]> EchoFormFile(string label, IFormFile file, CancellationToken ct)
+    {
+        if (label != "bus")
+            throw new InvalidDataException("Incorrect label.");
+        await CheckFormFile(file, ct);
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, ct);
+        return buffer.ToArray();
+    }
+
+    public Task<long> FormFileLength(IFormFile? file, CancellationToken ct) => Task.FromResult(file?.Length ?? -1);
+
+    public Task CheckFormFile(IFormFile file, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (file.Name != "file" || file.FileName != "upload.bin" || file.ContentType != "application/octet-stream"
+            || file.ContentDisposition != "form-data; name=file; filename=upload.bin" || file.Headers["X-Test"] != "bus")
+            throw new InvalidDataException("Incorrect form file metadata.");
+        return Task.CompletedTask;
+    }
+
+    public async IAsyncEnumerable<long> FormFileLengths(IFormFile? file, [EnumeratorCancellation] CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await Task.CompletedTask;
+        yield return file?.Length ?? -1;
+    }
 
     public IAsyncEnumerable<ReadOnlyMemory<byte>> EchoBinaryItems(IAsyncEnumerable<ReadOnlyMemory<byte>> input, CancellationToken ct) => input;
 

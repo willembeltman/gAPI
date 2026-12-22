@@ -9,6 +9,12 @@ internal static class BinaryBusMethod
             memory.ContainingNamespace.ToDisplayString() == "System" && memory.TypeArguments.Length == 1 &&
             memory.TypeArguments[0].SpecialType == Microsoft.CodeAnalysis.SpecialType.System_Byte);
 
+    internal static bool IsFormFile(TypeHelper type) =>
+        type.Type.Name == "IFormFile" && type.Type.ContainingNamespace.ToDisplayString() == "Microsoft.AspNetCore.Http";
+
+    internal static bool HasFormFile(InterfaceMethod method) => !method.ResponseType.IsVoid &&
+        System.Linq.Enumerable.Any(method.Arguments, arg => IsFormFile(arg.ParameterType));
+
     internal static bool IsBinarySequence(TypeHelper type) =>
         type.IsIAsyncEnumerable && IsBinary(type.UnderlayingTypes[0]);
 

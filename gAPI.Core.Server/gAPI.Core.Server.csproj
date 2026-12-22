@@ -2,6 +2,7 @@
 
 	<PropertyGroup>
 		<TargetFramework>net11.0</TargetFramework>
+        <DefineConstants>$(DefineConstants);FORMFILE_SERVER</DefineConstants>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<InvariantGlobalization>true</InvariantGlobalization>
@@ -52,6 +53,7 @@
 
 	<ItemGroup>
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+        <Compile Include="..\gAPI.Core.Client\Serializers\FormFilePayloadChunks.cs" Link="Serializers\FormFilePayloadChunks.cs" />
 	</ItemGroup>
 
 	<ItemGroup>

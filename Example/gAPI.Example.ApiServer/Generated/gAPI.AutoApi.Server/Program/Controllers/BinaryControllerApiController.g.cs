@@ -27,6 +27,7 @@ public class BinaryControllerApiController(
         return Ok(new BaseResponseT<byte[]>() { Success = true, Response = response });
     }
     [HttpPost("echoform")]
+    [global::gAPI.Core.Server.Http.AutoApiFileUpload(1)]
     public async Task<ActionResult<BaseResponseT<ReadOnlyMemory<byte>>>> EchoForm([FromForm] string tag, [FromForm] global::Microsoft.AspNetCore.Http.IFormFile value, CancellationToken ct, [FromHeader(Name = "X-SessionId")] string ___sessionId)
     {
         if (!ModelState.IsValid) return BadRequest(ModelState);
@@ -34,6 +35,14 @@ public class BinaryControllerApiController(
         if (global::gAPI.Core.Server.Http.AutoApiBinary.WantsBinary(Request))
             return File(response.ToArray(), global::gAPI.Core.Helpers.HttpBinaryBody.MediaType);
         return Ok(new BaseResponseT<ReadOnlyMemory<byte>>() { Success = true, Response = response });
+    }
+    [HttpPost("countformfiles")]
+    [global::gAPI.Core.Server.Http.AutoApiFileUpload(2)]
+    public async Task<ActionResult<BaseResponseT<long>>> CountFormFiles([FromForm] string tag, IFormFile value, IFormFile? optional, CancellationToken ct, [FromHeader(Name = "X-SessionId")] string ___sessionId)
+    {
+        if (!ModelState.IsValid) return BadRequest(ModelState);
+        var response = await binaryExampleApi.CountFormFiles(tag, value, optional, ct);
+        return Ok(new BaseResponseT<long>() { Success = true, Response = response });
     }
     [HttpPost("countstream")]
     public async Task<ActionResult<BaseResponseT<long>>> CountStream(CancellationToken ct, [FromHeader(Name = "X-SessionId")] string ___sessionId)

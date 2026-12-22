@@ -1,5 +1,6 @@
 using gAPI.Core.Attributes;
 using gAPI.Core.Ids;
+using Microsoft.AspNetCore.Http;
 
 namespace gAPI.Example.Shared.Private;
 
@@ -19,6 +20,10 @@ public interface IWssBus
     Task<Stream> OpenBinaryStream(bool holdOpen, CancellationToken ct);
     Task<Stream> EchoBinaryStream(Stream input, CancellationToken ct);
     Task<byte[]> EchoBinaryItem(string label, byte[] input, CancellationToken ct);
+    Task<byte[]> EchoFormFile(string label, IFormFile file, CancellationToken ct);
+    Task<long> FormFileLength(IFormFile? file, CancellationToken ct);
+    Task CheckFormFile(IFormFile file, CancellationToken ct);
+    IAsyncEnumerable<long> FormFileLengths(IFormFile? file, CancellationToken ct);
     IAsyncEnumerable<ReadOnlyMemory<byte>> EchoBinaryItems(IAsyncEnumerable<ReadOnlyMemory<byte>> input, CancellationToken ct);
     IAsyncEnumerable<ReadOnlyMemory<byte>> VideoFeedTest(CancellationToken ct);
 }

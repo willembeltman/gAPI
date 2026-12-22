@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using gAPI.Core.Ids;
 using gAPI.Example.Shared.Private;
 using gAPI.Example.Shared.WssPublic;
@@ -23,6 +24,26 @@ public class WssApi(
 
     public Task<byte[]> EchoBytes(int tag, byte[] value, int length, CancellationToken ct) =>
         tag == 42 && value.Length == length ? Task.FromResult(value) : throw new InvalidDataException("Binary argument metadata changed.");
+
+    public async Task<byte[]> EchoFormFile(string marker, IFormFile file, byte[] extra, CancellationToken ct)
+    {
+        if (marker != "upload" || !extra.SequenceEqual(new byte[] { 1, 2, 3 }) ||
+            file.Name != "file" || file.FileName != "large.bin" || file.ContentType != "application/octet-stream" ||
+            file.Headers["X-Form-Test"].ToString() != "metadata")
+            throw new InvalidDataException("Form file metadata or adjacent arguments changed.");
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, ct);
+        return buffer.ToArray();
+    }
+
+    public Task<long?> NullableFormFileLength(IFormFile? file, CancellationToken ct) => Task.FromResult(file?.Length);
+
+    public async Task SendFormFile(IFormFile file, CancellationToken ct)
+    {
+        await using var stream = file.OpenReadStream();
+        if (await CountStream(stream, ct) != file.Length)
+            throw new InvalidDataException("Form file length changed.");
+    }
 
     public async Task<long> CountStream(Stream source, CancellationToken ct)
     {

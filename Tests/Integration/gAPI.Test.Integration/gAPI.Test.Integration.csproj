@@ -10,7 +10,6 @@
 
   <ItemGroup>
 	<PackageReference Include="YamlDotNet" Version="18.1.2" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
 	<PackageReference Include="Aspire.Hosting.Testing" Version="17.0.1" />
 	<PackageReference Include="Microsoft.AspNetCore.WebUtilities" Version="11.0.1" />
 	<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
@@ -22,7 +21,6 @@
   </ItemGroup>
 
   <ItemGroup>
-	<ProjectReference Include="..\..\..\gAPI.Storage.Server\gAPI.Storage.Server.csproj" />
     <ProjectReference Include="..\..\..\Example\gAPI.Example.Shared.BusPrivate\gAPI.Example.Shared.BusPrivate.csproj" />
 	<ProjectReference Include="../../../Example/gAPI.Example.ApiClient/gAPI.Example.ApiClient.csproj" Aliases="AutoApiExample" />
     <ProjectReference Include="..\..\..\Example\gAPI.Example.WssClient\gAPI.Example.WssClient.csproj" />

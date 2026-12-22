@@ -5,6 +5,7 @@ using gAPI.Core.Ids;
 using gAPI.Core.Serializers;
 using gAPI.Core.Server.Dtos;
 using gAPI.Example.Shared.Private;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
 using System.Collections.Generic;

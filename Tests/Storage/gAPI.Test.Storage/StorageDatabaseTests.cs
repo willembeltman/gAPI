@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
-namespace gAPI.Test.Integration;
+namespace gAPI.Test.Storage;
 
 public class StorageDatabaseTests
 {

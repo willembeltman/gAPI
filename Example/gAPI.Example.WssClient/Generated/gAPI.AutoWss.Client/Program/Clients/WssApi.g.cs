@@ -5,6 +5,7 @@ using gAPI.Core.Helpers;
 using gAPI.Core.Ids;
 using gAPI.Core.Serializers;
 using gAPI.Example.Shared.WssPublic;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
@@ -1060,6 +1061,7 @@ public sealed class WssApi(
         await ___clientConnection.WaitForConnectionAsync(___ct);
         global::gAPI.Core.Helpers.BinaryPayloadChunks.EnsureItemSize(value.Length, ___clientConnection.Config.MaxBinaryItemBytes);
         
+        
         var ___largeBinary = (long)value.Length + sizeof(int) > global::gAPI.Core.Helpers.BinaryPayloadChunks.PacketBudget(___maxBufferSize);
 
         var ___routing = new RoutingDto(
@@ -1222,6 +1224,306 @@ public sealed class WssApi(
     private global::gAPI.Core.Helpers.PooledBuffer ___CountStream_Serializer(bool ___largeBinary)
     {
         return global::gAPI.Core.Helpers.PooledBuffer.Empty;
+    }
+
+    public async Task<byte[]> EchoFormFile(string marker,IFormFile file,byte[] extra,CancellationToken ct = default)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        var ___ct = ___timeoutCts.Token;
+
+        await ___clientConnection.WaitForConnectionAsync(___ct);
+        global::gAPI.Core.Helpers.BinaryPayloadChunks.EnsureItemSize(extra.Length, ___clientConnection.Config.MaxBinaryItemBytes);
+        
+        global::gAPI.Core.Serializers.FormFilePayloadChunks.EnsureFileSize(file, ___clientConnection.Config.MaxBinaryItemBytes);
+        
+        var ___largeBinary = true;
+
+        var ___routing = new RoutingDto(
+            ___clientConnection.FabricManagerId,
+            ___clientConnection.FabricConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new(___largeBinary ? "EchoFormFile$formfile-v1" : "EchoFormFile"),
+            false,
+            false,
+            ___timeOut.Value,
+            ___httpClient.UserId,
+            ___httpClient.SessionId
+        );
+        ___clientConnection.RegisterTimeout(
+            ___routing, 
+            ___timeoutCts);
+
+        using var ___payload = ___EchoFormFile_Serializer(___largeBinary,
+            marker,
+            file,
+            extra);
+        
+        if (___largeBinary)
+            ___clientConnection.RegisterAsyncEnumerableArgument(
+                ___routing, 1,
+                global::gAPI.Core.Serializers.FormFilePayloadChunks.Encode(file, ___maxBufferSize, ___clientConnection.Config.MaxBinaryItemBytes, ___ct),
+                value => global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(value.Span), ___timeoutCts);
+        if (___largeBinary)
+            ___clientConnection.RegisterAsyncEnumerableArgument(
+                ___routing, 2,
+                global::gAPI.Core.Helpers.BinaryPayloadChunks.EncodeSingle(extra, ___maxBufferSize, ___clientConnection.Config.MaxBinaryItemBytes, ___ct),
+                value => global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(value.Span), ___timeoutCts);
+        
+        byte[] ___result = default!;
+
+        try
+        {
+            var ___responses = ___clientConnection.Send_InvokeRequest_ToServerAsync(
+                ___routing,
+                ___payload,
+                ___timeoutCts,
+                ___timeoutCts.Token);
+
+            
+            await foreach (var ___binaryItem in global::gAPI.Core.Helpers.BinaryPayloadChunks.JoinPooledItems(___responses, ___maxBufferSize, ___clientConnection.Config.MaxBinaryItemBytes, ___ct))
+            {
+                ___timeoutCts.CancelAfter(___timeOut.Value);
+                ___result = ___binaryItem;
+            }
+        }
+        finally
+        {
+            if (___largeBinary)
+                await ___clientConnection.UnRegisterAsyncEnumerableArgument(___routing, 1);
+            if (___largeBinary)
+                await ___clientConnection.UnRegisterAsyncEnumerableArgument(___routing, 2);
+            ___clientConnection.UnRegisterTimeout(
+                ___routing, 
+                ___timeoutCts);
+        }
+
+        return ___result;
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___EchoFormFile_Serializer(bool ___largeBinary, string marker, IFormFile file, byte[] extra)
+    {
+        var ___offset = 0;
+        StringSerializer.LengthString(ref ___offset, marker);
+        if (!___largeBinary)
+        {
+        IFormFileSerializer.GetMessageLength(ref ___offset, file);
+        }
+        if (!___largeBinary)
+        {
+        ByteArraySerializer.Length(ref ___offset, extra);
+        }
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            StringSerializer.WriteString(ref ___span, ref ___offset, marker);
+            if (!___largeBinary)
+            {
+            IFormFileSerializer.Write(ref ___span, ref ___offset, file);
+            }
+            if (!___largeBinary)
+            {
+            ByteArraySerializer.Write(ref ___span, ref ___offset, extra);
+            }
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public async Task<long?> NullableFormFileLength(IFormFile? file,CancellationToken ct = default)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        var ___ct = ___timeoutCts.Token;
+
+        await ___clientConnection.WaitForConnectionAsync(___ct);
+        
+        global::gAPI.Core.Serializers.FormFilePayloadChunks.EnsureFileSize(file, ___clientConnection.Config.MaxBinaryItemBytes);
+        
+        var ___largeBinary = true;
+
+        var ___routing = new RoutingDto(
+            ___clientConnection.FabricManagerId,
+            ___clientConnection.FabricConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new(___largeBinary ? "NullableFormFileLength$formfile-v1" : "NullableFormFileLength"),
+            false,
+            false,
+            ___timeOut.Value,
+            ___httpClient.UserId,
+            ___httpClient.SessionId
+        );
+        ___clientConnection.RegisterTimeout(
+            ___routing, 
+            ___timeoutCts);
+
+        using var ___payload = ___NullableFormFileLength_Serializer(___largeBinary,
+            file);
+        
+        if (___largeBinary)
+            ___clientConnection.RegisterAsyncEnumerableArgument(
+                ___routing, 0,
+                global::gAPI.Core.Serializers.FormFilePayloadChunks.Encode(file, ___maxBufferSize, ___clientConnection.Config.MaxBinaryItemBytes, ___ct),
+                value => global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(value.Span), ___timeoutCts);
+        
+        long? ___result = default!;
+
+        try
+        {
+            var ___responses = ___clientConnection.Send_InvokeRequest_ToServerAsync(
+                ___routing,
+                ___payload,
+                ___timeoutCts,
+                ___timeoutCts.Token);
+
+            
+            await foreach (var item in ___responses)
+            {
+                using (item)
+                {
+                    if (___ct.IsCancellationRequested)
+                        throw new TaskCanceledException();
+                    
+                    ___timeoutCts.CancelAfter(___timeOut.Value);
+
+                    var ___offset = 0;
+                    var ___span = item.Span;
+                    ___result = PrimitivesSpanSerializer.ReadBoolean(___span, ref ___offset) == false ? null : PrimitivesSpanSerializer.ReadInt64(___span, ref ___offset);
+                }
+            }
+        }
+        finally
+        {
+            if (___largeBinary)
+                await ___clientConnection.UnRegisterAsyncEnumerableArgument(___routing, 0);
+            ___clientConnection.UnRegisterTimeout(
+                ___routing, 
+                ___timeoutCts);
+        }
+
+        return ___result;
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___NullableFormFileLength_Serializer(bool ___largeBinary, IFormFile? file)
+    {
+        var ___offset = 0;
+        if (!___largeBinary)
+        {
+        PrimitivesSpanSerializer.LengthBoolean(ref ___offset, file != null);
+        if (file != null)
+            IFormFileSerializer.GetMessageLength(ref ___offset, file);
+        }
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            if (!___largeBinary)
+            {
+            PrimitivesSpanSerializer.WriteBoolean(ref ___span, ref ___offset, file != null);
+            if (file != null)
+                IFormFileSerializer.Write(ref ___span, ref ___offset, file);
+            }
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public async Task SendFormFile(IFormFile file, CancellationToken ct = default)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        var ___ct = ___timeoutCts.Token;
+
+        await ___clientConnection.WaitForConnectionAsync(___ct);
+        
+        global::gAPI.Core.Serializers.FormFilePayloadChunks.EnsureFileSize(file, ___clientConnection.Config.MaxBinaryItemBytes);
+        
+        var ___largeBinary = true;
+
+        var ___routing = new RoutingDto(
+            ___clientConnection.FabricManagerId,
+            ___clientConnection.FabricConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new(___largeBinary ? "SendFormFile$formfile-v1" : "SendFormFile"),
+            false,
+            false,
+            ___timeOut.Value,
+            ___httpClient.UserId,
+            ___httpClient.SessionId
+        );
+        ___clientConnection.RegisterTimeout(
+            ___routing, 
+            ___timeoutCts);
+
+        using var ___payload = ___SendFormFile_Serializer(___largeBinary,
+            file);
+        
+        if (___largeBinary)
+            ___clientConnection.RegisterAsyncEnumerableArgument(
+                ___routing, 0,
+                global::gAPI.Core.Serializers.FormFilePayloadChunks.Encode(file, ___maxBufferSize, ___clientConnection.Config.MaxBinaryItemBytes, ___ct),
+                value => global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(value.Span), ___timeoutCts);
+        
+        try
+        {
+            await ___clientConnection.Send_SendRequest_ToServerAsync(
+                ___routing,
+                ___payload,
+                ___timeoutCts);
+        }
+        finally
+        {
+            if (___largeBinary)
+                await ___clientConnection.UnRegisterAsyncEnumerableArgument(___routing, 0);
+            ___clientConnection.UnRegisterTimeout(
+                ___routing, 
+                ___timeoutCts);
+        }
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___SendFormFile_Serializer(bool ___largeBinary, IFormFile file)
+    {
+        var ___offset = 0;
+        if (!___largeBinary)
+        {
+        IFormFileSerializer.GetMessageLength(ref ___offset, file);
+        }
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            if (!___largeBinary)
+            {
+            IFormFileSerializer.Write(ref ___span, ref ___offset, file);
+            }
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
     }
 
     public global::System.Threading.Tasks.Task<global::System.IO.Stream> DownloadStream(int length, CancellationToken ct = default)

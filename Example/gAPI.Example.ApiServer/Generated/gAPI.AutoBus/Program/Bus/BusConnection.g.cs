@@ -11,6 +11,7 @@ using gAPI.Core.Server.Interfaces;
 using gAPI.Core.ServiceBus.Fabric;
 using gAPI.Example.ApiServer.Server;
 using gAPI.Example.Shared.Private;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -636,6 +637,39 @@ public class BusConnection
                                 }
                                 return;
                             }
+                        case "CheckFormFile":
+                            {
+                                var ___offset = 0;
+                                var ___span = ___sendRequest.BinaryData.Span;
+                                Microsoft.AspNetCore.Http.IFormFile file = global::gAPI.Core.Server.Serializers.FormFileLegacySerializer.Read(___span, ref ___offset, ___maxBufferSize, false)!;
+                                foreach (var client in WssBuss)
+                                {
+                                    if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
+                                        ___sendRequest.Routing.ToServiceSubscriptionId != client.Value.ServiceSubscriptionId)
+                                        continue;
+
+                                    await client.Key.CheckFormFile(
+                                        file,
+                                        ___timeoutCts.Token);
+                                }
+                                return;
+                            }
+                        case "CheckFormFile$formfile-v1":
+                            {
+                                var ___span = ___sendRequest.BinaryData.Span;
+                                IFormFile file = (await global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Decode(RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>(___sendRequest.Routing, 0, global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts), ___binaryPackageSize, ___maxBinaryItemBytes, ___timeoutCts.Token)) ?? throw new global::System.IO.InvalidDataException("Required form file is missing.");
+                                foreach (var client in WssBuss)
+                                {
+                                    if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
+                                        ___sendRequest.Routing.ToServiceSubscriptionId != client.Value.ServiceSubscriptionId)
+                                        continue;
+
+                                    await client.Key.CheckFormFile(
+                                        file,
+                                        ___timeoutCts.Token);
+                                }
+                                return;
+                            }
                     }
                     break;
                 }
@@ -1071,6 +1105,144 @@ public class BusConnection
                                         ___timeoutCts.Token);
                                     foreach (var ___packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(response, ___binaryPackageSize, ___maxBinaryItemBytes))
                                         yield return ___packet;
+                                }
+                            }
+                            yield break;
+                        case "EchoFormFile":
+                            {
+                                var ___offset = 0;
+                                var ___span = ___invokeRequest.BinaryData.Span;
+                                string label = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                                Microsoft.AspNetCore.Http.IFormFile file = global::gAPI.Core.Server.Serializers.FormFileLegacySerializer.Read(___span, ref ___offset, ___maxBufferSize, false)!;
+                                foreach (var client in WssBuss)
+                                {
+                                    if (___invokeRequest.Routing.To == BusToChoice.ToServiceSubscription &&
+                                        ___invokeRequest.Routing.ToServiceSubscriptionId != client.Value.ServiceSubscriptionId)
+                                        continue;
+
+                                    var response = await client.Key.EchoFormFile(
+                                        label,
+                                        file,
+                                        ___timeoutCts.Token);
+                                    yield return IWssBus_EchoFormFile_Serializer(response);
+                                }
+                            }
+                            yield break;
+                        case "EchoFormFile$binary-v1":
+                            {
+                                var ___offset = 0;
+                                var ___span = ___invokeRequest.BinaryData.Span;
+                                string label = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                                Microsoft.AspNetCore.Http.IFormFile file = global::gAPI.Core.Server.Serializers.FormFileLegacySerializer.Read(___span, ref ___offset, ___maxBufferSize, false)!;
+                                foreach (var client in WssBuss)
+                                {
+                                    if (___invokeRequest.Routing.To == BusToChoice.ToServiceSubscription &&
+                                        ___invokeRequest.Routing.ToServiceSubscriptionId != client.Value.ServiceSubscriptionId)
+                                        continue;
+
+                                    var response = await client.Key.EchoFormFile(
+                                        label,
+                                        file,
+                                        ___timeoutCts.Token);
+                                    foreach (var ___packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(response, ___binaryPackageSize, ___maxBinaryItemBytes))
+                                        yield return ___packet;
+                                }
+                            }
+                            yield break;
+                        case "EchoFormFile$formfile-v1":
+                            {
+                                var ___offset = 0;
+                                var ___span = ___invokeRequest.BinaryData.Span;
+                                string label = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                                IFormFile file = (await global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Decode(RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>(___invokeRequest.Routing, 1, global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts), ___binaryPackageSize, ___maxBinaryItemBytes, ___timeoutCts.Token)) ?? throw new global::System.IO.InvalidDataException("Required form file is missing.");
+                                foreach (var client in WssBuss)
+                                {
+                                    if (___invokeRequest.Routing.To == BusToChoice.ToServiceSubscription &&
+                                        ___invokeRequest.Routing.ToServiceSubscriptionId != client.Value.ServiceSubscriptionId)
+                                        continue;
+
+                                    var response = await client.Key.EchoFormFile(
+                                        label,
+                                        file,
+                                        ___timeoutCts.Token);
+                                    foreach (var ___packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(response, ___binaryPackageSize, ___maxBinaryItemBytes))
+                                        yield return ___packet;
+                                }
+                            }
+                            yield break;
+                        case "FormFileLength":
+                            {
+                                var ___offset = 0;
+                                var ___span = ___invokeRequest.BinaryData.Span;
+                                Microsoft.AspNetCore.Http.IFormFile? file = global::gAPI.Core.Server.Serializers.FormFileLegacySerializer.Read(___span, ref ___offset, ___maxBufferSize, true);
+                                foreach (var client in WssBuss)
+                                {
+                                    if (___invokeRequest.Routing.To == BusToChoice.ToServiceSubscription &&
+                                        ___invokeRequest.Routing.ToServiceSubscriptionId != client.Value.ServiceSubscriptionId)
+                                        continue;
+
+                                    var response = await client.Key.FormFileLength(
+                                        file,
+                                        ___timeoutCts.Token);
+                                    yield return IWssBus_FormFileLength_Serializer(response);
+                                }
+                            }
+                            yield break;
+                        case "FormFileLength$formfile-v1":
+                            {
+                                var ___span = ___invokeRequest.BinaryData.Span;
+                                IFormFile? file = (await global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Decode(RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>(___invokeRequest.Routing, 0, global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts), ___binaryPackageSize, ___maxBinaryItemBytes, ___timeoutCts.Token));
+                                foreach (var client in WssBuss)
+                                {
+                                    if (___invokeRequest.Routing.To == BusToChoice.ToServiceSubscription &&
+                                        ___invokeRequest.Routing.ToServiceSubscriptionId != client.Value.ServiceSubscriptionId)
+                                        continue;
+
+                                    var response = await client.Key.FormFileLength(
+                                        file,
+                                        ___timeoutCts.Token);
+                                    yield return IWssBus_FormFileLength_Serializer(response);
+                                }
+                            }
+                            yield break;
+                        case "FormFileLengths":
+                            {
+                                var ___offset = 0;
+                                var ___span = ___invokeRequest.BinaryData.Span;
+                                Microsoft.AspNetCore.Http.IFormFile? file = global::gAPI.Core.Server.Serializers.FormFileLegacySerializer.Read(___span, ref ___offset, ___maxBufferSize, true);
+                                foreach (var client in WssBuss)
+                                {
+                                    if (___invokeRequest.Routing.To == BusToChoice.ToServiceSubscription &&
+                                        ___invokeRequest.Routing.ToServiceSubscriptionId != client.Value.ServiceSubscriptionId)
+                                        continue;
+
+                                    var responses = client.Key.FormFileLengths(
+                                        file,
+                                        ___timeoutCts.Token);
+                                    await foreach (var response in responses)
+                                    {
+                                        yield return IWssBus_FormFileLengths_Serializer(response);
+                                    }
+                                }
+                            }
+                            yield break;
+                        case "FormFileLengths$formfile-v1":
+                            {
+                                var ___span = ___invokeRequest.BinaryData.Span;
+                                IFormFile? file = (await global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Decode(RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>(___invokeRequest.Routing, 0, global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts), ___binaryPackageSize, ___maxBinaryItemBytes, ___timeoutCts.Token));
+                                foreach (var client in WssBuss)
+                                {
+                                    if (___invokeRequest.Routing.To == BusToChoice.ToServiceSubscription &&
+                                        ___invokeRequest.Routing.ToServiceSubscriptionId != client.Value.ServiceSubscriptionId)
+                                        continue;
+
+                                    var responses = client.Key.FormFileLengths(
+                                        file,
+                                        ___timeoutCts.Token);
+                                    await foreach (var response in responses)
+                                    {
+                                        yield return IWssBus_FormFileLengths_Serializer(response);
+                                    }
                                 }
                             }
                             yield break;
@@ -1623,6 +1795,70 @@ public class BusConnection
             ___offset = 0;
             
             ByteArraySerializer.Write(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public global::gAPI.Core.Helpers.PooledBuffer IWssBus_EchoFormFile_Serializer(byte[] value)
+    {
+        var ___offset = 0;
+        
+        ByteArraySerializer.Length(ref ___offset, value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            ByteArraySerializer.Write(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public global::gAPI.Core.Helpers.PooledBuffer IWssBus_FormFileLength_Serializer(long value)
+    {
+        var ___offset = 0;
+        
+        PrimitivesSpanSerializer.LengthInt64(ref ___offset, value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            PrimitivesSpanSerializer.WriteInt64(ref ___span, ref ___offset, value);
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+
+    public global::gAPI.Core.Helpers.PooledBuffer IWssBus_FormFileLengths_Serializer(long value)
+    {
+        var ___offset = 0;
+        
+        PrimitivesSpanSerializer.LengthInt64(ref ___offset, value);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            ___offset = 0;
+            
+            PrimitivesSpanSerializer.WriteInt64(ref ___span, ref ___offset, value);
             return ___buffer;
         }
         catch

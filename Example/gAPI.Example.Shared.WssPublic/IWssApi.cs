@@ -1,4 +1,5 @@
 using gAPI.Core.Attributes;
+using Microsoft.AspNetCore.Http;
 
 namespace gAPI.Example.Shared.WssPublic;
 
@@ -29,6 +30,9 @@ public interface IWssApi
     IAsyncEnumerable<byte[]> EchoBinaryItems(IAsyncEnumerable<byte[]> values, CancellationToken ct);
     Task<byte[]> EchoBytes(int tag, byte[] value, int length, CancellationToken ct);
     Task<long> CountStream(Stream source, CancellationToken ct);
+    Task<byte[]> EchoFormFile(string marker, IFormFile file, byte[] extra, CancellationToken ct);
+    Task<long?> NullableFormFileLength(IFormFile? file, CancellationToken ct);
+    Task SendFormFile(IFormFile file, CancellationToken ct);
     Task<Stream> DownloadStream(int length, CancellationToken ct);
     Task<byte[]> DownloadBytes(int length, CancellationToken ct);
     void Ping(string v);

@@ -293,7 +293,7 @@ public class {Name}
                                     .Select((arg, index) => (arg, index))
                                     .Where(a => a.arg.ParameterType.IsCancellationToken == false)
                                     .Select(a => $@"
-                                {a.arg.ParameterType.Type} {a.arg.Name.ToCamelCase()} = {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions, functionNames)};"))}
+                                {a.arg.ParameterType.Type} {a.arg.Name.ToCamelCase()} = {GenerateInlineArgumentRead(a.arg, ref functions, functionNames)};"))}
                                 foreach (var client in {@interface.CleanName.ToMultiple()})
                                 {{
                                     if (___sendRequest.Routing.To == {BusToChoice}.ToServiceSubscription &&
@@ -315,24 +315,39 @@ public class {Name}
         functions2 += functions;
         return code;
     }
+    private string GenerateInlineArgumentRead(InterfaceMethodArgument arg, ref string functions, HashSet<string> functionNames) =>
+        BinaryBusMethod.IsFormFile(arg.ParameterType)
+            ? $"global::gAPI.Core.Server.Serializers.FormFileLegacySerializer.Read(___span, ref ___offset, ___maxBufferSize, {(arg.ParameterType.IsNullable ? "true" : "false")}){(arg.ParameterType.IsNullable ? "" : "!")}"
+            : PropertyHelper.GenerateSpanReadCode(arg.ParameterType.Type, false, ref functions, functionNames);
+
     private static bool IsStream(TypeHelper type) =>
         !type.IsNullable && type.Type.Name == "Stream" && type.Type.ContainingNamespace.ToDisplayString() == "System.IO";
 
     private static bool IsStreamArgument(TypeHelper type) => type.IsIAsyncEnumerable || IsStream(type);
 
-    private static bool IsOutOfBand(TypeHelper type, bool packed) =>
-        IsStreamArgument(type) || (packed && BinaryBusMethod.IsBinary(type));
+    private static bool IsOutOfBand(TypeHelper type, (bool binary, bool formFile) packed) =>
+        IsStreamArgument(type) || (packed.binary && BinaryBusMethod.IsBinary(type)) ||
+        (packed.formFile && BinaryBusMethod.IsFormFile(type));
 
-    private static IEnumerable<bool> PackedVersions(InterfaceMethod method) =>
-        BinaryBusMethod.IsPacked(method) ? new[] { false, true } : new[] { false };
+    private static IEnumerable<(bool binary, bool formFile)> PackedVersions(InterfaceMethod method)
+    {
+        yield return (false, false);
+        if (BinaryBusMethod.IsPacked(method))
+            yield return (true, false);
+        if (BinaryBusMethod.HasFormFile(method))
+            yield return (true, true);
+    }
 
-    private static string Route(InterfaceMethod method, bool packed) =>
-        packed ? method + "$binary-v1" : method.ToString();
+    private static string Route(InterfaceMethod method, (bool binary, bool formFile) packed) =>
+        packed.formFile ? method + "$formfile-v1" : packed.binary ? method + "$binary-v1" : method.ToString();
 
     private static string GeneratePackedArgument(InterfaceMethodArgument arg, int index, string request)
     {
         var source = $"RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>({request}.Routing, {index}, global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts)";
         var name = arg.Name.ToCamelCase();
+        if (BinaryBusMethod.IsFormFile(arg.ParameterType))
+            return $@"
+                                {arg.ParameterType} {name} = (await global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Decode({source}, ___binaryPackageSize, ___maxBinaryItemBytes, ___timeoutCts.Token)){(arg.ParameterType.IsNullable ? "" : " ?? throw new global::System.IO.InvalidDataException(\"Required form file is missing.\")")};";
         if (BinaryBusMethod.IsBinary(arg.ParameterType))
             return $@"
                                 {arg.ParameterType} {name} = await global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadSingle({source}, ___binaryPackageSize, ___maxBinaryItemBytes, ___timeoutCts.Token);";
@@ -365,13 +380,13 @@ public class {Name}
                                     .Where(a => a.arg.ParameterType.IsCancellationToken == false)
                                     .Select(a => IsStream(a.arg.ParameterType)
                                         ? GenerateStreamArgument(a.arg, a.index, "___sendRequest")
-                                        : packed && (BinaryBusMethod.IsBinary(a.arg.ParameterType) || BinaryBusMethod.IsBinarySequence(a.arg.ParameterType))
+                                        : ((packed.binary && (BinaryBusMethod.IsBinary(a.arg.ParameterType) || BinaryBusMethod.IsBinarySequence(a.arg.ParameterType))) || (packed.formFile && BinaryBusMethod.IsFormFile(a.arg.ParameterType)))
                                         ? GeneratePackedArgument(a.arg, a.index, "___sendRequest")
                                         : a.arg.ParameterType.IsIAsyncEnumerable
                                         ? $@"
                                 var {a.arg.Name.ToCamelCase()} = RegisterRemoteAsyncEnumerableArgument<{a.arg.ParameterType.UnderlayingTypes.Single()}>(___sendRequest.Routing, {a.index}, {@method.Interface}_{method}_{a.index}_Deserializer, ___timeoutCts);"
                                         : $@"
-                                {a.arg.ParameterType.Type} {a.arg.Name.ToCamelCase()} = {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions, functionNames)};"))}
+                                {a.arg.ParameterType.Type} {a.arg.Name.ToCamelCase()} = {GenerateInlineArgumentRead(a.arg, ref functions, functionNames)};"))}
                                 foreach (var client in {@interface.CleanName.ToMultiple()})
                                 {{
                                     if (___sendRequest.Routing.To == {BusToChoice}.ToServiceSubscription &&
@@ -419,13 +434,13 @@ public class {Name}
             .Where(a => a.arg.ParameterType.IsCancellationToken == false)
             .Select(a => IsStream(a.arg.ParameterType)
                                         ? GenerateStreamArgument(a.arg, a.index, "___invokeRequest")
-                                        : packed && (BinaryBusMethod.IsBinary(a.arg.ParameterType) || BinaryBusMethod.IsBinarySequence(a.arg.ParameterType))
+                                        : ((packed.binary && (BinaryBusMethod.IsBinary(a.arg.ParameterType) || BinaryBusMethod.IsBinarySequence(a.arg.ParameterType))) || (packed.formFile && BinaryBusMethod.IsFormFile(a.arg.ParameterType)))
                                         ? GeneratePackedArgument(a.arg, a.index, "___invokeRequest")
                                         : a.arg.ParameterType.IsIAsyncEnumerable
                 ? $@"
                                 var {a.arg.Name.ToCamelCase()} = RegisterRemoteAsyncEnumerableArgument<{a.arg.ParameterType.UnderlayingTypes.Single()}>(___invokeRequest.Routing, {a.index}, {@method.Interface}_{method}_{a.index}_Deserializer, ___timeoutCts);"
                 : $@"
-                                {a.arg.ParameterType.Type} {a.arg.Name.ToCamelCase()} = {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions2, functionNames)};"))}
+                                {a.arg.ParameterType.Type} {a.arg.Name.ToCamelCase()} = {GenerateInlineArgumentRead(a.arg, ref functions2, functionNames)};"))}
                                 foreach (var client in {@interface.CleanName.ToMultiple()})
                                 {{
                                     if (___invokeRequest.Routing.To == {BusToChoice}.ToServiceSubscription &&
@@ -437,7 +452,7 @@ public class {Name}
                                         ___timeoutCts.Token"))});
                                     {(IsStream(returnTypeInner) ? $@"await using var ___stream = response;
                                     await foreach (var ___block in global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadStream(___stream, global::gAPI.Core.Helpers.BinaryPayloadChunks.StreamPacketBudget(___maxBufferSize, ___binaryStreamChunkBytes), ___ct))
-                                        yield return global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(___block.Span);" : packed && BinaryBusMethod.IsBinary(returnTypeInner) ? $@"foreach (var ___packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(response, ___binaryPackageSize, ___maxBinaryItemBytes))
+                                        yield return global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(___block.Span);" : packed.binary && BinaryBusMethod.IsBinary(returnTypeInner) ? $@"foreach (var ___packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(response, ___binaryPackageSize, ___maxBinaryItemBytes))
                                         yield return ___packet;" : $"yield return {@interface}_{method}_Serializer(response);")}
                                 }}
                             }}
@@ -453,13 +468,13 @@ public class {Name}
                                     .Where(a => a.arg.ParameterType.IsCancellationToken == false)
                                     .Select(a => IsStream(a.arg.ParameterType)
                                         ? GenerateStreamArgument(a.arg, a.index, "___invokeRequest")
-                                        : packed && (BinaryBusMethod.IsBinary(a.arg.ParameterType) || BinaryBusMethod.IsBinarySequence(a.arg.ParameterType))
+                                        : ((packed.binary && (BinaryBusMethod.IsBinary(a.arg.ParameterType) || BinaryBusMethod.IsBinarySequence(a.arg.ParameterType))) || (packed.formFile && BinaryBusMethod.IsFormFile(a.arg.ParameterType)))
                                         ? GeneratePackedArgument(a.arg, a.index, "___invokeRequest")
                                         : a.arg.ParameterType.IsIAsyncEnumerable
                                     ? $@"
                                 var {a.arg.Name.ToCamelCase()} = RegisterRemoteAsyncEnumerableArgument<{a.arg.ParameterType.UnderlayingTypes.Single()}>(___invokeRequest.Routing, {a.index}, {@method.Interface}_{method}_{a.index}_Deserializer,  ___timeoutCts);"
                                     : $@"
-                                {a.arg.ParameterType.Type} {a.arg.Name.ToCamelCase()} = {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions2, functionNames)};"))}
+                                {a.arg.ParameterType.Type} {a.arg.Name.ToCamelCase()} = {GenerateInlineArgumentRead(a.arg, ref functions2, functionNames)};"))}
                                 foreach (var client in {@interface.CleanName.ToMultiple()})
                                 {{
                                     if (___invokeRequest.Routing.To == {BusToChoice}.ToServiceSubscription &&
@@ -473,7 +488,7 @@ public class {Name}
                                     {{
                                         {(IsStream(returnTypeInner) ? $@"await using var ___stream = response;
                                     await foreach (var ___block in global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadStream(___stream, global::gAPI.Core.Helpers.BinaryPayloadChunks.StreamPacketBudget(___maxBufferSize, ___binaryStreamChunkBytes), ___ct))
-                                        yield return global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(___block.Span);" : packed && BinaryBusMethod.IsBinary(returnTypeInner) ? $@"foreach (var ___packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(response, ___binaryPackageSize, ___maxBinaryItemBytes))
+                                        yield return global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(___block.Span);" : packed.binary && BinaryBusMethod.IsBinary(returnTypeInner) ? $@"foreach (var ___packet in global::gAPI.Core.Helpers.BinaryPayloadChunks.PackItem(response, ___binaryPackageSize, ___maxBinaryItemBytes))
                                         yield return ___packet;" : $"yield return {@interface}_{method}_Serializer(response);")}
                                     }}
                                 }}

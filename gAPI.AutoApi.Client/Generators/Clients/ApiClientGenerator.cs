@@ -127,6 +127,9 @@ public class {Name}(
                 if (CanHaveBinaryBody(method) && IsBytes(arg.ParameterType))
                     return $@"
         ___content.Add(global::gAPI.Core.Client.Http.AutoApiBinary.Content({arg.Name}, clientAuthenticationService.MaxBinaryItemBytes), ""{arg.Name}"", ""body.bin"");";
+                var fileLimit = arg.IsIFormFile ? $@"
+        if ({arg.Name} != null && ({arg.Name}.Length < 0 || {arg.Name}.Length > clientAuthenticationService.MaxBinaryItemBytes))
+            throw new global::System.IO.InvalidDataException(""The form file is larger than the configured item limit."");" : "";
                 var code = PropertyHelper.GenerateMultipartFormDataContentWriteCode(
                     arg.ParameterType.Type,
                     arg.Name,
@@ -135,7 +138,7 @@ public class {Name}(
                     false,
                     true
                 );
-                return code;
+                return fileLimit + code;
             }));
         var responseCode = raw is not null || binaryResponse
             ? GenerateBinaryRequest(method, args, raw, binaryResponse, ownedResponse, ct)

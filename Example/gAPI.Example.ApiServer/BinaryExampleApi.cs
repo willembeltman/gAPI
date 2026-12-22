@@ -18,6 +18,22 @@ public sealed class BinaryExampleApi(gAPI.Generated.IBusContext busContext) : IB
     public Task<ReadOnlyMemory<byte>> EchoForm(string tag, ReadOnlyMemory<byte> value, CancellationToken ct) =>
         tag == "form" ? Task.FromResult(value) : throw new InvalidDataException("Incorrect form tag.");
 
+    public async Task<long> CountFormFiles(string tag, IFormFile value, IFormFile? optional, CancellationToken ct)
+    {
+        if (tag != "multipart" || value.Name != "value" || value.FileName != "sample.bin" || value.ContentType != "application/octet-stream" ||
+            (optional != null && (optional.Name != "optional" || optional.FileName != "sample.bin" || optional.ContentType != "application/octet-stream")))
+            throw new InvalidDataException("Incorrect multipart form metadata.");
+
+        await using var first = value.OpenReadStream();
+        var count = await CountStream(first, ct);
+        if (optional is not null)
+        {
+            await using var second = optional.OpenReadStream();
+            count += await CountStream(second, ct);
+        }
+        return count;
+    }
+
     public Task<long> CountTaggedStream(string tag, Stream input, CancellationToken ct) =>
         tag == "stream" ? CountStream(input, ct) : throw new InvalidDataException("Incorrect stream tag.");
 

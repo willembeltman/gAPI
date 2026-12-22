@@ -6,6 +6,7 @@ using gAPI.Core.Serializers;
 using gAPI.Core.Server.Fabric;
 using gAPI.Core.Server.Interfaces;
 using gAPI.Example.Shared.WssPublic;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
 using System.Collections.Generic;

@@ -140,7 +140,7 @@ public class {Name}(
             ___timeOut ??= TimeSpan.FromSeconds({method.Timeout});{(ct == null ? $@"
             using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value);" : $@"
             using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value, {ct.Name});")}
-            var ___ct = ___timeoutCts.Token;
+            var ___ct = ___timeoutCts.Token;{GenerateFormFileSizeChecks(method)}
 
             await ___busConnection.WaitForConnectionAsync(___ct);
 
@@ -317,18 +317,25 @@ public class {Name}(
     private static bool IsStreamArgument(TypeHelper type) => type.IsIAsyncEnumerable || IsStream(type);
 
     private static bool IsOutOfBand(InterfaceMethod method, TypeHelper type) =>
-        IsStreamArgument(type) || (!method.ResponseType.IsVoid && BinaryBusMethod.IsBinary(type));
+        IsStreamArgument(type) || (!method.ResponseType.IsVoid && (BinaryBusMethod.IsBinary(type) || BinaryBusMethod.IsFormFile(type)));
 
     private static string GenerateBinarySizeChecks(InterfaceMethod method) =>
         string.Join("", method.Arguments.Where(arg => BinaryBusMethod.IsBinary(arg.ParameterType)).Select(arg => $@"
-        global::gAPI.Core.Helpers.BinaryPayloadChunks.EnsureItemSize({arg}.Length, ___maxBinaryItemBytes);"));
+        global::gAPI.Core.Helpers.BinaryPayloadChunks.EnsureItemSize({arg}.Length, ___maxBinaryItemBytes);")) + GenerateFormFileSizeChecks(method);
+
+    private static string GenerateFormFileSizeChecks(InterfaceMethod method) =>
+        string.Join("", method.Arguments.Where(arg => BinaryBusMethod.IsFormFile(arg.ParameterType)).Select(arg => $@"
+        if ({arg} is not null && ({arg}.Length < 0 || {arg}.Length > {(method.ResponseType.IsVoid ? "global::gAPI.Core.Helpers.BinaryPayloadChunks.PacketBudget(___binaryPackageSize)" : "___maxBinaryItemBytes")}))
+            throw new global::System.IO.InvalidDataException(""The form file exceeds the configured limit.{(method.ResponseType.IsVoid ? " Use a Task-returning method for large files." : "")}"");"));
 
     private static string Route(InterfaceMethod method) =>
-        BinaryBusMethod.IsPacked(method) ? method + "$binary-v1" : method.ToString();
+        BinaryBusMethod.HasFormFile(method) ? method + "$formfile-v1" : BinaryBusMethod.IsPacked(method) ? method + "$binary-v1" : method.ToString();
 
     private static string GenerateArgumentSource(InterfaceMethod method, InterfaceMethodArgument arg, int index)
     {
         const string copy = "___block => global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(___block.Span)";
+        if (BinaryBusMethod.IsFormFile(arg.ParameterType))
+            return $"global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Encode({arg}, ___binaryPackageSize, ___maxBinaryItemBytes, ___ct), {copy}";
         if (IsStream(arg.ParameterType))
             return $"global::gAPI.Core.Helpers.BinaryPayloadChunks.ReadStream({arg}, global::gAPI.Core.Helpers.BinaryPayloadChunks.StreamPacketBudget(___maxBufferSize, ___busConnection.Config.BinaryStreamChunkBytes), ___ct), {copy}";
         if (BinaryBusMethod.IsBinary(arg.ParameterType))
@@ -417,18 +424,30 @@ public class {Name}(
         }}" : "")}
     }}";
     }
+    private string GenerateInlineArgumentLength(InterfaceMethodArgument arg) =>
+        BinaryBusMethod.IsFormFile(arg.ParameterType)
+            ? $@"
+        global::gAPI.Core.Server.Serializers.FormFileLegacySerializer.Length(ref ___offset, {arg}, {(arg.ParameterType.IsNullable ? "true" : "false")});"
+            : PropertyHelper.GenerateSpanLengthCode(arg.ParameterSymbol.Type, arg.Name, "        ", false);
+
+    private string GenerateInlineArgumentWrite(InterfaceMethodArgument arg) =>
+        BinaryBusMethod.IsFormFile(arg.ParameterType)
+            ? $@"
+            global::gAPI.Core.Server.Serializers.FormFileLegacySerializer.Write(ref ___span, ref ___offset, {arg}, {(arg.ParameterType.IsNullable ? "true" : "false")});"
+            : PropertyHelper.GenerateSpanWriteCode(arg.ParameterSymbol.Type, arg.Name, "            ", false);
+
     private string GenerateSerializer(InterfaceMethod method)
     {
         return $@"
     private global::gAPI.Core.Helpers.PooledBuffer ___{method}_Serializer({string.Join(", ", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(method, a.ParameterType)).Select(arg => $@"{arg.ParameterType} {arg}"))})
     {{{(method.Arguments.Any(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(method, a.ParameterType)) ? $@"
-        var ___offset = 0;{string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(method, a.ParameterType)).Select(arg => PropertyHelper.GenerateSpanLengthCode(arg.ParameterSymbol.Type, arg.Name, "        ", false)))}
+        var ___offset = 0;{string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(method, a.ParameterType)).Select(GenerateInlineArgumentLength))}
         var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
         try
         {{
             var ___span = ___buffer.Span;
             var ___length = ___offset;
-            ___offset = 0;{string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(method, a.ParameterType)).Select(arg => PropertyHelper.GenerateSpanWriteCode(arg.ParameterSymbol.Type, arg.Name, "            ", false)))}
+            ___offset = 0;{string.Join("", method.Arguments.Where(a => a.ParameterType.IsCancellationToken == false && !IsOutOfBand(method, a.ParameterType)).Select(GenerateInlineArgumentWrite))}
             if (___length != ___offset)
                 throw new Exception($""Binary length doesn't match: {{___length}} != {{___offset}}"");
             return ___buffer;

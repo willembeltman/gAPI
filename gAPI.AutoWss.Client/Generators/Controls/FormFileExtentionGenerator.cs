@@ -1,4 +1,4 @@
-﻿namespace gAPI.AutoWss.Client.Generators.Controls;
+namespace gAPI.AutoWss.Client.Generators.Controls;
 
 public class FormFileExtensionGenerator : _BaseGenerator
 {
@@ -43,10 +43,10 @@ public static class IsFormFileExtension
 {{
     public static async Task<FormFile> ToFormFileAsync(this IBrowserFile browserFile)
     {{
-        if (browserFile.Size > int.MaxValue)
-            throw new Exception(""File too big (4gb???!)"");
+        if (browserFile.Size > global::gAPI.Core.Helpers.BinaryPayloadChunks.DefaultMaxItemBytes)
+            throw new Exception(""File exceeds the configured default item size."");
         var size = Convert.ToInt32(browserFile.Size);
-        using var source = browserFile.OpenReadStream(512 * 1024);
+        using var source = browserFile.OpenReadStream(global::gAPI.Core.Helpers.BinaryPayloadChunks.DefaultMaxItemBytes);
         using var ms = new MemoryStream(size);
         await source.CopyToAsync(ms);
         return new FormFile(browserFile, ms.ToArray());

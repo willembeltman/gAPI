@@ -100,6 +100,7 @@ public static class AddAutoApiServerExtension
         });
 
         app.UseCors("AllowSpecificOrigin");
+        app.Use(next => context => global::gAPI.Core.Server.Http.AutoApiFileUploadAttribute.InvokeAsync(context, next));
 
         // 🔥 State handshake endpoint
         app.MapGet("/__state", ([FromHeader(Name = "X-SessionId")] string sessionId) => { }).AllowAnonymous();
