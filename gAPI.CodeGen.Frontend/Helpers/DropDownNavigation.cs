@@ -31,4 +31,19 @@ internal static class DropDownNavigation
         return path == null ? "" : "," + Environment.NewLine + new string(' ', indent) +
             "ItemBasePath: " + JsonSerializer.Serialize(path);
     }
+
+    public static string TableSourceArgument(CrudType type, string excludedForeignKey, int indent = 12)
+    {
+        var prefix = new string(' ', indent);
+        var links = type.Properties.Where(p => p.Name != excludedForeignKey && p.ForeignKeyNameProperty != null)
+            .Select(p => (p.Name, Path: ItemBasePath(p.ForeignKeyType)))
+            .Where(p => p.Path != null)
+            .ToArray();
+
+        return links.Length == 0 ? "" : "," + Environment.NewLine + prefix + "ForeignItemBasePaths: new Dictionary<string, string>" +
+            Environment.NewLine + prefix + "{" +
+            string.Concat(links.Select(link => Environment.NewLine + prefix + "    [" + JsonSerializer.Serialize(link.Name) +
+                "] = " + JsonSerializer.Serialize(link.Path) + ",")) +
+            Environment.NewLine + prefix + "}";
+    }
 }
