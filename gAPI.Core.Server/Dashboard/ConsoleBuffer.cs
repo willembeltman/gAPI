@@ -5,7 +5,7 @@ namespace gAPI.Core.Server.Dashboard;
 
 public class ConsoleBuffer : ILoggerProvider
 {
-    public Channel<ColorLine> Lines { get; } = Channel.CreateUnbounded<ColorLine>();
+    public Channel<ColorLine> Lines { get; } = Channel.CreateBounded<ColorLine>(new BoundedChannelOptions(1024) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
 
     // Bestaande methoden voor handmatige writes
     public void WriteError(string message, Exception ex)
@@ -69,7 +69,7 @@ public class ConsoleBuffer : ILoggerProvider
             else
             {
                 // Pas eventueel de kleur aan op basis van LogLevel (bijv. Yellow voor Warning)
-                _buffer.WriteInfo(fullMessage);
+                _buffer.Lines.Writer.TryWrite(new ColorLine { Text = fullMessage, Color = logLevel == LogLevel.Warning ? ConsoleColor.Yellow : ConsoleColor.White });
             }
         }
     }

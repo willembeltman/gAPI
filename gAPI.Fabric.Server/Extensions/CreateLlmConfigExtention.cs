@@ -31,6 +31,12 @@ public static class CreateFabricConfigExtention
             BusPort = busPort,
             ListenAddress = m["FabricListenAddress"] is { Length: > 0 } address
                 ? System.Net.IPAddress.Parse(address) : System.Net.IPAddress.Any,
+            ApiWarningRequestsPerSecond = m.GetValue("Analytics:WarningRequestsPerSecond", 1000.0),
+            ApiAlarmRequestsPerSecond = m.GetValue("Analytics:AlarmRequestsPerSecond", 5000.0),
+            ApiWarningActorPerSecond = m.GetValue("Analytics:WarningActorPerSecond", 50.0),
+            ApiAlarmActorPerSecond = m.GetValue("Analytics:AlarmActorPerSecond", 200.0),
+            ApiWarningFailurePercent = m.GetValue("Analytics:WarningFailurePercent", 5.0),
+            ApiAlarmFailurePercent = m.GetValue("Analytics:AlarmFailurePercent", 20.0),
             LogLevel = logLevel
         };
         return config;

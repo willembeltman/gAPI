@@ -12,6 +12,7 @@ public class ScrollWindow(string title, Point point, Size size, HorizontalAlign 
     public void SetItems(ColorLine[] items)
     {
         Items = items;
+        topIndex = Math.Clamp(topIndex, 0, Math.Max(0, RealLines.Length - Math.Max(1, Height - 1)));
         Dirty = true;
     }
 
@@ -28,7 +29,7 @@ public class ScrollWindow(string title, Point point, Size size, HorizontalAlign 
         foreach (var value in lines)
         {
             var pos = 0;
-            var lineWidth = Width - 2;
+            var lineWidth = Math.Max(1, Width - 2);
             while (pos <= value.Length)
             {
                 var end = Math.Min(pos + lineWidth, value.Length - pos);
@@ -51,6 +52,7 @@ public class ScrollWindow(string title, Point point, Size size, HorizontalAlign 
         Console.WriteLine(FillString(Title, Width, HorizontalAlign.Center));
 
         var max = Y + Height;
+        var realLines = RealLines;
         var i = topIndex;
 
         var y2 = Y + 1;
@@ -58,7 +60,7 @@ public class ScrollWindow(string title, Point point, Size size, HorizontalAlign 
         {
             Console.BackgroundColor = ConsoleColor.Black;
             Console.SetCursorPosition(X, y2);
-            var item = i < RealLines.Length ? RealLines[i] : null;
+            var item = i < realLines.Length ? realLines[i] : null;
             if (item != null)
             {
                 Console.ForegroundColor = item.Color;
@@ -67,7 +69,7 @@ public class ScrollWindow(string title, Point point, Size size, HorizontalAlign 
             i++;
             y2++;
         }
-        DrawVerticalScrollbar(X, Y, Width, Height);
+        DrawVerticalScrollbar(X, Y, Width, Height, realLines.Length);
         Dirty = false;
 
         return true;
@@ -96,15 +98,14 @@ public class ScrollWindow(string title, Point point, Size size, HorizontalAlign 
         }
         return differnt;
     }
-    private void DrawVerticalScrollbar(int x, int y, int width, int height)
+    private void DrawVerticalScrollbar(int x, int y, int width, int height, int totalItems)
     {
         if (Items.Length <= 0)
             return;
 
         int contentHeight = height - 1; // title excluded
-        int totalItems = RealLines.Length;
 
-        if (totalItems <= contentHeight)
+        if (contentHeight <= 0 || totalItems <= contentHeight)
             return; // no need for scrollbar
 
         int scrollbarX = x + width - 1;
@@ -183,13 +184,15 @@ public class ScrollWindow(string title, Point point, Size size, HorizontalAlign 
             return;
         }
 
-        Items = [.. Items, new() { Text = line ?? "", Color = color }];
+        var follow = topIndex >= Math.Max(0, RealLines.Length - Height + 1);
+        Items = [.. Items.TakeLast(999), new() { Text = line ?? "", Color = color }];
         //Items.Add(new() { Text = line ?? "", Color = color });
 
-        if (RealLines.Length > Height - 1)
+        if (follow && RealLines.Length > Height - 1)
         {
             topIndex = RealLines.Length - Height + 1;
         }
+        else topIndex = Math.Min(topIndex, Math.Max(0, RealLines.Length - Height + 1));
         Dirty = true;
     }
 

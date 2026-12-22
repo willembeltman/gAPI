@@ -2,6 +2,9 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
+using System.Diagnostics;
+using gAPI.Core.Server.Fabric;
 
 namespace gAPI.Core.Server.Authentication;
 
@@ -11,10 +14,36 @@ public class AuthenticationMiddleware
 
     public AuthenticationMiddleware(RequestDelegate next) => _next = next;
 
-    public async Task Invoke(
-        HttpContext ctx,
-        IServerAuthenticationService authentication,
-        IHostEnvironment hostEnvironment)
+    public async Task Invoke(HttpContext ctx, IServerAuthenticationService authentication, IHostEnvironment hostEnvironment)
+    {
+        var path = ctx.Request.Path.Value ?? string.Empty;
+        // Skip WebSocket/SSE transport and diagnostic endpoints; their own counters are distinct.
+        if (path.Equals("/fabricr", StringComparison.OrdinalIgnoreCase) || path.Equals("/~", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("/scalar", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/openapi", StringComparison.OrdinalIgnoreCase))
+        {
+            await InvokeCore(ctx, authentication, hostEnvironment);
+            return;
+        }
+        var metrics = ctx.RequestServices.GetService<FabricClient>()?.ApiTraffic;
+        var started = Stopwatch.GetTimestamp();
+        var failed = false;
+        try { await InvokeCore(ctx, authentication, hostEnvironment); }
+        catch { failed = !ctx.RequestAborted.IsCancellationRequested; throw; }
+        finally
+        {
+            // Observability must not affect response or override original exceptions.
+            if (metrics != null)
+                try
+                {
+                    metrics.RecordHttp(failed ? 500 : ctx.Response.StatusCode,
+                        (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, ctx.Request.ContentLength,
+                        ctx.Response.ContentLength, authentication.UserId?.Value, ctx.Request.Headers["X-SessionId"].ToString());
+                }
+                catch (Exception) { /* Custom authentication implementations may not expose state after failure. */ }
+        }
+    }
+
+    private async Task InvokeCore(HttpContext ctx, IServerAuthenticationService authentication, IHostEnvironment hostEnvironment)
     {
         if (ctx.Request.Path.ToString().ToLower() == "/~" ||
             ctx.Request.Path.ToString().ToLower() == "/fabricr" ||

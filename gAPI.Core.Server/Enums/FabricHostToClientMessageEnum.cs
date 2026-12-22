@@ -22,4 +22,5 @@ public enum FabricHostToClientMessageEnum
     StreamingRequest,
     StreamingResponse,
     RequestConnectionDisplayName = 64,
+    RequestApiTrafficSnapshot = 65,
 }

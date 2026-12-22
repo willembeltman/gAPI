@@ -39,8 +39,8 @@ public class DashboardSnapshotGetter(
 
                 var received = service
                     .Select(a => a.GetSendBytesPerSecond());
-                var receivedBytes = send.Sum(a => a.bytes);
-                var receivedPackages = send.Sum(a => a.count);
+                var receivedBytes = received.Sum(a => a.bytes);
+                var receivedPackages = received.Sum(a => a.count);
 
                 var sessions = service.GroupBy(a => a.SessionId).Count();
                 var users = service.GroupBy(a => a.UserId).Count();

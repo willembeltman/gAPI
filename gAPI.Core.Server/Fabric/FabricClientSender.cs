@@ -22,6 +22,13 @@ public class FabricClientSender(
             FabricConnectionDisplayName.WriteLocal(writer);
         }, ct);
 
+    internal Task SendApiTrafficSnapshotAsync(gAPI.Core.Server.Dashboard.ApiTrafficSnapshot snapshot, CancellationToken ct)
+        => EnqueueAndWaitAsync(writer =>
+        {
+            FabricConverter.WriteClientToHostMessageType(writer, FabricClientToHostMessageEnum.ApiTrafficSnapshot);
+            ApiTrafficSnapshotWire.Write(writer, snapshot);
+        }, ct);
+
     public async Task SendKernel(BinaryWriter writer, CancellationToken ct)
     {
         Channel<QueuedWrite<Action<BinaryWriter>>>? sendQueue = null;

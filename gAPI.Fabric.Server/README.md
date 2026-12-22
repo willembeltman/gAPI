@@ -218,3 +218,10 @@ It provides the internal routing, request coordination, response handling, strea
 ## Status
 
 This package is currently released as a beta version.
+
+
+## Live client-edge analytics
+
+Fabric requests a fixed-size telemetry sample from each API connection every five seconds. The API drains its bounded interval counters once, independently of dashboard refreshes; cumulative HTTP and WSS logical calls remain available for the API process lifetime. Fabric transport counts remain separate (do not sum overlapping transport and edge bytes). HTTP byte counts are known declared content lengths, not full streamed wire bytes; WSS counts application frames and does not count streaming chunks as separate calls. HTTP latency is the mean completed request duration, not a percentile. The actor count and hottest actor are bounded observations of up to 2,048 actors per sample, not a distinct-user analytics database or a rate limiter.
+
+Configure `Analytics:WarningRequestsPerSecond`, `Analytics:AlarmRequestsPerSecond`, `Analytics:WarningActorPerSecond`, `Analytics:AlarmActorPerSecond`, `Analytics:WarningFailurePercent`, `Analytics:AlarmFailurePercent`. Zero disables the corresponding threshold. Low-volume failure percentages are suppressed until at least ten calls. Sample state is stale after 15 seconds. The latest 200 alarm transitions are available to both dashboard presentations; no automatic blocking, database reads, payloads, IP addresses, tokens or session keys are sent. Only an internal authenticated user ID may accompany a single-actor alert, and only the local console shows it; the unauthenticated Blazor display shows an anonymous warning. Older peers ignore the one-byte polling request.

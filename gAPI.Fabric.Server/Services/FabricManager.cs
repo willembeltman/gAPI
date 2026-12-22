@@ -38,6 +38,8 @@ public class FabricManager : IDashboardSnapshotGetter
 
     private readonly ILogger<FabricManager> Logger;
     private int _roundRobinIndex = 0;
+    private readonly ConcurrentQueue<FabricTrafficAlert> TrafficAlerts = new();
+    private long TrafficAlertSequence;
     public readonly Service Logging;
     public readonly Service System;
 
@@ -1172,8 +1174,19 @@ public class FabricManager : IDashboardSnapshotGetter
 
     #endregion
 
+    internal void RecordTrafficAlert(FabricHost host, ApiTrafficStatus status)
+    {
+        lock (TrafficAlerts)
+        {
+            var alert = new FabricTrafficAlert(++TrafficAlertSequence, status.ReceivedAt, "#" + host.FabricConnectionId.Value, host.DisplayName, status.Level, status.Reason, status.Reason.Contains("single actor", StringComparison.Ordinal) ? status.Traffic.PeakUserId : null);
+            TrafficAlerts.Enqueue(alert);
+            while (TrafficAlerts.Count > 200) TrafficAlerts.TryDequeue(out _);
+        }
+    }
+
     public FabricDashboardSnapshot GetDashboardSnapshot()
     {
+        var now = DateTimeOffset.UtcNow;
         var connections1 = AllConnections
             .Select(connection =>
             {
@@ -1184,7 +1197,7 @@ public class FabricManager : IDashboardSnapshotGetter
                     send.bytes,
                     receive.bytes,
                     send.count,
-                    receive.count) { DisplayName = connection.DisplayName };
+                    receive.count, connection.GetApiTraffic(now)) { DisplayName = connection.DisplayName };
             });
         var connections2 = AllBusConnections
             .Select(connection =>
@@ -1263,7 +1276,7 @@ public class FabricManager : IDashboardSnapshotGetter
             .OrderBy(service => service.ServiceId, StringComparer.Ordinal)
             .ToArray();
 
-        return new FabricDashboardSnapshot(DateTimeOffset.UtcNow, connections, services);
+        return new FabricDashboardSnapshot(now, connections, services, TrafficAlerts.ToArray());
     }
 
 

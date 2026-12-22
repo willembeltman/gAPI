@@ -86,6 +86,8 @@ public sealed class FabricClient
     readonly ILogger Logger;
 
     public ServerConfig Config { get; }
+    public gAPI.Core.Server.Dashboard.ApiTrafficMetrics ApiTraffic { get; } = new();
+    private int ApiTrafficSendPending;
 
     readonly string Host = string.Empty;
     readonly int Port;
@@ -533,6 +535,21 @@ public sealed class FabricClient
 
     #region Receiver Fabric
 
+    private async Task PublishApiTrafficAsync(CancellationToken ct)
+    {
+        try
+        {
+            // One outstanding diagnostic sample; a blocked/disconnected sender cannot accumulate telemetry.
+            await Sender.SendApiTrafficSnapshotAsync(ApiTraffic.Capture(Connections.All.Count()), ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            Logger.LogDebug(ex, "Fabric analytics sample was not sent.");
+        }
+        catch (Exception) when (ct.IsCancellationRequested) { }
+        finally { Volatile.Write(ref ApiTrafficSendPending, 0); }
+    }
+
     public async Task ReceiveKernel(BinaryReader BinaryReader, CancellationToken ct)
     {
         try
@@ -546,6 +563,11 @@ public sealed class FabricClient
 
                 switch (messageType)
                 {
+                    case FabricHostToClientMessageEnum.RequestApiTrafficSnapshot:
+                        if (Interlocked.CompareExchange(ref ApiTrafficSendPending, 1, 0) == 0)
+                            _ = PublishApiTrafficAsync(ct);
+                        break;
+
                     case FabricHostToClientMessageEnum.RequestConnectionDisplayName:
                         await Sender.SendConnectionDisplayNameAsync(ct);
                         break;

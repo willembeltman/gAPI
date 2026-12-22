@@ -7,6 +7,7 @@ using gAPI.Core.Server.Interfaces;
 using gAPI.Fabric.Server.Collections;
 using gAPI.Fabric.Server.Helpers;
 using gAPI.Fabric.Server.Interfaces;
+using gAPI.Fabric.Server.Monitoring;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -25,6 +26,9 @@ public sealed class FabricHost : IActor
 
     public FabricConnectionId FabricConnectionId { get; }
     public string? DisplayName { get; private set; }
+    private ApiTrafficStatus? LastApiTraffic;
+    private int Disposed;
+    public ApiTrafficStatus? GetApiTraffic(DateTimeOffset now) => Volatile.Read(ref LastApiTraffic) is { } sample ? ApiTrafficEvaluator.GetFreshStatus(sample, now) : null;
     public ILogger<FabricHost> Logger { get; }
     public Stopwatch Stopwatch { get; } = Stopwatch.StartNew();
 
@@ -47,7 +51,7 @@ public sealed class FabricHost : IActor
             bytes += item.bytes;
             count++;
         }
-        return new((int)(count / interval), (int)(bytes / interval));
+        return new((int)(count / interval), (long)(bytes / interval));
     }
     public (int count, long bytes) GetSendBytesPerSecond() => GetSpeed(SendBytesLogger);
     public (int count, long bytes) GetReceiveBytesPerSecond() => GetSpeed(ReceivedBytesLogger);
@@ -79,8 +83,41 @@ public sealed class FabricHost : IActor
 
     public void Start()
     {
+        var token = Cts.Token;
         _ = Task.Run(ReceiveLoop);
         _ = Task.Run(SendLoop);
+        _ = Task.Run(() => PollApiTrafficAsync(token));
+    }
+
+    private async Task PollApiTrafficAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                var previous = Volatile.Read(ref LastApiTraffic);
+                if (previous is { Level: not ApiTrafficLevel.Stale } && ApiTrafficEvaluator.GetFreshStatus(previous, DateTimeOffset.UtcNow) is { Level: ApiTrafficLevel.Stale } stale &&
+                    ReferenceEquals(Interlocked.CompareExchange(ref LastApiTraffic, stale, previous), previous))
+                    Manager.RecordTrafficAlert(this, stale with { ReceivedAt = DateTimeOffset.UtcNow });
+                // The request is one byte and legacy peers ignore it. Wait for the writer before requesting again.
+                await EnqueueAndWait(writer => FabricConverter.WriteHostToClientMessageType(writer, FabricHostToClientMessageEnum.RequestApiTrafficSnapshot), Manager.System);
+            }
+        }
+        catch (Exception) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) { Logger.LogDebug(ex, "API telemetry polling stopped."); }
+    }
+
+    private void ReceiveApiTraffic(ApiTrafficSnapshot traffic)
+    {
+        var status = ApiTrafficEvaluator.Evaluate(traffic, DateTimeOffset.UtcNow, Manager.Config);
+        var previous = Interlocked.Exchange(ref LastApiTraffic, status);
+        if (status.Level is ApiTrafficLevel.Warning or ApiTrafficLevel.Alarm &&
+            (previous == null || previous.Level != status.Level || previous.Reason != status.Reason ||
+             previous.Traffic.PeakUserId != status.Traffic.PeakUserId))
+            Manager.RecordTrafficAlert(this, status);
+        else if (status.Level == ApiTrafficLevel.Normal && previous is { Level: not ApiTrafficLevel.Normal })
+            Manager.RecordTrafficAlert(this, status);
     }
 
     public async Task Send_SubscribeAck_ToApiAsync(SubscribeAckDto message, IActor actor)
@@ -277,6 +314,10 @@ public sealed class FabricHost : IActor
                 //    Logger.LogTrace("{now}: ReceiveLoop({messageType})", DateTime.Now.ToString("HH:mm:ss.fff"), messageType);
                 switch (messageType)
                 {
+                    case FabricClientToHostMessageEnum.ApiTrafficSnapshot:
+                        ReceiveApiTraffic(ApiTrafficSnapshotWire.Read(reader));
+                        break;
+
                     case FabricClientToHostMessageEnum.ConnectionDisplayName:
                         DisplayName = FabricConnectionDisplayName.Read(reader);
                         break;
@@ -430,6 +471,7 @@ public sealed class FabricHost : IActor
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref Disposed, 1) != 0) return;
         Cts.Cancel();
         Cts.Dispose();
         Stream.Dispose();

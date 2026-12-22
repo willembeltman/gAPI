@@ -27,4 +27,5 @@ public enum FabricClientToHostMessageEnum
     //Log
 
     ConnectionDisplayName = 64,
+    ApiTrafficSnapshot = 65,
 }

@@ -19,7 +19,9 @@ public sealed class DashboardConsoleOutput : IHostedService
     private readonly IDashboardSnapshotGetter Manager;
 
     private bool Dirty = true;
+    private long LastTrafficAlert;
     private CancellationTokenSource? Cts;
+    private Task? Worker;
 
     public DashboardConsoleOutput(
         IDashboardName config,
@@ -50,7 +52,7 @@ public sealed class DashboardConsoleOutput : IHostedService
         Cts = CancellationTokenSource.CreateLinkedTokenSource(ct2);
         var ct = Cts.Token;
 
-        _ = Task.Run(async () =>
+        Worker = Task.Run(async () =>
         {
             var screen = new Screen([LogWindow, ConnectionsWindow, SubscriptionsWindow]);
             var width = 0;
@@ -97,13 +99,7 @@ public sealed class DashboardConsoleOutput : IHostedService
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
             }
-            finally
-            {
-                //Manager.Changed -= OnChanged;
-                await Cts.CancelAsync();
-                Cts.Dispose();
-                Cts = null;
-            }
+
         }, ct);
     }
 
@@ -111,8 +107,10 @@ public sealed class DashboardConsoleOutput : IHostedService
     {
         if (Cts == null)
             return;
-        await Cts.CancelAsync();
-        Cts.Dispose();
+        var source = Cts;
+        await source.CancelAsync();
+        try { if (Worker != null) await Worker.WaitAsync(cancellationToken); }
+        finally { source.Dispose(); Cts = null; }
     }
 
     private static bool CanRenderConsole()
@@ -139,17 +137,30 @@ public sealed class DashboardConsoleOutput : IHostedService
     private void RenderSnapshot(FabricDashboardSnapshot snapshot)
     {
         LogWindow.Title = NameGetter.Name;
+        foreach (var alert in (snapshot.TrafficAlerts ?? []).Where(a => a.Sequence > LastTrafficAlert).OrderBy(a => a.Sequence))
+        {
+            var user = alert.UserId is { } id ? $" user={id}" : string.Empty;
+            LogWindow.WriteLine($"{alert.At:HH:mm:ss} [{alert.Level}] {alert.ConnectionId} {alert.Application}: {alert.Reason}{user}", alert.Level switch { ApiTrafficLevel.Alarm => ConsoleColor.Red, ApiTrafficLevel.Normal => ConsoleColor.Green, _ => ConsoleColor.Yellow });
+            LastTrafficAlert = alert.Sequence;
+        }
 
         ConnectionsWindow.SetItems(
         [
             .. snapshot.Connections.Select(connection => new ColorLine
             {
-                Text = $"Node {connection.ConnectionId} S:{FormatSpeed(connection.SentBytesPerSecond)} R:{FormatSpeed(connection.ReceivedBytesPerSecond)} {connection.DisplayName}"
+                Text = $"Node {connection.ConnectionId} S:{FormatSpeed(connection.SentBytesPerSecond)} R:{FormatSpeed(connection.ReceivedBytesPerSecond)} {connection.DisplayName}",
+                Color = connection.ApiTraffic?.Level switch { ApiTrafficLevel.Alarm => ConsoleColor.Red, ApiTrafficLevel.Warning => ConsoleColor.Yellow, ApiTrafficLevel.Stale => ConsoleColor.DarkGray, ApiTrafficLevel.Normal => ConsoleColor.Green, _ => ConsoleColor.White }
             })
         ]);
 
         SubscriptionsWindow.SetItems(
         [
+            .. snapshot.Connections.Where(c => c.ApiTraffic != null).SelectMany(c => new ColorLine[] { new ColorLine
+            {
+                Text = $"API {c.ConnectionId} [{c.ApiTraffic!.Level}] {c.ApiTraffic.Traffic.RequestsPerSecond:F1} req/s, HTTP {c.ApiTraffic.Traffic.HttpRequestsTotal} WSS {c.ApiTraffic.Traffic.WssCallsTotal} total, {c.ApiTraffic.Traffic.ActiveWssConnections} sockets, {c.ApiTraffic.Reason}",
+                Color = c.ApiTraffic.Level switch { ApiTrafficLevel.Alarm => ConsoleColor.Red, ApiTrafficLevel.Warning => ConsoleColor.Yellow, ApiTrafficLevel.Stale => ConsoleColor.DarkGray, _ => ConsoleColor.Green }
+            }, new ColorLine { Text = $"  Fail {c.ApiTraffic.Traffic.FailurePercent:F1}% Rejected {c.ApiTraffic.Traffic.RejectedPercent:F1}% HTTP {c.ApiTraffic.Traffic.HttpAverageMilliseconds}ms Actors {c.ApiTraffic.Traffic.ActiveActors}, peak {c.ApiTraffic.Traffic.PeakActorPerSecond:F1}/s" },
+                new ColorLine { Text = $"  HTTP declared RX {Rate(c.ApiTraffic.Traffic.HttpDeclaredReceivedBytes, c.ApiTraffic.Traffic)} TX {Rate(c.ApiTraffic.Traffic.HttpDeclaredSentBytes, c.ApiTraffic.Traffic)} WSS RX {Rate(c.ApiTraffic.Traffic.WssReceivedBytes, c.ApiTraffic.Traffic)} TX {Rate(c.ApiTraffic.Traffic.WssSentBytes, c.ApiTraffic.Traffic)}" } }),
             .. snapshot.Services.Select(service => new ColorLine
             {
                 Text = $"{service.ServiceId} S:{FormatSpeed(service.SentBytesPerSecond)} R:{FormatSpeed(service.ReceivedBytesPerSecond)} {service.SessionCount} sessions {service.UserCount} users"
@@ -186,6 +197,8 @@ public sealed class DashboardConsoleOutput : IHostedService
 
         return false;
     }
+
+    private static string Rate(long bytes, ApiTrafficSnapshot snapshot) => FormatSpeed((long)(bytes * 1000.0 / Math.Max(1L, snapshot.WindowMilliseconds)));
 
     private static string FormatSpeed(long bytes) => bytes switch
     {

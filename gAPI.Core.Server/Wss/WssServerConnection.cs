@@ -216,6 +216,7 @@ public abstract class WssServerConnection : IServerConnection
                                 }
                                 catch (Exception ex)
                                 {
+                                    if (ex is not OperationCanceledException) FabricClient.ApiTraffic.RecordWssFailure();
                                     Logger.LogError(ex, "Receive_SendRequest_FromClientAsync({message})", sendAndForgetRequest);
                                 }
                             }, ct);
@@ -518,6 +519,7 @@ public abstract class WssServerConnection : IServerConnection
         else if (method.EndsWith("$formfile-v1", StringComparison.Ordinal))
             method = method[..^"$formfile-v1".Length];
         var requestMethod = $"WSS {Segment(routing.ServiceId.Value)}/{Segment(method)}";
+        FabricClient.ApiTraffic.RecordWssCall(AuthenticationService.UserId?.Value, ClientConnectionId.Value.ToString());
         return AuthenticationService.RecordRequestAsync(clientPath ?? "/", ct, requestMethod);
     }
 
@@ -635,6 +637,7 @@ public abstract class WssServerConnection : IServerConnection
             }
             catch (Exception ex)
             {
+                FabricClient.ApiTraffic.RecordWssFailure();
                 Logger.LogError(ex, "Receive_SendRequest_FromClientAsync");
 
                 var stateIsChanged = AuthenticationService.IsStateDataChanged();
@@ -776,6 +779,7 @@ public abstract class WssServerConnection : IServerConnection
         }
         catch (Exception ex)
         {
+            FabricClient.ApiTraffic.RecordWssFailure();
             Logger.LogError(ex, "Receive_InvokeRequest_FromClientAsync");
 
             var stateIsChanged = AuthenticationService.IsStateDataChanged();
@@ -1220,6 +1224,7 @@ public abstract class WssServerConnection : IServerConnection
                     }
                     catch (Exception ex)
                     {
+                        if (argumentIndex == -1) FabricClient.ApiTraffic.RecordWssFailure();
                         Logger.LogError(ex, "RegisterAsyncEnumerableArgumentByte");
 
                         await Cleanup();
@@ -1342,8 +1347,16 @@ public abstract class WssServerConnection : IServerConnection
 
     private readonly ConcurrentQueue<(double time, long bytes)> SendBytesLogger = new();
     private readonly ConcurrentQueue<(double time, long bytes)> ReceivedBytesLogger = new();
-    public void EnqueueSend(long size) => SendBytesLogger.Enqueue((Stopwatch.Elapsed.TotalSeconds, size));
-    public void EnqueueReceive(long size) => ReceivedBytesLogger.Enqueue((Stopwatch.Elapsed.TotalSeconds, size));
+    public void EnqueueSend(long size)
+    {
+        SendBytesLogger.Enqueue((Stopwatch.Elapsed.TotalSeconds, size));
+        FabricClient.ApiTraffic.RecordWssSent(size);
+    }
+    public void EnqueueReceive(long size)
+    {
+        ReceivedBytesLogger.Enqueue((Stopwatch.Elapsed.TotalSeconds, size));
+        FabricClient.ApiTraffic.RecordWssReceived(size);
+    }
 
     public (int count, long bytes) GetSendBytesPerSecond() => GetSpeed(SendBytesLogger);
     public (int count, long bytes) GetReceiveBytesPerSecond() => GetSpeed(ReceivedBytesLogger);

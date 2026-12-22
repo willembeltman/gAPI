@@ -158,6 +158,12 @@ public sealed class WssWithoutFabricTests
             Assert.Equal(suffix, await hub.Received.Task.WaitAsync(TimeSpan.FromSeconds(6), ct));
 
             Assert.False(fabric.IsConnected);
+            var sample = fabric.ApiTraffic.Capture(1);
+            Assert.True(sample.WssCalls >= 2);
+            Assert.True(sample.HttpRequests > 0);
+            Assert.Equal(sample.WssCalls, sample.WssCallsTotal);
+            Assert.True(sample.WssReceivedBytes > 0);
+            Assert.True(sample.WssSentBytes > 0);
 
             // Count logical calls once, not ping/pong packets, state refreshes or file chunks.
             var dbFactory = app.Services.GetRequiredService<IDbContextFactory<AuthenticationDbContext<AuthUser>>>();

@@ -47,7 +47,7 @@ public sealed class FabricBusHost : IActor
             bytes += item.bytes;
             count++;
         }
-        return new((int)(count / interval), (int)(bytes / interval));
+        return new((int)(count / interval), (long)(bytes / interval));
     }
     public (int count, long bytes) GetSendBytesPerSecond() => GetSpeed(SendBytesLogger);
     public (int count, long bytes) GetReceiveBytesPerSecond() => GetSpeed(ReceivedBytesLogger);
