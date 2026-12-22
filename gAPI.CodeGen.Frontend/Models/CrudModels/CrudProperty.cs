@@ -18,6 +18,7 @@ public class CrudProperty : ICrudProperty
     public CrudType CrudType { get; }
     public DtoProperty DtoProperty { get; }
     public string Name => DtoProperty.Name;
+    public string Title => DtoProperty.Title ?? Name;
     public int Index { get; }
     public bool IsReadOnly => DtoProperty.IsReadOnly;
     public bool IsForeignName => DtoProperty.IsForeignName;

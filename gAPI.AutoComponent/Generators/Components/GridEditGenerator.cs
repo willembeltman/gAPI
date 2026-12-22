@@ -91,7 +91,7 @@ else
             <div class=""grid-header"">File</div>" : "")}{string.Join("", properties.Select(p => $@"
             @if (HideColumnNames.Contains(""{p.Name}"") == false)
             {{
-                <div class=""grid-header"">{p.Name}</div>
+                <div class=""grid-header"">{PropertyLabel.InputText(p, p.Name)}</div>
             }}"))}
             <div class=""grid-header"">Actions</div>
         </div>
@@ -127,14 +127,16 @@ else
                     </div>" : "")}
                     {string.Join("\r\n                    ", properties.Select(p => GetPropertyCellMarkup(p)))}
                     <div class=""grid-cell"">
-                        @if (DataSource.CanSaveRow(item))
-                        {{
-                            <button type=""submit"" class=""btn btn-primary btn-sm"">Save</button>
-                        }}
-                        @if (DataSource.CanDeleteRow(item))
-                        {{
-                            <button type=""button"" class=""btn btn-outline-danger btn-sm ms-1"" @onclick=""() => DataSource.DeleteRowAsync(item)"">@(item.NewModelFlag ? ""Cancel"" : ""Delete"")</button>
-                        }}
+                        <div class=""d-flex flex-wrap gap-1 align-items-start"">
+                            @if (DataSource.CanSaveRow(item))
+                            {{
+                                <button type=""submit"" class=""btn btn-primary btn-sm"">Save</button>
+                            }}
+                            @if (DataSource.CanDeleteRow(item))
+                            {{
+                                <button type=""button"" class=""btn btn-outline-danger btn-sm"" @onclick=""() => DataSource.DeleteRowAsync(item)"">@(item.NewModelFlag ? ""Cancel"" : ""Delete"")</button>
+                            }}
+                        </div>
                         @if (item.StatusResponse?.Success == false)
                         {{
                             <div class=""text-danger"">@(item.StatusResponse.Error?.ToString() ?? ""Request failed"")</div>
@@ -154,16 +156,19 @@ else
 <style>
     .grid-container .grid-row {{
         gap: .5rem;
-        border-bottom: 1px solid #ddd;
+        border-bottom: 1px solid transparent;
+        background: linear-gradient(#ddd, #ddd) left bottom / calc(100% - .5rem) 1px no-repeat;
         padding: .5rem 0;
     }}
     .grid-container .grid-header {{
         font-weight: bold;
         min-width: 0;
+        overflow-wrap: anywhere;
     }}
     .grid-container .grid-cell {{
         min-width: 0;
-        padding: .25rem;
+        padding: .25rem 0;
+        overflow-wrap: anywhere;
     }}
 </style>
 
@@ -181,8 +186,10 @@ else
     [Parameter] public string NoItemsText {{ get; set; }} = ""No {CrudType.Name.ToMultiple()} to display."";
 
     private string[] HideColumnNames = [];
-    private readonly string[] ColumnNames = [{string.Join(", ", properties.Select(p => $@"""{p.Name}"""))}];
-    private string GridColumns => $""grid-template-columns: repeat({{ColumnNames.Count(name => !HideColumnNames.Contains(name)) + {(CrudType.HasIStorageFileDtoInterface ? 2 : 1)}}}, minmax(9rem, 1fr));"";
+    private readonly (string Name, string Width)[] Columns = [{string.Join(", ", properties.Select(p => $@"(""{p.Name}"", ""{GetColumnWidth(p)}"")"))}];
+    private string GridColumns => ""grid-template-columns: "" +
+        {(CrudType.HasIStorageFileDtoInterface ? @"""minmax(9rem, 12rem) "" + " : "")}string.Join("" "", Columns.Where(column => !HideColumnNames.Contains(column.Name)).Select(column => column.Width)) +
+        "" minmax(7rem, 10rem);"";
 
     [Parameter]
     public string? HideColumns {{ get; set; }}
@@ -207,6 +214,16 @@ else
 }}";
     }
 
+    private static string GetColumnWidth(ICrudProperty p)
+    {
+        if (p.ForeignKeyType != null && p.ForeignKeyNameProperty != null) return "minmax(13rem, 2fr)";
+        if (p.IsCheckbox) return $"clamp(2.75rem, {p.Title.Length + 1}ch, 5rem)";
+        if (p.IsNumber) return "minmax(6rem, 0.5fr)";
+        if (p.IsDateTime || p.IsDateTimeOffset) return "minmax(10rem, 0.75fr)";
+        if (p.IsEnum) return "minmax(8rem, 1fr)";
+        return "minmax(10rem, 1fr)";
+    }
+
     private string GetPropertyCellMarkup(ICrudProperty p)
     {
         var modelPrefix = "item.Model!";
@@ -220,7 +237,7 @@ else
             return $@"@if (HideColumnNames.Contains(""{p.Name}"") == false)
                     {{
                         <div class=""grid-cell"">
-                            <span class=""d-md-none fw-bold"">{p.Name}</span>
+                            <span class=""d-md-none fw-bold"">{PropertyLabel.InputText(p, p.Name)}</span>
                             <{(UseAutoComponents ? "Auto" : "")}{p.ForeignKeyType.Name}DropDown 
                                 {drop}
                                 @bind-ForeignName=""{modelPrefix}.{p.ForeignKeyNameProperty.Name}"" bindtype_ForeignName=""string?"" 
@@ -234,7 +251,7 @@ else
             return $@"@if (HideColumnNames.Contains(""{p.Name}"") == false)
                     {{
                         <div class=""grid-cell"">
-                            <span class=""d-md-none fw-bold"">{p.Name}</span>
+                            <span class=""d-md-none fw-bold"">{PropertyLabel.InputText(p, p.Name)}</span>
                             <InputSelect @bind-Value=""{modelPrefix}.{p.Name}"" bindtype_Value=""{p.TypeSimpleName}""
                                 class=""form-select"">
                                 @foreach (var value in Enum.GetValues(typeof({p.TypeDigger.FullName})).Cast<{p.TypeDigger.FullName}>())
@@ -252,7 +269,7 @@ else
             return $@"@if (!HideColumnNames.Contains(""{p.Name}""))
                     {{
                         <div class=""grid-cell"">
-                            <span class=""d-md-none fw-bold"">{p.Name}</span>
+                            <span class=""d-md-none fw-bold"">{PropertyLabel.InputText(p, p.Name)}</span>
                             <input type=""text"" 
                                 class=""form-control"" 
                                 value=""@({modelPrefix}.{p.Name})"" 
@@ -276,7 +293,7 @@ else
         return $@"@if (HideColumnNames.Contains(""{p.Name}"") == false)
                     {{
                         <div class=""grid-cell"">
-                            <span class=""d-md-none fw-bold"">{p.Name}</span>
+                            <span class=""d-md-none fw-bold"">{PropertyLabel.InputText(p, p.Name)}</span>
                             <{input} @bind-Value=""{modelPrefix}.{p.Name}"" bindtype_Value=""{p.TypeSimpleName}"" class=""{(p.IsCheckbox ? "form-check-input" : "form-control")}"" />
                         </div>
                     }}";

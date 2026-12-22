@@ -34,6 +34,7 @@ public class DtoProperty
     public PropertyInfo PropertyInfo { get; }
 
     public string Name { get; }
+    public string? Title => PropertyInfo.GetCustomAttribute<TitleAttribute>()?.Name;
     private Type RealResponseType { get; }
     public bool IsNullable { get; }
 

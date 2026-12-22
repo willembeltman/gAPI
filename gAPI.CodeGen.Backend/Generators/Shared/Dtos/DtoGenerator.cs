@@ -93,6 +93,14 @@ public class DtoGenerator : BaseGenerator
         {
             propertiesCode += $"[IsEntryPoint]\r\n";
         }
+        if (!string.IsNullOrWhiteSpace(Entity.Title))
+        {
+            propertiesCode += $"[Title({System.Text.Json.JsonSerializer.Serialize(Entity.Title)})]\r\n";
+        }
+        if (Entity.IsNavigationHidden)
+        {
+            propertiesCode += $"[IsNavigationHidden]\r\n";
+        }
         if (Entity.IsPageHidden)
         {
             propertiesCode += $"[IsPageHidden]\r\n";
@@ -127,11 +135,20 @@ public class DtoGenerator : BaseGenerator
                 var anyForeignNameProperty = foreignEntity.Properties.Any(a => a.IsName != null);
                 if (!anyForeignNameProperty) continue;
 
+                var relationTitle = property.Title ?? property.NavigationItemProperty.Title;
+                if (!string.IsNullOrWhiteSpace(relationTitle))
+                    propertiesCode += $"    [Title({System.Text.Json.JsonSerializer.Serialize(relationTitle)})]\r\n";
                 propertiesCode += $"    [IsForeignName(nameof({property.NavigationItemProperty.Name}))]\r\n";
                 propertiesCode += $"    public string? {property.Name}Name {{ get; set; }}\r\n";
 
                 continue;
             }
+
+            var fieldTitle = property.Title;
+            if (string.IsNullOrWhiteSpace(fieldTitle) && property.ForeignKeyProperty?.Title is { Length: > 0 } navigationTitle)
+                fieldTitle = navigationTitle + "-ID";
+            if (!string.IsNullOrWhiteSpace(fieldTitle))
+                propertiesCode += $"    [Title({System.Text.Json.JsonSerializer.Serialize(fieldTitle)})]\r\n";
 
             if (property.ForeignKeyProperty != null && property.ForeignKeyProperty.NavigationDbSet != null)
             {

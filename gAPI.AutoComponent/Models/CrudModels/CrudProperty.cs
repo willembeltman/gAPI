@@ -11,6 +11,7 @@ public class CrudProperty(CrudType parentType, TypeHelperProperty dtoProperty) :
     public CrudType CrudType { get; } = parentType;
     public TypeHelperProperty DtoProperty { get; } = dtoProperty;
     public string Name => DtoProperty.Name;
+    public string Title => string.IsNullOrWhiteSpace(DtoProperty.Title) ? Name : DtoProperty.Title;
     public bool IsReadOnly => DtoProperty.IsReadOnly;
     public bool IsForeignName => DtoProperty.IsForeignName;
     public bool IsStateManaged => DtoProperty.IsStateManaged;

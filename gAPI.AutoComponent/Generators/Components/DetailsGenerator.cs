@@ -1,3 +1,4 @@
+using gAPI.AutoComponent.Helpers;
 ﻿using gAPI.AutoComponent.Interfaces;
 using System.Linq;
 
@@ -72,7 +73,7 @@ else
         var nullSafe = p.PropertyType.IsNullable ? "?" : "";
         return $@"
     <div class=""mb-2"">
-        <strong>{p.Name}</strong>: @(DataSource.Model.{p.Name}{nullSafe}.ToString())
+        <strong>{PropertyLabel.Text(p)}</strong>: @(DataSource.Model.{p.Name}{nullSafe}.ToString())
     </div>";
     }
 

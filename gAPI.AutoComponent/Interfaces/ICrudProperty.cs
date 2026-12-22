@@ -4,6 +4,7 @@ public interface ICrudProperty
 {
     string TypeSimpleName { get; }
     string Name { get; }
+    string Title { get; }
     bool IsName { get; }
     bool IsNullable { get; }
     bool IsStateManaged { get; }

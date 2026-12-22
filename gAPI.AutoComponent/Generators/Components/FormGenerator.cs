@@ -166,7 +166,7 @@ else
     @if (HideColumnNames.Contains(""{p.Name}"") == false)
     {{
         <div class=""mb-3"">
-            <label for=""{id}"" class=""form-label"">{p.ForeignKeyType.Name}</label>
+            <label for=""{id}"" class=""form-label"">{PropertyLabel.InputText(p, p.ForeignKeyType.Name)}</label>
             <Auto{p.ForeignKeyType.Name}DropDown @{bindAttr}=""{modelPrefix}.{p.Name}"" {bindTypeAttr}=""{valueType}""
                 @bind-ForeignName=""{modelPrefix}.{p.ForeignKeyNameProperty.Name}"" bindtype_ForeignName=""string?""
                 DataSource=""{dsName}"" id=""{id}"" />
@@ -180,7 +180,7 @@ else
     @if (HideColumnNames.Contains(""{p.Name}"") == false)
     {{
         <div class=""mb-3"">
-            <label for=""{id}"" class=""form-label"">{p.Name}</label>
+            <label for=""{id}"" class=""form-label"">{PropertyLabel.Text(p)}</label>
             <InputNumber @bind-Value=""{modelPrefix}.{p.Name}"" bindtype_Value=""{p.TypeSimpleName}""
                 id=""{id}"" class=""form-control"" />
         </div>
@@ -193,7 +193,7 @@ else
     @if (!HideColumnNames.Contains(""{p.Name}""))
     {{
         <div class=""mb-3"">
-            <label for=""{id}"" class=""form-label"">{p.Name}</label>
+            <label for=""{id}"" class=""form-label"">{PropertyLabel.Text(p)}</label>
             <input type=""text"" 
                    id=""{id}"" 
                    class=""form-control"" 
@@ -215,7 +215,7 @@ else
     @if (HideColumnNames.Contains(""{p.Name}"") == false)
     {{
         <div class=""mb-3"">
-            <label for=""{id}"" class=""form-label"">{p.Name}</label>
+            <label for=""{id}"" class=""form-label"">{PropertyLabel.Text(p)}</label>
             <InputDate @bind-Value=""{modelPrefix}.{p.Name}"" bindtype_Value=""{p.TypeSimpleName}""
                 id=""{id}"" class=""form-control"" />
         </div>
@@ -228,7 +228,7 @@ else
     @if (HideColumnNames.Contains(""{p.Name}"") == false)
     {{
         <div class=""mb-3"">
-            <label for=""{id}"" class=""form-label"">{p.Name}</label>
+            <label for=""{id}"" class=""form-label"">{PropertyLabel.Text(p)}</label>
             <InputCheckbox @bind-Value=""{modelPrefix}.{p.Name}"" bindtype_Value=""{p.TypeSimpleName}""
                 id=""{id}"" class=""form-check-input"" />
         </div>
@@ -241,7 +241,7 @@ else
     @if (HideColumnNames.Contains(""{p.Name}"") == false)
     {{
         <div class=""mb-3"">
-            <label for=""{id}"" class=""form-label"">{p.Name}</label>
+            <label for=""{id}"" class=""form-label"">{PropertyLabel.Text(p)}</label>
             <InputSelect @bind-Value=""{modelPrefix}.{p.Name}"" bindtype_Value=""{p.TypeSimpleName}""
                 id=""{id}"" class=""form-select"">
                 @foreach (var value in Enum.GetValues(typeof({p.TypeDigger.FullName})).Cast<{p.TypeDigger.FullName}>())
@@ -258,7 +258,7 @@ else
     @if (HideColumnNames.Contains(""{p.Name}"") == false)
     {{
         <div class=""mb-3"">
-            <label for=""{id}"" class=""form-label"">{p.Name}</label>
+            <label for=""{id}"" class=""form-label"">{PropertyLabel.Text(p)}</label>
             <InputText @bind-Value=""{modelPrefix}.{p.Name}"" bindtype_Value=""{p.TypeSimpleName}""
                 id=""{id}"" class=""form-control"" />
         </div>
@@ -270,7 +270,7 @@ else
         //@if (!HideColumnNames.Contains(""{p.Name}""))
         //{{
         //    <div class=""mb-3"">
-        //        <label for=""{id}"" class=""form-label"">{p.Name}</label>
+        //        <label for=""{id}"" class=""form-label"">{PropertyLabel.Text(p)}</label>
         //        <input type=""date"" 
         //               id=""{id}"" 
         //               class=""form-control"" 

@@ -42,9 +42,11 @@ public class CrudType : ICrudType
     public bool HasIReadonlyStorageFileDtoInterface { get; }
     public HasLink[] HasLinks { get; }
     public bool IsHidden { get; }
+    public bool IsNavigationHidden => ResponseType.GetCustomAttribute<IsNavigationHiddenAttribute>() != null;
     public bool IsPageHidden => ResponseType.GetCustomAttribute<IsPageHiddenAttribute>() != null;
 
     public string Name => Dto.Name!;
+    public string? Title => ResponseType.GetCustomAttribute<TitleAttribute>()?.Name;
     public string Namespace => Dto.Namespace!;
     public string? FullName => Dto.FullName;
 

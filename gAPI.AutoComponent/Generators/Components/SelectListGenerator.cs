@@ -101,7 +101,7 @@ else
                     {{
                         <th>
                             <a @onclick=""OrderBy{p.Name}Clicked"" style=""cursor:pointer;"">
-                                {p.Name}
+                                {PropertyLabel.Text(p)}
                                 @if (DataSource.OrderByColumn == ""{p.Name} asc"") {{ <span>▲</span> }}
                                 else if (DataSource.OrderByColumn == ""{p.Name} desc"") {{ <span>▼</span> }}
                             </a>
@@ -165,11 +165,11 @@ else
                 {{
                     @if ({p.Name}__Selected)
                     {{
-                        <option value=""{p.Name}"" selected>{p.Name}</option>
+                        <option value=""{p.Name}"" selected>{PropertyLabel.Text(p)}</option>
                     }}
                     else
                     {{
-                        <option value=""{p.Name}"">{p.Name}</option>
+                        <option value=""{p.Name}"">{PropertyLabel.Text(p)}</option>
                     }}
                 }}"))}
             </select>
