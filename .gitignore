@@ -92,3 +92,5 @@ StorageService.Api/Files/
 
 Storage.Api/Database/**
 Storage.Api/Files/**
+# Local SQLite example storage
+/Example/gAPI.Example.Storage/storage.db*

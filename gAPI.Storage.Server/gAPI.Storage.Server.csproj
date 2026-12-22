@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<TargetFramework>net11.0</TargetFramework>
@@ -12,14 +12,8 @@
 		<PackageId>gAPI.Storage.Server</PackageId>
 
 		<!-- Metadata voor NuGet functionaliteit -->
-		<Title>gAPI.Storage.Server – Zero-config embedded file &amp; database server for ASP.NET Core</Title>
-		<Description>
-			gAPI.Storage.Server turns any ASP.NET Core WebAPI into a fully working file and database server with zero configuration.
-			When referenced, it automatically provisions a local /Files and /Database folder inside your project and exposes them through secure HTTP endpoints.
-
-			Designed for ultra-fast prototyping, microservices and serverless-style deployments.
-			Perfect for deploying small but powerful storage services on free Azure App Service plans.
-		</Description>
+		<Title>gAPI.Storage.Server – EF Core-backed file storage server for ASP.NET Core</Title>
+		<Description>Database-backed binary file storage and authenticated download URLs using Entity Framework Core.</Description>
 		<PackageTags>storage;fileserver;database;embedded;aspnetcore;webapi;azure;serverless;microservice;rpc;gapi</PackageTags>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 
@@ -68,7 +62,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\gAPI.Core.Server\gAPI.Core.Server.csproj" />
-		<ProjectReference Include="..\gAPI.EntityFrameworkDisk\gAPI.EntityFrameworkDisk.csproj" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.1" />
 		<ProjectReference Include="..\gAPI.Storage.Core\gAPI.Storage.Core.csproj" />
 	</ItemGroup>
 
