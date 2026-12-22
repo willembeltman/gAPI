@@ -21,6 +21,13 @@ Server-side authentication and session infrastructure, including:
 - Database-backed and no-database authentication
 - Authentication state mapping
 
+
+#### AutoAuth lookup caching
+
+AutoAuth reuses the database IDs connecting a user, IP, session, token and route for five minutes in a bounded, per-server cache. Every request is still recorded individually; the analytics schema and request counts are unchanged. Cache misses for the same key are serialized. User records and IP lockout information are always read from the database, and custom authorization checks and state mapping still execute normally.
+
+Token lookup caching is optional: set `AuthenticationTokenCacheSeconds` (0 by default, maximum 30) in server configuration or pass `authenticationTokenCacheSeconds` to `AddAutoAuthServer`. When enabled, a token deleted directly in the database may remain usable for at most the configured interval on each server. Token expiration and rotation thresholds are still checked, invalid credentials are not cached, and user lockout remains live. Leave it at zero if token revocation must be immediate across servers.
+
 ### Fabric
 
 Server-side components for communication between gAPI hosts and clients.

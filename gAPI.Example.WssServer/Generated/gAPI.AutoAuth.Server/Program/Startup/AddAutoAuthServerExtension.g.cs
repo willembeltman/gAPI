@@ -39,7 +39,8 @@ public static class AddAutoAuthServerExtension
             serverConfig.ForgetPasswordMaxAttempt, 
             serverConfig.ForgetPasswordMaxAttemptTimeout, 
             serverConfig.ChangePasswordMaxAttempt, 
-            serverConfig.ChangePasswordMaxAttemptTimeout);
+            serverConfig.ChangePasswordMaxAttemptTimeout,
+            authenticationTokenCacheSeconds: serverConfig.AuthenticationTokenCacheSeconds);
     }
 
     public static IServiceCollection AddAutoAuthServer(
@@ -55,7 +56,8 @@ public static class AddAutoAuthServerExtension
         int changePasswordMaxAttempt = 5,
         long changePasswordMaxAttemptTimeout = 24,
         double shortHoursAgo = -1,
-        double longHoursAgo = -72)
+        double longHoursAgo = -72,
+        int authenticationTokenCacheSeconds = 0)
     {
         services.AddSingleton(new gAPI.Core.Server.Authentication.AuthenticationOptions(true)); // TODO
 
@@ -83,13 +85,15 @@ public static class AddAutoAuthServerExtension
                     changePasswordMaxAttempt,
                     changePasswordMaxAttemptTimeout));
 
+            services.AddSingleton(_ => new gAPI.Core.Server.Authentication.AuthenticationLookupCache<gAPI.Core.Server.Entities.AuthUser>(authenticationTokenCacheSeconds));
             services.AddScoped<IAuthenticationStateFactory<gAPI.Core.Server.Entities.AuthUser>>(sp => 
                 new AuthenticationStateFactory<gAPI.Core.Server.Entities.AuthUser>(
                     sp.GetRequiredService<IDbContextFactory<gAPI.Core.Server.Entities.AuthenticationDbContext<gAPI.Core.Server.Entities.AuthUser>>>(),
                     sp.GetRequiredService<TimeProvider>(),
                     shortHoursAgo,
                     longHoursAgo,
-                    useMemoryDatabase));
+                    useMemoryDatabase,
+                    sp.GetRequiredService<gAPI.Core.Server.Authentication.AuthenticationLookupCache<gAPI.Core.Server.Entities.AuthUser>>()));
 
             services.AddScoped<gAPI.Core.Server.Authentication.IUserTokenFactory<gAPI.Core.Server.Entities.AuthUser>, UserTokenFactory<gAPI.Core.Server.Entities.AuthUser>>();
             services.AddScoped<gAPI.Core.Interfaces.IAccountServiceApi, gAPI.Core.Server.Authentication.AccountServiceApi<gAPI.Core.Server.Entities.AuthUser, gAPI.Core.Dtos.AuthStateDto>>();

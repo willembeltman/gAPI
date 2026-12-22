@@ -11,8 +11,13 @@ public class UserIpSessionTokenRouteRequest
     public UserIpSessionTokenRouteRequest(
         UserIpSessionTokenRoute userIpSessionCompanyTokenRoute,
         DateTimeOffset date)
+        : this(userIpSessionCompanyTokenRoute.Id, date)
     {
-        UserIpSessionTokenRouteId = userIpSessionCompanyTokenRoute.Id;
+    }
+
+    public UserIpSessionTokenRouteRequest(long routeId, DateTimeOffset date)
+    {
+        UserIpSessionTokenRouteId = routeId;
         Year = Convert.ToInt16(date.Year);
         Month = Convert.ToByte(date.Month);
         Day = Convert.ToByte(date.Day);

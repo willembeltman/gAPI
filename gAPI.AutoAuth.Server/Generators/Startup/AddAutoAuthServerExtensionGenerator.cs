@@ -126,7 +126,8 @@ public static class {Name}
             serverConfig.ForgetPasswordMaxAttempt, 
             serverConfig.ForgetPasswordMaxAttemptTimeout, 
             serverConfig.ChangePasswordMaxAttempt, 
-            serverConfig.ChangePasswordMaxAttemptTimeout);
+            serverConfig.ChangePasswordMaxAttemptTimeout,
+            authenticationTokenCacheSeconds: serverConfig.AuthenticationTokenCacheSeconds);
     }}
 
     public static IServiceCollection AddAutoAuthServer(
@@ -142,7 +143,8 @@ public static class {Name}
         int changePasswordMaxAttempt = 5,
         long changePasswordMaxAttemptTimeout = 24,
         double shortHoursAgo = -1,
-        double longHoursAgo = -72)
+        double longHoursAgo = -72,
+        int authenticationTokenCacheSeconds = 0)
     {{
         services.AddSingleton(new {AuthenticationOptions.FullName}(true)); // TODO
 
@@ -170,13 +172,15 @@ public static class {Name}
                     changePasswordMaxAttempt,
                     changePasswordMaxAttemptTimeout));
 
+            services.AddSingleton(_ => new gAPI.Core.Server.Authentication.AuthenticationLookupCache<{User.FullName}>(authenticationTokenCacheSeconds));
             services.AddScoped<{IAuthenticationStateFactoryT}<{User.FullName}>>(sp => 
                 new {AuthenticationStateFactoryT}<{User.FullName}>(
                     sp.GetRequiredService<IDbContextFactory<{AuthenticationDbContextT.FullName}<{User.FullName}>>>(),
                     sp.GetRequiredService<TimeProvider>(),
                     shortHoursAgo,
                     longHoursAgo,
-                    useMemoryDatabase));
+                    useMemoryDatabase,
+                    sp.GetRequiredService<gAPI.Core.Server.Authentication.AuthenticationLookupCache<{User.FullName}>>()));
 
             services.AddScoped<{IUserTokenFactoryT.FullName}<{User.FullName}>, {UserTokenFactoryT}<{User.FullName}>>();
             services.AddScoped<{IAccountService.FullName}, {AccountServiceApiT.FullName}<{User.FullName}, {State.FullName}>>();
