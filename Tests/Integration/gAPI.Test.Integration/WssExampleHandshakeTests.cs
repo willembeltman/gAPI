@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.AspNetCore.Http;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
@@ -84,6 +85,25 @@ public sealed class WssExampleHandshakeTests(AutoBusFabricFixture fixture)
                 await api.SendNullableGuidToClient(value, ct);
                 Assert.Equal(value, await hub.ReceivedGuids.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(8), ct));
             }
+        });
+
+    [Fact]
+    public Task FormFile_RoundTripsOverFabric()
+        => RunWithClientAsync(async (api, _, _, ct) =>
+        {
+            var bytes = new byte[7 * 1024 * 1024];
+            new Random(42).NextBytes(bytes);
+            using var source = new MemoryStream(bytes);
+            var file = new FormFile(source, 0, bytes.Length, "file", "large.bin")
+            {
+                Headers = new HeaderDictionary(),
+                ContentType = "application/octet-stream"
+            };
+            file.Headers["X-Form-Test"] = "metadata";
+            Assert.Equal(bytes, await api.EchoFormFile("upload", file, [1, 2, 3], ct));
+            Assert.Equal(bytes.LongLength, await api.NullableFormFileLength(file, ct));
+            Assert.Null(await api.NullableFormFileLength(null, ct));
+            await api.SendFormFile(file, ct);
         });
 
     private sealed class TestHub : IWssHub

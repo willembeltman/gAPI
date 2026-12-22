@@ -24,6 +24,10 @@ It uses bounded blocks rather than buffering the whole stream.
 Top-level non-null `byte[]`, `ReadOnlyMemory<byte>` and binary enumerable items
 use a versioned chunk format; upgrade receivers before calling those methods
 with a new client. Existing clients can still use the original method format.
+Direct `IFormFile` and nullable `IFormFile?` parameters of Task-returning or
+async-enumerable methods also use bounded chunks, preserving file metadata.
+The same item limit applies to file content. New clients use an independently
+versioned form-file route; updated receivers still understand the older formats.
 Fire-and-forget methods and binary fields inside DTOs are not chunked. The usual bus timeout and cancellation
 apply during transfer. With AutoAPI, an endpoint can return the bus stream
 directly; the input side channel stays open until the returned stream is closed.

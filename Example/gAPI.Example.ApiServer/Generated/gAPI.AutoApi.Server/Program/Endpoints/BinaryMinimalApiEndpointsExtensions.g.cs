@@ -25,6 +25,7 @@ public static class BinaryMinimalApiEndpointsExtensions
     {
         app.MapBinaryMinimalApiEchoBytes();
         app.MapBinaryMinimalApiEchoForm();
+        app.MapBinaryMinimalApiCountFormFiles();
         app.MapBinaryMinimalApiCountStream();
         app.MapBinaryMinimalApiCountTaggedStream();
         app.MapBinaryMinimalApiOpenDownload();
@@ -79,6 +80,33 @@ public static class BinaryMinimalApiEndpointsExtensions
                 return Results.Bytes(response.ToArray(), global::gAPI.Core.Helpers.HttpBinaryBody.MediaType);
             return Results.Ok(new BaseResponseT<ReadOnlyMemory<byte>>() { Success = true, Response = response });
         })
+        .WithMetadata(new global::gAPI.Core.Server.Http.AutoApiFileUploadAttribute(1))
+        .AllowAnonymous()
+        .DisableAntiforgery();
+        return app;
+    }
+    public static IEndpointRouteBuilder MapBinaryMinimalApiCountFormFiles(this IEndpointRouteBuilder app)
+    {
+        app.MapPost("/binaryminimalapi/countformfiles", async (
+            [FromForm] string tag, 
+            [FromForm] IFormFile value, 
+            [FromForm] IFormFile? optional, 
+            CancellationToken ct, 
+            [FromHeader(Name = "X-SessionId")] string ___sessionId, 
+            [FromHeader(Name = "X-StateData")] string? ___stateData, 
+            [FromServices] IServerAuthenticationService ___authentication, 
+            HttpContext ___httpContext, 
+            [FromServices] TimeProvider ___dateTime, 
+            [FromServices] IHostEnvironment ___hostEnvironment, 
+            [FromServices] IBinaryMinimalApi binaryMinimalApi) =>
+        {
+            var initializeResult = await Initialize(___sessionId, ___stateData, ___authentication, ___httpContext, ct);
+            if (initializeResult.Forbidden == true) return Results.Forbid();
+            var response = await binaryMinimalApi.CountFormFiles(tag, value, optional, ct);
+            await SetupResponse(___authentication, ___hostEnvironment, ___httpContext, ___dateTime, ct);
+            return Results.Ok(new BaseResponseT<long>() { Success = true, Response = response });
+        })
+        .WithMetadata(new global::gAPI.Core.Server.Http.AutoApiFileUploadAttribute(2))
         .AllowAnonymous()
         .DisableAntiforgery();
         return app;

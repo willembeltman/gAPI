@@ -2,9 +2,12 @@ extern alias AutoApiExample;
 
 using System.Runtime.CompilerServices;
 using gAPI.Core.Client.Config;
+using gAPI.Core.Client.Interfaces;
 using gAPI.Core.Interfaces;
 using gAPI.Example.Shared.ApiPublic;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Http;
+using System.Net;
 using Xunit;
 using ApiClientSetup = AutoApiExample::gAPI.Generated.AutoApiSseClientExtension;
 using AuthClientSetup = AutoApiExample::gAPI.Generated.AddAutoAuthClientExtension;
@@ -141,6 +144,59 @@ public sealed class AutoApiStreamingTests(AutoBusFabricFixture fixture)
             }
         });
 
+    [Fact]
+    public Task LargeMultipartFiles_PreserveFieldsAndLimits()
+        => RunWithServicesAsync(async (services, ct) =>
+        {
+            const int itemLimit = gAPI.Core.Helpers.BinaryPayloadChunks.DefaultMaxItemBytes;
+            const int largeFileSize = 32 * 1024 * 1024;
+            (string Route, Func<string, IFormFile, IFormFile?, CancellationToken, Task<long>> Call)[] calls =
+            [
+                ("binarycontrollerapi", services.GetRequiredService<IBinaryControllerApi>().CountFormFiles),
+                ("binaryminimalapi", services.GetRequiredService<IBinaryMinimalApi>().CountFormFiles)
+            ];
+            using var large = new MemoryStream(new byte[largeFileSize], writable: false);
+            using var secondary = new MemoryStream(new byte[largeFileSize], writable: false);
+            var oversized = new byte[itemLimit + 1];
+            var authenticated = services.GetRequiredService<IClientAuthenticatedHttpClient>();
+            using var http = new HttpClient { BaseAddress = authenticated.BaseUri };
+            foreach (var (route, call) in calls)
+            {
+                // Both the native large file and optional metadata must reach the implementation.
+                // A 32 MiB file exceeds Kestrel's default size limit (30,000,000 bytes).
+                // FormFile creates and disposes its own bounded view of the underlying stream.
+                Assert.Equal(largeFileSize, await call("multipart", File(large, largeFileSize), null, ct));
+                Assert.Equal(2L * largeFileSize,
+                    await call("multipart", File(large, largeFileSize), File(secondary, largeFileSize), ct));
+
+                // Bypass the generated client's guard to exercise actual server-side rejection.
+                using (var request = new HttpRequestMessage(HttpMethod.Post, $"/{route}/countformfiles"))
+                {
+                    request.Headers.Add("X-SessionId", authenticated.SessionId.Value);
+                    var content = new MultipartFormDataContent();
+                    request.Content = content;
+                    content.Add(new StringContent("multipart"), "tag");
+                    var fileContent = new ByteArrayContent(oversized);
+                    fileContent.Headers.ContentType = new("application/octet-stream");
+                    content.Add(fileContent, "value", "sample.bin");
+                    using var response = await http.SendAsync(request, ct);
+                    Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+                }
+
+                // Rejected before opening/reading the file on the generated client.
+                using var empty = new MemoryStream();
+                await Assert.ThrowsAsync<InvalidDataException>(() =>
+                    call("multipart", File(empty, itemLimit + 1), null, ct));
+                Assert.Equal(largeFileSize, await call("multipart", File(large, largeFileSize), null, ct));
+            }
+
+            static IFormFile File(Stream input, long size) => new Microsoft.AspNetCore.Http.FormFile(input, 0, size, "client-name", "sample.bin")
+            {
+                Headers = new HeaderDictionary(),
+                ContentType = "application/octet-stream"
+            };
+        }, gAPI.Core.Helpers.BinaryPayloadChunks.DefaultMaxItemBytes);
+
     private async Task VerifyWorkerStreamRelayAsync(IServiceProvider services, CancellationToken ct)
     {
         await fixture.GetWssServerAsync(ct);
@@ -200,12 +256,12 @@ public sealed class AutoApiStreamingTests(AutoBusFabricFixture fixture)
     private Task RunWithClientAsync(Func<IApiApi, CancellationToken, Task> test) =>
         RunWithServicesAsync((services, ct) => test(services.GetRequiredService<IApiApi>(), ct));
 
-    private async Task RunWithServicesAsync(Func<IServiceProvider, CancellationToken, Task> test)
+    private async Task RunWithServicesAsync(Func<IServiceProvider, CancellationToken, Task> test, int maxItemBytes = 2 * 1024 * 1024)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var ct = timeout.Token;
         var endpoint = await fixture.GetApiServerAsync(ct);
-        var config = new ClientConfig(endpoint.GetLeftPart(UriPartial.Authority), null) { MaxBinaryItemBytes = 2 * 1024 * 1024 };
+        var config = new ClientConfig(endpoint.GetLeftPart(UriPartial.Authority), null) { MaxBinaryItemBytes = maxItemBytes };
         var services = new ServiceCollection().AddLogging();
         ApiClientSetup.AddAutoApiClient(services, config);
         AuthClientSetup.AddAutoAuthClient(services, config);

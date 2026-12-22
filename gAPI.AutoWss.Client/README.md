@@ -521,3 +521,7 @@ Keep a `Stream` or `IAsyncEnumerable<T>` at the argument or result level, not in
 - `Stream` arguments and `Task<Stream>` results: the transport transfers data in bounded blocks. Use asynchronous reads and dispose a received stream with `await using`, including when stopping early. The upload source remains owned by the caller; a returned server source is disposed by the server's send loop. The download call starts on the first read.
 - `MaxPackageSize` remains the transport package limit; use compatible package settings on both endpoints. `MaxBinaryItemBytes` is separate and defaults to 64 MiB per assembled item. It can be set on the client and server or in their configuration. It does not cap the total size of a `Stream`. `BinaryStreamChunkBytes` tunes the block size for streams (511 KiB by default); blocks are still clamped below the package limit.
 - Fire-and-forget methods, server-to-client hub callbacks, nested DTO values, and other gAPI transports do not use this new large-payload path.
+
+## Large form file uploads
+
+Direct IFormFile and nullable IFormFile arguments on Task, Task<T> and async-enumerable RPCs use bounded streaming packets. The existing MaxBinaryItemBytes setting limits each file (64 MiB by default); MaxPackageSize remains the transport frame limit. Fire-and-forget methods still use inline packets: use Task for large uploads. Older inline and binary-v1 routes remain readable by the server.

@@ -157,7 +157,8 @@ public class {Name} : {WssServerConnection}
         {
             return $@"
                     case ""{method}"":{(HasScalarBinaryArgs(method) && !method.ResponseType.IsVoid ? $@"
-                    case ""{method}$binary-v1"":" : "")}{(method.IsAuthorized ? $@"
+                    case ""{method}$binary-v1"":" : "")}{(method.Arguments.Any(arg => arg.IsIFormFile) && !method.ResponseType.IsVoid ? $@"
+                    case ""{method}$formfile-v1"":" : "")}{(method.IsAuthorized ? $@"
                         if (___authenticationService.Result.Authenticated)" : "")}{(method.IsNotAuthorized ? $@"
                         if (___authenticationService.Result.Authenticated == false)" : "")}
                         {{
@@ -166,7 +167,7 @@ public class {Name} : {WssServerConnection}
                                     .Select((arg, index) => (arg, index))
                                     .Where(a => a.arg.ParameterType.IsCancellationToken == false)
                                     .Select(a => $@"
-                                {PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions, functionNames)},"))}
+                                {(a.arg.IsIFormFile ? GenerateInlineFormFileRead(a.arg) : PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions, functionNames))},"))}
                                 ___ct);
                         }}{(method.IsAuthorized ? $@"
                         else
@@ -201,7 +202,8 @@ public class {Name} : {WssServerConnection}
         {
             return $@"
                     case ""{method}"":{(HasScalarBinaryArgs(method) && !method.ResponseType.IsVoid ? $@"
-                    case ""{method}$binary-v1"":" : "")}{(method.IsAuthorized ? $@"
+                    case ""{method}$binary-v1"":" : "")}{(method.Arguments.Any(arg => arg.IsIFormFile) && !method.ResponseType.IsVoid ? $@"
+                    case ""{method}$formfile-v1"":" : "")}{(method.IsAuthorized ? $@"
                         if (___authenticationService.Result.Authenticated)" : "")}{(method.IsNotAuthorized ? $@"
                         if (___authenticationService.Result.Authenticated == false)" : "")}
                         {{{GenerateDispatchArguments(method, "___sendRequest.Routing", ref functions, functionNames)}
@@ -239,7 +241,8 @@ public class {Name} : {WssServerConnection}
                 switch (___invokeRequest.Routing.MethodId.Value)
                 {{{(string.Join("", @interface.Methods.Where(a => a.ResponseType.IsIAsyncEnumerable || a.ResponseType.IsTaskT).Select(method => $@"
                     case ""{method}"":{(HasScalarBinaryArgs(method) && !method.ResponseType.IsVoid ? $@"
-                    case ""{method}$binary-v1"":" : "")}{(method.IsAuthorized ? $@"
+                    case ""{method}$binary-v1"":" : "")}{(method.Arguments.Any(arg => arg.IsIFormFile) && !method.ResponseType.IsVoid ? $@"
+                    case ""{method}$formfile-v1"":" : "")}{(method.IsAuthorized ? $@"
                         if (___authenticationService.Result.Authenticated)" : "")}{(method.IsNotAuthorized ? $@"
                         if (___authenticationService.Result.Authenticated == false)" : "")}
                         {{{GenerateDispatchArguments(method, "___invokeRequest.Routing", ref functions, functionNames)}
@@ -397,8 +400,12 @@ public class {Name} : {WssServerConnection}
     {
         var code = "";
         var binaryReads = "";
-        if (HasScalarBinaryArgs(method))
-            code += $"\n                            var ___largeBinary = {routing}.MethodId.Value == \"{method}$binary-v1\";";
+        var hasFiles = method.Arguments.Any(arg => arg.IsIFormFile);
+        var hasBinary = HasScalarBinaryArgs(method);
+        if (hasFiles)
+            code += $"\n                            var ___chunkedFormFiles = {routing}.MethodId.Value == \"{method}$formfile-v1\";";
+        if (hasBinary)
+            code += $"\n                            var ___largeBinary = {routing}.MethodId.Value == \"{method}$binary-v1\"{(hasFiles ? " || ___chunkedFormFiles" : "")};";
 
         foreach (var (arg, index) in method.Arguments.Select((arg, index) => (arg, index)))
         {
@@ -410,7 +417,19 @@ public class {Name} : {WssServerConnection}
                 continue;
             }
 
-            var inline = PropertyHelper.GenerateSpanReadCode(arg.ParameterType.Type, false, ref functions, functionNames);
+            var inline = arg.IsIFormFile ? GenerateInlineFormFileRead(arg) : PropertyHelper.GenerateSpanReadCode(arg.ParameterType.Type, false, ref functions, functionNames);
+            if (arg.IsIFormFile)
+            {
+                code += $"\n                            {arg.ParameterType} ___arg{index} = ___chunkedFormFiles ? default! : {inline};";
+                binaryReads += $@"
+                            if (___chunkedFormFiles)
+                                ___arg{index} = (await global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Decode(
+                                    RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>({routing}, {index},
+                                        global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts),
+                                    ___maxBufferSize, ___maxBinaryItemBytes, ___timeoutCts.Token)){(arg.IsNullable ? "" : " ?? throw new global::System.IO.InvalidDataException(\"Required form file is missing.\")")};";
+                continue;
+            }
+
             if (!IsBinaryItem(arg.ParameterType))
             {
                 code += $"\n                            {arg.ParameterType} ___arg{index} = {inline};";
@@ -428,6 +447,9 @@ public class {Name} : {WssServerConnection}
 
         return code + binaryReads;
     }
+
+    private static string GenerateInlineFormFileRead(InterfaceMethodArgument arg) =>
+        $"global::gAPI.Core.Server.Serializers.FormFileLegacySerializer.Read(___span, ref ___offset, ___maxBufferSize, {(arg.IsNullable ? "true" : "false")}){(arg.IsNullable ? "" : "!")}";
 
     private static string DispatchArgumentList(InterfaceMethod method) =>
         string.Concat(method.Arguments.Select((arg, index) =>

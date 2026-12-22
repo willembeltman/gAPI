@@ -51,6 +51,30 @@ public class BinaryMinimalApi(
         return await global::gAPI.Core.Client.Http.AutoApiBinary.ReadBytesAsync(___response, clientAuthenticationService.MaxBinaryItemBytes, ct);
     }
 
+    public async Task<long> CountFormFiles(
+        string tag,
+        IFormFile value,
+        IFormFile? optional,
+        CancellationToken ct)
+    {
+        using var ___content = new MultipartFormDataContent();
+        StringSerializer.WriteString(___content, "tag", tag);
+        if (value != null && (value.Length < 0 || value.Length > clientAuthenticationService.MaxBinaryItemBytes))
+            throw new global::System.IO.InvalidDataException("The form file is larger than the configured item limit.");
+        IFormFileSerializer.Write(___content, "value", value);
+        if (optional != null && (optional.Length < 0 || optional.Length > clientAuthenticationService.MaxBinaryItemBytes))
+            throw new global::System.IO.InvalidDataException("The form file is larger than the configured item limit.");
+        if (optional != null)
+            IFormFileSerializer.Write(___content, "optional", optional);
+
+        using var ___response = await clientAuthenticationService.PostAsync("/BinaryMinimalApi/CountFormFiles", ___content, ct);
+        ___response.EnsureSuccessStatusCode();
+
+        var ___responseData = await ___response.Content.ReadFromJsonAsync<BaseResponseT<long>>(ct)
+            ?? throw new Exception("Could not cast response data");
+        return ___responseData.Response!;
+    }
+
     public async Task<long> CountStream(
         Stream input,
         CancellationToken ct)

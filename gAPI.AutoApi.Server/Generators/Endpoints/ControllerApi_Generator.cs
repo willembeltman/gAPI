@@ -113,6 +113,8 @@ public class {Name}(
 
 
             var raw = BinaryHttpContract.RawInput(method);
+            var formFileCount = BinaryHttpContract.FormFileCount(method, raw);
+            var formFileAttribute = formFileCount == 0 ? "" : $"\r\n    [global::gAPI.Core.Server.Http.AutoApiFileUpload({formFileCount})]";
             var streamArgs = method.Arguments.Where(a => BinaryHttpContract.IsInputStream(a, raw)).ToArray();
             var streamResponse = method.ResponseType.IsIAsyncEnumerable;
             var streamParameters = streamArgs.Length == 0 ? "" : @",
@@ -182,14 +184,14 @@ public class {Name}(
             var needsAsyncStreamAction = method.Arguments.Any(arg => BinaryHttpContract.IsBinaryForm(method, arg));
             if (streamResponse)
                 return $@"
-    {methodAttribute}{authAttribute}
+    {methodAttribute}{authAttribute}{formFileAttribute}
     public {(needsAsyncStreamAction ? "async Task<IActionResult>" : "IActionResult")} {method.Name}({methodArguments}{streamParameters})
     {{
         if (!ModelState.IsValid) return BadRequest(ModelState);{openStreams}
         return new JsonResult({BinaryHttpContract.StreamOutput(method, $"{Service.Name.ToCamelCase()}.{method.Name}({methodCallArguments})", "Request", "HttpContext.RequestAborted")});
     }}";
             return $@"
-    {methodAttribute}{authAttribute}
+    {methodAttribute}{authAttribute}{formFileAttribute}
     public async Task<ActionResult<{responseType}>> {method.Name}({methodArguments}{streamParameters})
     {{
         if (!ModelState.IsValid) return BadRequest(ModelState);{openStreams}{(

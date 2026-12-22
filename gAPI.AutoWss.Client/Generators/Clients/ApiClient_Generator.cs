@@ -143,7 +143,7 @@ public sealed class {Name}(
             ___timeOut ??= TimeSpan.FromSeconds({method.Timeout});{(ct == null ? $@"
             using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value);" : $@"
             using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value, {ct.Name});")}
-            var ___ct = ___timeoutCts.Token;
+            var ___ct = ___timeoutCts.Token;{GenerateVoidFormFileChecks(method)}
 
             await ___clientConnection.WaitForConnectionAsync(___ct);
 
@@ -152,7 +152,7 @@ public sealed class {Name}(
                 ___clientConnection.FabricConnectionId,
                 {RequestId}.New(),
                 ___ServiceId,
-                new({(ScalarBinaryFlag(method) == "false" ? $@"""{method}""" : $@"___largeBinary ? ""{method}$binary-v1"" : ""{method}""")}),
+                new({(ScalarBinaryFlag(method) == "false" ? $@"""{method}""" : $@"___largeBinary ? ""{method}{PackedRouteSuffix(method)}"" : ""{method}""")}),
                 {(method.IsAuthorized ? "true" : "false")},
                 {(method.IsNotAuthorized ? "true" : "false")},
                 ___timeOut.Value,
@@ -215,7 +215,7 @@ public sealed class {Name}(
             ___clientConnection.FabricConnectionId,
             {RequestId}.New(),
             ___ServiceId,
-            new({(ScalarBinaryFlag(method) == "false" ? $@"""{method}""" : $@"___largeBinary ? ""{method}$binary-v1"" : ""{method}""")}),
+            new({(ScalarBinaryFlag(method) == "false" ? $@"""{method}""" : $@"___largeBinary ? ""{method}{PackedRouteSuffix(method)}"" : ""{method}""")}),
             {(method.IsAuthorized ? "true" : "false")},
             {(method.IsNotAuthorized ? "true" : "false")},
             ___timeOut.Value,
@@ -273,7 +273,7 @@ public sealed class {Name}(
             ___clientConnection.FabricConnectionId,
             {RequestId}.New(),
             ___ServiceId,
-            new({(ScalarBinaryFlag(method) == "false" ? $@"""{method}""" : $@"___largeBinary ? ""{method}$binary-v1"" : ""{method}""")}),
+            new({(ScalarBinaryFlag(method) == "false" ? $@"""{method}""" : $@"___largeBinary ? ""{method}{PackedRouteSuffix(method)}"" : ""{method}""")}),
             {(method.IsAuthorized ? "true" : "false")},
             {(method.IsNotAuthorized ? "true" : "false")},
             ___timeOut.Value,
@@ -368,7 +368,7 @@ public sealed class {Name}(
             ___clientConnection.FabricConnectionId,
             {RequestId}.New(),
             ___ServiceId,
-            new({(ScalarBinaryFlag(method) == "false" ? $@"""{method}""" : $@"___largeBinary ? ""{method}$binary-v1"" : ""{method}""")}),
+            new({(ScalarBinaryFlag(method) == "false" ? $@"""{method}""" : $@"___largeBinary ? ""{method}{PackedRouteSuffix(method)}"" : ""{method}""")}),
             {(method.IsAuthorized ? "true" : "false")},
             {(method.IsNotAuthorized ? "true" : "false")},
             ___timeOut.Value,
@@ -450,32 +450,47 @@ public sealed class {Name}(
         if (method.ResponseType.IsVoid)
             return "";
         var args = method.Arguments.Where(arg => IsBinaryItem(arg.ParameterType)).ToArray();
-        if (args.Length == 0)
+        var files = method.Arguments.Where(arg => arg.IsIFormFile).ToArray();
+        if (args.Length == 0 && files.Length == 0)
             return "";
-        var sum = string.Join(" + ", args.Select(arg => $"(long){arg}.Length + sizeof(int)"));
+        var decision = files.Length > 0
+            ? "true"
+            : string.Join(" + ", args.Select(arg => $"(long){arg}.Length + sizeof(int)")) + " > global::gAPI.Core.Helpers.BinaryPayloadChunks.PacketBudget(___maxBufferSize)";
         return $@"
         {string.Join("", args.Select(arg => $"global::gAPI.Core.Helpers.BinaryPayloadChunks.EnsureItemSize({arg}.Length, ___clientConnection.Config.MaxBinaryItemBytes);\n        "))}
-        var ___largeBinary = {sum} > global::gAPI.Core.Helpers.BinaryPayloadChunks.PacketBudget(___maxBufferSize);";
+        {string.Join("", files.Select(arg => $"global::gAPI.Core.Serializers.FormFilePayloadChunks.EnsureFileSize({arg}, ___clientConnection.Config.MaxBinaryItemBytes);\n        "))}
+        var ___largeBinary = {decision};";
     }
 
+    private static string GenerateVoidFormFileChecks(InterfaceMethod method) =>
+        string.Join("", method.Arguments.Where(arg => arg.IsIFormFile).Select(arg => $@"
+            if ({arg} is not null && ({arg}.Length < 0 || {arg}.Length > global::gAPI.Core.Helpers.BinaryPayloadChunks.PacketBudget(___maxBufferSize)))
+                throw new global::System.IO.InvalidDataException(""Use a Task-returning method for large form file uploads."");"));
+
+    private static string PackedRouteSuffix(InterfaceMethod method) =>
+        method.Arguments.Any(arg => arg.IsIFormFile) ? "$formfile-v1" : "$binary-v1";
+
+    private static bool IsScalarChunked(InterfaceMethodArgument arg) =>
+        arg.IsIFormFile || IsBinaryItem(arg.ParameterType);
+
     private static string ScalarBinaryFlag(InterfaceMethod method) =>
-        !method.ResponseType.IsVoid && method.Arguments.Any(arg => IsBinaryItem(arg.ParameterType)) ? "___largeBinary" : "false";
+        !method.ResponseType.IsVoid && method.Arguments.Any(IsScalarChunked) ? "___largeBinary" : "false";
 
     private static string GenerateScalarRegistration(InterfaceMethod method, InterfaceMethodArgument arg, int index) =>
-        method.ResponseType.IsVoid || !IsBinaryItem(arg.ParameterType) ? "" : $@"
+        method.ResponseType.IsVoid || !IsScalarChunked(arg) ? "" : $@"
         if (___largeBinary)
             ___clientConnection.RegisterAsyncEnumerableArgument(
                 ___routing, {index},
-                global::gAPI.Core.Helpers.BinaryPayloadChunks.EncodeSingle({arg}, ___maxBufferSize, ___clientConnection.Config.MaxBinaryItemBytes, ___ct),
+                {(arg.IsIFormFile ? "global::gAPI.Core.Serializers.FormFilePayloadChunks.Encode" : "global::gAPI.Core.Helpers.BinaryPayloadChunks.EncodeSingle")}({arg}, ___maxBufferSize, ___clientConnection.Config.MaxBinaryItemBytes, ___ct),
                 value => global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(value.Span), ___timeoutCts);";
 
     private static string GenerateScalarUnregistration(InterfaceMethod method, InterfaceMethodArgument arg, int index) =>
-        method.ResponseType.IsVoid || !IsBinaryItem(arg.ParameterType) ? "" : $@"
+        method.ResponseType.IsVoid || !IsScalarChunked(arg) ? "" : $@"
             if (___largeBinary)
                 await ___clientConnection.UnRegisterAsyncEnumerableArgument(___routing, {index});";
 
     private static string GenerateInlineBinaryGuard(InterfaceMethodArgument arg, string code, string indent) =>
-        IsBinaryItem(arg.ParameterType) ? $"\n{indent}if (!___largeBinary)\n{indent}{{{code}\n{indent}}}" : code;
+        IsScalarChunked(arg) ? $"\n{indent}if (!___largeBinary)\n{indent}{{{code}\n{indent}}}" : code;
 
     private static bool IsStreamArgument(TypeHelper type) => type.IsIAsyncEnumerable || IsStream(type);
 

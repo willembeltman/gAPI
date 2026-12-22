@@ -1,6 +1,7 @@
 extern alias WssExampleClient;
 
 using System.Net;
+using Microsoft.AspNetCore.Http;
 using System.Runtime.CompilerServices;
 using gAPI.Core.Client.Config;
 using gAPI.Core.Client.Interfaces;
@@ -23,7 +24,7 @@ public sealed class WssWithoutFabricTests
     [Fact]
     public async Task StandaloneServer_CanAuthenticateInvokeStreamAndCallClientHub()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = timeout.Token;
 
         // Match the existing loopback fixtures: local HTTP uses development cookie policy.
@@ -89,6 +90,28 @@ public sealed class WssWithoutFabricTests
             Assert.Equal(expectedBytes, await api.DownloadBytes(expectedBytes.Length, ct));
             Assert.Equal(new byte[] { 1, 2 }, await api.EchoBytes(42, new byte[] { 1, 2 }, 2, ct));
             Assert.Equal(expectedBytes, await api.EchoBytes(42, expectedBytes, expectedBytes.Length, ct));
+            // A large IFormFile must be streamed in bounded packets, not packed inline.
+            var fileBytes = new byte[7 * 1024 * 1024];
+            new Random(42).NextBytes(fileBytes);
+            using var fileStream = new MemoryStream(fileBytes);
+            var file = new FormFile(fileStream, 0, fileBytes.Length, "file", "large.bin")
+            {
+                Headers = new HeaderDictionary(),
+                ContentType = "application/octet-stream",
+                ContentDisposition = "form-data; name=file; filename=large.bin"
+            };
+            file.Headers["X-Form-Test"] = "metadata";
+            Assert.Equal(fileBytes, await api.EchoFormFile("upload", file, [1, 2, 3], ct));
+            Assert.Equal(fileBytes.LongLength, await api.NullableFormFileLength(file, ct));
+            Assert.Null(await api.NullableFormFileLength(null, ct));
+            using var emptyStream = new MemoryStream();
+            var emptyFile = new FormFile(emptyStream, 0, 0, "file", "empty.bin")
+            {
+                Headers = new HeaderDictionary(),
+                ContentType = "application/octet-stream"
+            };
+            Assert.Equal(0L, await api.NullableFormFileLength(emptyFile, ct));
+            await api.SendFormFile(file, ct);
             await using (var upload = new MemoryStream(expectedBytes, writable: false))
                 Assert.Equal(expectedBytes.LongLength, await api.CountStream(upload, ct));
             await using (var stream = await api.DownloadStream(expectedBytes.Length, ct))

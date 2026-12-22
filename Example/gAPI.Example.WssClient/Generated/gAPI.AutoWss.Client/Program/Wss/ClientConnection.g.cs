@@ -9,6 +9,7 @@ using gAPI.Core.Ids;
 using gAPI.Core.Serializers;
 using gAPI.Example.ApiServer.Client;
 using gAPI.Example.Shared.WssPublic;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Buffers.Binary;

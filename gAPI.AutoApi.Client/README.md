@@ -437,6 +437,10 @@ Both generated MVC controllers and Minimal API endpoints support top-level binar
 
 - A single `byte[]`, `ReadOnlyMemory<byte>` or `Stream` argument is sent as an `application/octet-stream` request body. A binary argument alongside ordinary form fields uses a multipart file part internally; the public method retains its binary type. Existing `IFormFile` contracts still use multipart.
 - The generated client requests `application/octet-stream` for `Task<byte[]>`, `Task<ReadOnlyMemory<byte>>` and `Task<Stream>`. For arrays and memory, the server still offers the existing JSON response to clients that do not request binary. Dispose a downloaded stream with `await using`. Callers retain ownership of upload streams.
-- `MaxBinaryItemBytes` limits materialized byte bodies and binary enumerable items; server and proxy body-size limits can be lower. A `Stream` is read incrementally and does not have the array limit. It is still subject to the hosting and proxy limits.
+- `MaxBinaryItemBytes` limits materialized byte bodies, multipart file parts, and binary enumerable items (64 MiB by default). For generated multipart routes, the server allows enough request bytes for the declared file parts plus bounded form/framing overhead; explicitly lower hosting and proxy limits can still apply. A `Stream` is read incrementally and does not have the array limit. It is still subject to the hosting and proxy limits.
 - A `Stream` alongside other parameters uses the existing SSE input channel, as do `IAsyncEnumerable<T>` inputs. Binary enumerable items are automatically split into bounded transport blocks without changing the item boundaries. Output enumerables keep the HTTP JSON representation. Existing clients that do not send the segmented-input flag keep the legacy input format.
 - Nested DTO properties are not separate streams. Native .NET HTTP is covered by the integration tests; browser and reverse-proxy buffering are deployment-specific.
+
+## Large form file uploads
+
+Native multipart IFormFile uploads are bounded per file by the existing MaxBinaryItemBytes setting (64 MiB by default), independently of packet limits. The generated endpoint also applies a bounded aggregate multipart request limit. Explicit lower host request body limits remain in force.

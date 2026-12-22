@@ -42,6 +42,9 @@
     <Folder Name="/Tests/WssWithoutFabric/">
         <Project Path="Tests/WssWithoutFabric/gAPI.Test.WssWithoutFabric/gAPI.Test.WssWithoutFabric.csproj" />
     </Folder>
+    <Folder Name="/Tests/Storage/">
+        <Project Path="Tests/Storage/gAPI.Test.Storage/gAPI.Test.Storage.csproj" />
+    </Folder>
     <Folder Name="/Tests/WssEndpoints/">
         <Project Path="Tests/WssEndpoints/gAPI.Test.WssEndpoints.HomeContracts/gAPI.Test.WssEndpoints.HomeContracts.csproj" />
         <Project Path="Tests/WssEndpoints/gAPI.Test.WssEndpoints.Http/gAPI.Test.WssEndpoints.Http.csproj" />

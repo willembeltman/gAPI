@@ -9,12 +9,11 @@ namespace gAPI.Core.Client.Razor;
 [IsFormFileExtension]
 public static class ToFormFileExtension
 {
-    public const int DefaultMaxUploadBytes = 512 * 1024 - 1024;
+    public const int DefaultMaxUploadBytes = gAPI.Core.Helpers.BinaryPayloadChunks.DefaultMaxItemBytes;
 
     public static int GetMaxUploadBytes(IConfiguration configuration)
     {
-        var packetLimit = Math.Max(1, configuration.GetValue("MaxPackageSize", 512 * 1024) - 1024);
-        return Math.Clamp(configuration.GetValue("MaxUploadBytes", packetLimit), 1, packetLimit);
+        return Math.Max(1, configuration.GetValue("MaxBinaryItemBytes", DefaultMaxUploadBytes));
     }
 
     public static Task<FormFile> ToFormFileAsync(this IBrowserFile browserFile)
@@ -26,8 +25,8 @@ public static class ToFormFileExtension
             throw new InvalidDataException($"File is too large. Maximum file size is {maxUploadBytes / 1024.0:0.##} KiB.");
         var size = Convert.ToInt32(browserFile.Size);
         using var source = browserFile.OpenReadStream(maxUploadBytes, ct);
-        using var ms = new MemoryStream(size);
-        await source.CopyToAsync(ms, ct);
-        return new FormFile(browserFile, ms.ToArray());
+        var bytes = GC.AllocateUninitializedArray<byte>(size);
+        await source.ReadExactlyAsync(bytes, ct);
+        return new FormFile(browserFile, bytes);
     }
 }

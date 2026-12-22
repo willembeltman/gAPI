@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using gAPI.Core.Helpers;
+using gAPI.Core.Server.Config;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Configuration;
@@ -55,9 +56,10 @@ public static class AutoApiBinary
         return await ReadAsync(source, file.Length, MaxItemBytes(request), ct).ConfigureAwait(false);
     }
 
-    public static int MaxItemBytes(HttpRequest request) => request.HttpContext.RequestServices
-        .GetRequiredService<IConfiguration>()
-        .GetValue("MaxBinaryItemBytes", BinaryPayloadChunks.DefaultMaxItemBytes);
+    public static int MaxItemBytes(HttpRequest request) =>
+        request.HttpContext.RequestServices.GetService<ServerConfig>()?.MaxBinaryItemBytes ??
+        request.HttpContext.RequestServices.GetRequiredService<IConfiguration>()
+            .GetValue("MaxBinaryItemBytes", BinaryPayloadChunks.DefaultMaxItemBytes);
 
     private static async Task<byte[]> ReadAsync(Stream source, long? length, int maxBytes, CancellationToken ct)
     {
