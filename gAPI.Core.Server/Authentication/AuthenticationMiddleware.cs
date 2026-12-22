@@ -56,7 +56,7 @@ public class AuthenticationMiddleware
             ctx.Request.Cookies["AuthenticationToken"],
             ctx.Request.Headers["X-SessionId"],
             ctx.Request.Headers["X-StateData"],
-            ctx.RequestAborted);
+            ctx.RequestAborted, AnalyticsRequestMetadata.ClientPath(ctx), AnalyticsRequestMetadata.HttpMethod(ctx));
 
         if (initResult.Forbidden)
         {

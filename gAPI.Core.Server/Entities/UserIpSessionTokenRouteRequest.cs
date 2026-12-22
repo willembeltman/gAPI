@@ -37,5 +37,8 @@ public class UserIpSessionTokenRouteRequest
     public byte Day { get; set; }
     public byte Hour { get; set; }
 
+    [MaxLength(1024)]
+    public string Method { get; set; } = string.Empty;
+
     public int Count { get; set; }
 }

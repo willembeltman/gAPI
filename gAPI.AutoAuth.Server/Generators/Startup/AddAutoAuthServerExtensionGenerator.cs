@@ -173,6 +173,8 @@ public static class {Name}
                     changePasswordMaxAttemptTimeout));
 
             services.AddSingleton(_ => new gAPI.Core.Server.Authentication.AuthenticationLookupCache<{User.FullName}>(authenticationTokenCacheSeconds));
+            services.AddSingleton<gAPI.Core.Server.Authentication.AuthenticationAnalyticsQueue<{User.FullName}>>();
+            services.AddHostedService(sp => sp.GetRequiredService<gAPI.Core.Server.Authentication.AuthenticationAnalyticsQueue<{User.FullName}>>());
             services.AddScoped<{IAuthenticationStateFactoryT}<{User.FullName}>>(sp => 
                 new {AuthenticationStateFactoryT}<{User.FullName}>(
                     sp.GetRequiredService<IDbContextFactory<{AuthenticationDbContextT.FullName}<{User.FullName}>>>(),
@@ -180,7 +182,8 @@ public static class {Name}
                     shortHoursAgo,
                     longHoursAgo,
                     useMemoryDatabase,
-                    sp.GetRequiredService<gAPI.Core.Server.Authentication.AuthenticationLookupCache<{User.FullName}>>()));
+                    sp.GetRequiredService<gAPI.Core.Server.Authentication.AuthenticationLookupCache<{User.FullName}>>(),
+                    sp.GetRequiredService<gAPI.Core.Server.Authentication.AuthenticationAnalyticsQueue<{User.FullName}>>()));
 
             services.AddScoped<{IUserTokenFactoryT.FullName}<{User.FullName}>, {UserTokenFactoryT}<{User.FullName}>>();
             services.AddScoped<{IAccountService.FullName}, {AccountServiceApiT.FullName}<{User.FullName}, {State.FullName}>>();

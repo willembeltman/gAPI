@@ -157,7 +157,7 @@ public static class AccountServiceApiEndpointsExtensions
             ___httpContext.Request.Cookies["AuthenticationToken"],
             new StringValues(___sessionId),
             new StringValues(___stateData),
-            ___ct);
+            ___ct, gAPI.Core.Server.Authentication.AnalyticsRequestMetadata.ClientPath(___httpContext), gAPI.Core.Server.Authentication.AnalyticsRequestMetadata.HttpMethod(___httpContext));
     }
     private static async Task SetupResponse(IServerAuthenticationService ___authentication, IHostEnvironment ___hostEnvironment, HttpContext ___httpContext, TimeProvider ___dateTime, CancellationToken ___ct)
     {

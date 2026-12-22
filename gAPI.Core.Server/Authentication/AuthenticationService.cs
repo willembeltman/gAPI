@@ -51,17 +51,9 @@ public class AuthenticationService<TUser, TStateDto>(
     public AuthenticationHeaders Headers
         => _Headers ?? throw new Exception("Initialize the ServerAuthenticationService first please");
 
-    //public Task<AuthenticationInitializeResult> InitializeAsync(string url, string? cookieData, string? sessionData, string? stateData, CancellationToken ct)
-    //{
-    //    return InitializeAsync(
-    //        new Microsoft.AspNetCore.Http.PathString("/"),
-    //        new Microsoft.AspNetCore.Http.QueryString(),
-    //        System.Net.IPAddress.Loopback,
-    //        cookieData,
-    //        sessionData,
-    //        stateData,
-    //        ct);
-    //}
+    public Task<AuthenticationInitializeResult> InitializeAsync(PathString path, QueryString query, IPAddress? ipAddress, string? cookieData, string? sessionData, string? stateData, CancellationToken ct)
+        => InitializeAsync(path, query, ipAddress, cookieData, sessionData, stateData, ct, null, null);
+
     public async Task<AuthenticationInitializeResult> InitializeAsync(
         PathString path,
         QueryString query,
@@ -69,7 +61,9 @@ public class AuthenticationService<TUser, TStateDto>(
         string? cookieData,
         string? sessionData,
         string? stateData,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? analyticsPath,
+        string? analyticsMethod)
     {
         if (ipAddress == null)
         {
@@ -100,8 +94,12 @@ public class AuthenticationService<TUser, TStateDto>(
         }
         var sessionId = new SessionId(sessionData);
 
-        _Headers = new AuthenticationHeaders(path, query, ipAddress, cookieData, stateData, sessionId);
-        return await Make(_Headers, ct);
+        _Headers = new AuthenticationHeaders(path, query, ipAddress, cookieData, stateData, sessionId)
+        {
+            AnalyticsPath = analyticsPath,
+            AnalyticsMethod = analyticsMethod
+        };
+        return await Make(_Headers, ct, recordAnalytics: !Initialized);
     }
     private async Task<AuthenticationInitializeResult> ReInitializeAsync(CancellationToken ct)
     {
@@ -112,14 +110,15 @@ public class AuthenticationService<TUser, TStateDto>(
     }
     private async Task<AuthenticationInitializeResult> Make(
         AuthenticationHeaders headers,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool recordAnalytics = false)
     {
         if (stateParser.TryParse(headers.StateData, out var recievedClientState, fabricClient.LastOrDefault()?.Config.MaxPackageSize ?? 512 * 1024))
         {
             _ReceivedClientState = recievedClientState;
         }
 
-        _AuthenticationState = await authenticationStateFactory.CreateAuthenticationStateAsync(headers, ct);
+        _AuthenticationState = await authenticationStateFactory.CreateAuthenticationStateAsync(headers, ct, recordAnalytics);
         _State = await stateMapping.ToDtoAsync(_AuthenticationState.User, _AuthenticationState.Token, _AuthenticationState.Ip, _ReceivedClientState, ct);
         _OldState = stateParser.CreateCopy(_State);
 
@@ -153,6 +152,13 @@ public class AuthenticationService<TUser, TStateDto>(
             Authenticated = _AuthenticationState.User != null,
         };
         return _Result;
+    }
+
+    public ValueTask RecordRequestAsync(string path, CancellationToken ct, string? method = null)
+    {
+        if (_Headers == null || _AuthenticationState == null)
+            return ValueTask.CompletedTask;
+        return authenticationStateFactory.RecordRequestAsync(_Headers, _AuthenticationState, path, ct, method);
     }
 
     public bool IsStateDataChanged()

@@ -8,5 +8,6 @@ public record SendRequestClientDto(
     RoutingDto Routing,
     PooledBuffer BinaryData,
     bool StateIsChanged,
-    string? StateData)
+    string? StateData,
+    string? ClientPath = null)
     : SendRequestDto(Routing, BinaryData);
