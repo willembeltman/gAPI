@@ -11,7 +11,8 @@ public class AuthenticationStateFactory<TUser>(
     double ShortHoursAgo,
     double LongHoursAgo,
 #pragma warning disable CS9113 // Parameter is unread.
-    bool UseMemoryDatabase)
+    bool UseMemoryDatabase,
+    AuthenticationLookupCache<TUser>? cache = null)
 #pragma warning restore CS9113 // Parameter is unread.
     : IAuthenticationStateFactory<TUser>
     where TUser : AuthUser
@@ -29,12 +30,14 @@ public class AuthenticationStateFactory<TUser>(
 
         if (headers.CookieHash != null)
         {
-            dbToken = await db.Tokens
+            var hash = headers.CookieHash;
+            async Task<UserToken?> ReadToken() => await db.Tokens
+                .AsNoTracking()
                 .OrderByDescending(a => a.Date)
-                .FirstOrDefaultAsync(a =>
-                    a.TokenHash == headers.CookieHash &&
-                    a.Date > longago,
-                    ct);
+                .FirstOrDefaultAsync(a => a.TokenHash == hash && a.Date > longago, ct);
+            dbToken = cache == null
+                ? await ReadToken()
+                : await cache.GetTokenAsync(hash, shortago, longago, ReadToken, ct);
         }
 
         if (dbToken != null &&
@@ -70,6 +73,7 @@ public class AuthenticationStateFactory<TUser>(
             await db.SaveChangesAsync(ct);
         }
 
+        var auditHeaders = new AuthenticationHeaders(headers.Path, headers.Query, headers.IpAdress, null, null, headers.SessionId);
         _ = Task.Run(async () =>
         {
             try
@@ -77,7 +81,7 @@ public class AuthenticationStateFactory<TUser>(
                 using var cts = new CancellationTokenSource();
                 cts.CancelAfter(TimeSpan.FromSeconds(100));
                 var ct = cts.Token;
-                await DoTheRest(headers, userId, authenticationTokenId, dbUser, dbToken, dbIp, ct);
+                await DoTheRest(auditHeaders, userId, authenticationTokenId, dbUser, dbToken, dbIp, ct);
             }
             catch 
             {
@@ -392,37 +396,70 @@ public class AuthenticationStateFactory<TUser>(
         TUser? dbUser, UserToken? dbToken, Ip dbIp,
         CancellationToken ct)
     {
+        var key = new AuthenticationRouteKey(headers.SessionId.Value, headers.EncodedPath, userId, authenticationTokenId, dbIp.Id);
+        var ids = cache == null
+            ? await ResolveRouteAsync(key, ct)
+            : await cache.GetRouteAsync(key, () => ResolveRouteAsync(key, ct), ct);
+
+        using var db = await dbFactory.CreateDbContextAsync(ct);
+        var request = new UserIpSessionTokenRouteRequest(ids.UserIpSessionTokenRouteId, dateTime.GetUtcNow());
+        await db.UserIpSessionTokenRouteRequests.AddAsync(request, ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            cache?.RemoveRoute(key);
+            throw;
+        }
+
+        return new RequestIds
+        {
+            Counter = 1,
+            RouteId = ids.RouteId,
+            SessionId = ids.SessionId,
+            UserIpId = ids.UserIpId,
+            UserIpSessionId = ids.UserIpSessionId,
+            UserIpSessionTokenId = ids.UserIpSessionTokenId,
+            UserIpSessionTokenRouteId = ids.UserIpSessionTokenRouteId,
+            UserIpSessionTokenRouteRequestId = request.Id
+        };
+    }
+
+    private async Task<AuthenticationRouteIds> ResolveRouteAsync(AuthenticationRouteKey key, CancellationToken ct)
+    {
         using var db = await dbFactory.CreateDbContextAsync(ct);
         var dbSession = await db.Sessions
             .FirstOrDefaultAsync(a =>
-                a.SessionId == headers.SessionId.Value,
+                a.SessionId == key.SessionId,
                 ct);
         if (dbSession == null)
         {
-            dbSession = new Session(headers.SessionId.Value);
+            dbSession = new Session(key.SessionId);
             await db.Sessions.AddAsync(dbSession, ct);
             await db.SaveChangesAsync(ct); // Gaat goed
         }
 
         var dbRoute = await db.Routes
             .FirstOrDefaultAsync(a =>
-                a.RouteName == headers.EncodedPath,
+                a.RouteName == key.Route,
                 ct);
         if (dbRoute == null)
         {
-            dbRoute = new Route(headers.EncodedPath);
+            dbRoute = new Route(key.Route);
             await db.Routes.AddAsync(dbRoute, ct);
             await db.SaveChangesAsync(ct); // Gaat goed
         }
 
         var dbUserIp = await db.UserIps
             .FirstOrDefaultAsync(a =>
-                a.UserId == userId &&
-                a.IpId == dbIp.Id,
+                a.UserId == key.UserId &&
+                a.IpId == key.IpId,
                 ct);
         if (dbUserIp == null)
         {
-            dbUserIp = new UserIp(userId, dbIp.Id); // userId = null
+            dbUserIp = new UserIp(key.UserId, key.IpId); // userId = null
             await db.UserIps.AddAsync(dbUserIp, ct);
             await db.SaveChangesAsync(ct); // Gaat fout: error kan `iets` niet toevoegen dat al bestaat.
         }
@@ -441,12 +478,12 @@ public class AuthenticationStateFactory<TUser>(
 
         var dbUserIpSessionToken = await db.UserIpSessionTokens
             .FirstOrDefaultAsync(a =>
-                a.TokenId == authenticationTokenId &&
+                a.TokenId == key.TokenId &&
                 a.UserIpSessionId == dbUserIpSession.Id,
                 ct);
         if (dbUserIpSessionToken == null)
         {
-            dbUserIpSessionToken = new UserIpSessionToken(dbUserIpSession, dbToken);
+            dbUserIpSessionToken = new UserIpSessionToken { UserIpSessionId = dbUserIpSession.Id, TokenId = key.TokenId };
             await db.UserIpSessionTokens.AddAsync(dbUserIpSessionToken, ct);
             await db.SaveChangesAsync(ct);
         }
@@ -463,20 +500,8 @@ public class AuthenticationStateFactory<TUser>(
             await db.SaveChangesAsync(ct);
         }
 
-        var dbUserIpSessionTokenRouteRequest = new UserIpSessionTokenRouteRequest(dbUserIpSessionTokenRoute, dateTime.GetUtcNow());
-        await db.UserIpSessionTokenRouteRequests.AddAsync(dbUserIpSessionTokenRouteRequest, ct);
-        await db.SaveChangesAsync(ct);
-
-        return new RequestIds()
-        {
-            Counter = 1,
-            RouteId = dbRoute.Id,
-            SessionId = dbSession.Id,
-            UserIpId = dbUserIp.Id,
-            UserIpSessionId = dbUserIpSession.Id,
-            UserIpSessionTokenId = dbUserIpSessionToken.Id,
-            UserIpSessionTokenRouteId = dbUserIpSessionTokenRoute.Id,
-            UserIpSessionTokenRouteRequestId = dbUserIpSessionTokenRouteRequest.Id,
-        };
+        return new AuthenticationRouteIds(
+            dbSession.Id, dbRoute.Id, dbUserIp.Id, dbUserIpSession.Id,
+            dbUserIpSessionToken.Id, dbUserIpSessionTokenRoute.Id);
     }
 }

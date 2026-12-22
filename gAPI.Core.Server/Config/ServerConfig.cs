@@ -26,6 +26,8 @@ public record ServerConfig(
 
     public int MaxBinaryItemBytes { get; init; } = gAPI.Core.Helpers.BinaryPayloadChunks.DefaultMaxItemBytes;
 
+    public int AuthenticationTokenCacheSeconds { get; init; }
+
     public bool QuietPrematureWebSocketClose { get; init; }
 
     public string DashboardName => $"FrontendUrl {FrontendUrl}";
