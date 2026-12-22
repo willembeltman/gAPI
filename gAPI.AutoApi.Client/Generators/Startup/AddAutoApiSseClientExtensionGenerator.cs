@@ -68,7 +68,7 @@ public class AddAutoApiClientExtensionGenerator : _BaseGenerator
             var @interface = client.Interface;
             Reg(@interface);
             Reg(client);
-            propertiesCode += $"\r\n        services.AddScoped<{@interface.Name}, {client.Name}>();";
+            propertiesCode += $"\r\n        services.AddSingleton<{@interface.Name}, {client.Name}>();";
         }
 
         if (Context.Endpoint != null)
@@ -94,9 +94,9 @@ public static class {Name}
     public static IServiceCollection AddAutoApiClient(this IServiceCollection services, {ClientConfig} clientConfig)
     {{{propertiesCode}
         services.AddSingleton(clientConfig);
-        services.AddScoped<{ClientConnection}>();
-        services.AddScoped<{IClientConnection}>(sp => sp.GetRequiredService<{ClientConnection}>());
-        services.AddScoped<{ISseClientConnection}>(sp => sp.GetRequiredService<{ClientConnection}>());
+        services.AddSingleton<{ClientConnection}>();
+        services.AddSingleton<{IClientConnection}>(sp => sp.GetRequiredService<{ClientConnection}>());
+        services.AddSingleton<{ISseClientConnection}>(sp => sp.GetRequiredService<{ClientConnection}>());
 
         var sseManagerCollection = new {SseManagerCollection}();
         services.AddSingleton(sseManagerCollection);
@@ -105,7 +105,7 @@ public static class {Name}
         services.AddHostedService<{ClientConnectionHostedService}>();
 
         // Het kan helaas niet anders
-        services.AddScoped<{IUriNavigationManager}>(sp =>
+        services.AddSingleton<{IUriNavigationManager}>(sp =>
         {{
             var navigationManager = sp.GetService<NavigationManager>();
             if (navigationManager != null)
@@ -165,7 +165,7 @@ internal static class {Name}
         var create = $"new global::{client.FullName}(sp.GetRequiredKeyedService<gAPI.Core.Client.Interfaces.IClientAuthenticatedHttpClient>(key){streamDeps})";
         return client.Interface.FullName == "gAPI.Core.Interfaces.IAccountServiceApi" ? $@"
         services.AddKeyedSingleton<global::{client.Interface.FullName}>(key, (sp, _) => {create});" : $@"
-        services.AddScoped<global::{client.Interface.FullName}>(sp => {create});";
+        services.AddSingleton<global::{client.Interface.FullName}>(sp => {create});";
     }
 
 }

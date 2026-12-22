@@ -265,7 +265,7 @@ public sealed class AutoApiStreamingTests(AutoBusFabricFixture fixture)
         var services = new ServiceCollection().AddLogging();
         ApiClientSetup.AddAutoApiClient(services, config);
         AuthClientSetup.AddAutoAuthClient(services, config);
-        await using var provider = services.BuildServiceProvider();
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         await using var scope = provider.CreateAsyncScope();
         var suffix = Guid.NewGuid().ToString("N");
         var account = scope.ServiceProvider.GetRequiredService<IAccountServiceApi>();
