@@ -1,4 +1,4 @@
-﻿using gAPI.AutoComponent.Helpers;
+using gAPI.AutoComponent.Helpers;
 using gAPI.AutoComponent.Interfaces;
 using System.Linq;
 
@@ -150,11 +150,11 @@ else
                 }
             }))}
                             <td>
-                                @if (item.Model!.CanUpdate)
+                                @if (!ReadOnly && item.Model!.CanUpdate && {(!Dto.IsPageHidden).ToString().ToLowerInvariant()})
                                 {{
                                     <a class=""btn btn-sm btn-primary"" href=""/{Dto.Name.ToLower().ToMultiple()}/edit/@(item.Model!.Id)"">✏️</a>
                                 }}
-                                @if (item.Model!.CanDelete)
+                                @if (!ReadOnly && item.Model!.CanDelete && {(!Dto.IsPageHidden).ToString().ToLowerInvariant()})
                                 {{
                                     <a class=""btn btn-sm btn-danger ms-1"" href=""/{Dto.Name.ToLower().ToMultiple()}/delete/@(item.Model!.Id)"">🗑️</a>
                                 }}{string.Join("", Dto.HasLinks.Select(link => link.Action == null ? $@"   
@@ -239,11 +239,11 @@ else
             }))}
                                 </div>
                                 <div class=""mt-2"">
-                                    @if (item.Model!.CanUpdate)
+                                    @if (!ReadOnly && item.Model!.CanUpdate && {(!Dto.IsPageHidden).ToString().ToLowerInvariant()})
                                     {{
                                         <a class=""btn btn-sm btn-primary"" href=""/{Dto.Name.ToLower().ToMultiple()}/edit/@(item.Model!.Id)"">@(EditText)</a>
                                     }}
-                                    @if (item.Model!.CanDelete)
+                                    @if (!ReadOnly && item.Model!.CanDelete && {(!Dto.IsPageHidden).ToString().ToLowerInvariant()})
                                     {{
                                         <a class=""btn btn-sm btn-danger ms-1"" href=""/{Dto.Name.ToLower().ToMultiple()}/delete/@(item.Model!.Id)"">@(DeleteText)</a>
                                     }}{string.Join("", Dto.HasLinks.Select(link => link.Action == null ? $@"   
@@ -269,6 +269,7 @@ else
     public ListDataSource<{Dto.Name}, {Dto.KeyProperty.TypeSimpleName}>? DataSource {{ get; set; }}
 
     [Parameter] public string Id {{ get; set; }} = $""{Dto.Name.ToLower()}TableList_{{Guid.NewGuid()}}"";
+    [Parameter] public bool ReadOnly {{ get; set; }}
     [Parameter] public string EmptyText {{ get; set; }} = ""Order by..."";
     [Parameter] public string AscText {{ get; set; }} = ""▲ asc"";
     [Parameter] public string DescText {{ get; set; }} = ""▼ desc"";

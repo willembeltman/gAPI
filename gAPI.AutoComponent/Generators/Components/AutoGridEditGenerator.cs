@@ -1,4 +1,4 @@
-﻿using gAPI.AutoComponent.Interfaces;
+using gAPI.AutoComponent.Interfaces;
 using gAPI.AutoComponent.SimpleRazorCompiler;
 
 namespace gAPI.AutoComponent.Generators.Components;
@@ -26,6 +26,7 @@ public class AutoGridEditGenerator : BaseGenerator
         Directory = directory;
         Namespace = @namespace;
 
+        GridEditGenerator.UseAutoComponents = true;
         GridEditGenerator.Name = Name;
         GridEditGenerator.FileName = FileName;
     }

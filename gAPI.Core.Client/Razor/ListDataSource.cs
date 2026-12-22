@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Dtos;
+using gAPI.Core.Dtos;
 using gAPI.Core.Enums;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
@@ -51,6 +51,98 @@ public class ListDataSource<T, TKey>(
 
     public bool Registered { get; private set; }
 
+
+    public bool IsEditingRow { get; private set; }
+    public bool CanAddRow => Create != null && Response?.CanCreate == true && !IsLoading && !IsEditingRow && !Items.Any(item => item.NewModelFlag);
+
+    public bool CanSaveRow(ItemDataSource<T, TKey> item)
+        => !IsLoading && !IsEditingRow && (item.NewModelFlag ? Create != null && Response?.CanCreate == true : Update != null && (item.Model is not gAPI.Core.Interfaces.ICrudEntity entity || entity.CanUpdate));
+
+    public bool CanDeleteRow(ItemDataSource<T, TKey> item)
+        => !IsLoading && !IsEditingRow && (item.NewModelFlag || Delete != null && (item.Model is not gAPI.Core.Interfaces.ICrudEntity entity || entity.CanDelete));
+
+    public void AddRow()
+    {
+        if (!CanAddRow)
+            return;
+
+        var item = new ItemDataSource<T, TKey>(x => GetPrimaryKey(x),
+            AfterSaveAction, AfterCancelAction, Create, Read, Update, Delete, FileUpdate, FileDelete);
+        item.NewModel();
+        if (item.Model != null)
+            SetForeignKey?.Invoke(item.Model);
+        Items.Insert(0, item);
+        StateHasChanged();
+    }
+
+    public async Task SaveRowAsync(ItemDataSource<T, TKey> item)
+    {
+        if (!Items.Contains(item) || !CanSaveRow(item))
+            return;
+
+        IsEditingRow = true;
+        var wasNew = item.NewModelFlag;
+        try
+        {
+            await HandleValidSubmit(item);
+            if (wasNew && item.StatusResponse?.Success == true)
+                await ReloadRowsAsync();
+        }
+        catch
+        {
+            if (item.StatusResponse?.Success != false)
+                item.StatusResponse = new BaseResponse { Success = false };
+        }
+        finally
+        {
+            IsEditingRow = false;
+            StateHasChanged();
+        }
+    }
+
+    public async Task DeleteRowAsync(ItemDataSource<T, TKey> item)
+    {
+        if (!Items.Contains(item) || !CanDeleteRow(item))
+            return;
+
+        IsEditingRow = true;
+        try
+        {
+            if (item.NewModelFlag)
+            {
+                Items.Remove(item);
+                item.Cancel();
+                await item.DisposeAsync();
+            }
+            else
+            {
+                await item.HandleDelete();
+                if (item.StatusResponse?.Success == true)
+                    await ReloadRowsAsync();
+            }
+        }
+        catch
+        {
+            if (item.StatusResponse?.Success != false)
+                item.StatusResponse = new BaseResponse { Success = false };
+        }
+        finally
+        {
+            IsEditingRow = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ReloadRowsAsync()
+    {
+        var previous = Items.ToArray();
+        Items.Clear();
+        HasMore = true;
+        foreach (var item in previous)
+            await item.DisposeAsync();
+        await LoadMoreAsync();
+    }
+
     public async Task InitialiseAsync()
     {
         try
@@ -69,7 +161,14 @@ public class ListDataSource<T, TKey>(
 
     public async Task AfterRenderAsync()
     {
-        // The sentinel can be replaced during rendering, so reattach its observer.
+        if (!HasMore)
+        {
+            await UnRegisterAsync();
+            Registered = false;
+            return;
+        }
+
+        // Register only the current sentinel; JavaScript reuses an existing observer.
         Registered = await RegisterAsync();
         if (Registered)
             await EnsureVisibleAsync();
@@ -91,10 +190,11 @@ public class ListDataSource<T, TKey>(
         }
     }
 
-    public async Task OnHandleFileSelected(ItemDataSource<T, TKey> item, InputFileChangeEventArgs e)
-    {
-        await item.HandleFileSelected(e);
-    }
+    public Task OnHandleFileSelected(ItemDataSource<T, TKey> item, InputFileChangeEventArgs e)
+        => item.HandleFileSelected(e);
+
+    public Task OnHandleFileSelected(ItemDataSource<T, TKey> item, InputFileChangeEventArgs e, int maxUploadBytes)
+        => item.HandleFileSelected(e, maxUploadBytes);
     public void OnCancelFileSelected(ItemDataSource<T, TKey> item)
     {
         item.CancelFileSelected();
@@ -113,6 +213,14 @@ public class ListDataSource<T, TKey>(
         }
         await item.HandleValidSubmit();
     }
+    private string? ActiveDropdownId;
+    public bool IsDropdownOpen(string? id) => ShowDropdown && ActiveDropdownId == id;
+    public void ToggleDropdown(string? id)
+    {
+        ShowDropdown = !IsDropdownOpen(id);
+        ActiveDropdownId = ShowDropdown ? id : null;
+    }
+
     public void ToggleDropdown()
     {
         ShowDropdown = !ShowDropdown;
@@ -127,6 +235,7 @@ public class ListDataSource<T, TKey>(
         }
 
         ShowDropdown = false;
+        ActiveDropdownId = null;
         await UnRegisterAsync();
     }
     //public async Task OrderByChanged(ChangeEventArgs e)
@@ -163,7 +272,7 @@ public class ListDataSource<T, TKey>(
     [JSInvokable]
     public async Task OnIntersect()
     {
-        if (!IsLoading && HasMore)
+        if (!IsLoading && !IsEditingRow && HasMore)
             await LoadMoreAsync();
     }
 
@@ -217,7 +326,7 @@ public class ListDataSource<T, TKey>(
 
         try
         {
-            var newItems = ListItems(Items.Count, Take, OrderBy, ct);
+            var newItems = ListItems(Items.Count(item => !item.NewModelFlag), Take, OrderBy, ct);
             var count = 0;
 
             await foreach (var item in newItems.WithCancellation(ct))
@@ -241,13 +350,6 @@ public class ListDataSource<T, TKey>(
         {
             IsLoading = false;
             StateHasChanged();
-
-            // 🎯 FIX 2: Alleen controleren of we nog een pagina moeten laden 
-            // als de token niet tussentijds is gecanceld en er daadwerkelijk meer is.
-            if (!ct.IsCancellationRequested && HasMore && Registered)
-            {
-                await EnsureVisibleAsync();
-            }
         }
     }
 

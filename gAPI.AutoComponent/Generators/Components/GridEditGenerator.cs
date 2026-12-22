@@ -1,4 +1,4 @@
-﻿using gAPI.AutoComponent.Helpers;
+using gAPI.AutoComponent.Helpers;
 using gAPI.AutoComponent.Interfaces;
 using System.Linq;
 
@@ -25,6 +25,7 @@ public class GridEditGenerator : BaseGenerator
     }
 
     public ICrudType CrudType { get; }
+    public bool UseAutoComponents { get; set; }
     public ISharedReference ListDataSource { get; }
     public IBaseGenerator Imports { get; }
 
@@ -62,7 +63,15 @@ public class GridEditGenerator : BaseGenerator
             Imports.Reg(f.ForeignKeyType!);
         }
 
-        Code = $@"@if (DataSource == null || DataSource.Items.Count == 0)
+        Code = $@"@if (DataSource?.StatusResponse?.Success == false)
+{{
+    <div class=""text-danger"">@(DataSource.StatusResponse.Error?.ToString() ?? ""Request failed"")</div>
+}}
+@if (DataSource != null && DataSource.CanAddRow)
+{{
+    <button type=""button"" class=""btn btn-outline-primary btn-sm mb-2"" @onclick=""DataSource.AddRow"">+ Add row</button>
+}}
+@if (DataSource == null || DataSource.Items.Count == 0)
 {{
     @if (DataSource == null || DataSource.HasMore)
     {{
@@ -76,9 +85,9 @@ public class GridEditGenerator : BaseGenerator
 else
 {{
     <div class=""grid-container"" id=""@(Id)""
-         style=""width:100%; max-height:250px; overflow:auto;"">
+         style=""width:100%; max-height:400px; overflow:auto;"">
          
-        <div class=""grid-row"">{(CrudType.HasIStorageFileDtoInterface ? @"
+        <div class=""grid-row d-none d-md-grid"" style=""@(GridColumns)"">{(CrudType.HasIStorageFileDtoInterface ? @"
             <div class=""grid-header"">File</div>" : "")}{string.Join("", properties.Select(p => $@"
             @if (HideColumnNames.Contains(""{p.Name}"") == false)
             {{
@@ -89,9 +98,9 @@ else
 
         @foreach (var item in DataSource.Items)
         {{
-            <EditForm Model=""item.Model"" OnValidSubmit=""() => DataSource.HandleValidSubmit(item)"">
+            <EditForm @key=""item"" Model=""item.Model"" OnValidSubmit=""() => DataSource.SaveRowAsync(item)"">
                 <DataAnnotationsValidator />
-                <div class=""grid-row"">{(CrudType.HasIStorageFileDtoInterface ? $@"
+                <div class=""grid-row d-md-grid"" style=""@(GridColumns)"">{(CrudType.HasIStorageFileDtoInterface ? $@"
                     <div class=""grid-cell"">
                         @if (!string.IsNullOrWhiteSpace(item.Model!.StorageFileUrl))
                         {{
@@ -101,7 +110,12 @@ else
                             </div>
                         }}{(!CrudType.HasIReadonlyStorageFileDtoInterface ? $@"
                         <div class=""storageFile"">
-                            <InputFile OnChange=""(e) => DataSource.OnHandleFileSelected(item, e)"" key=""item.File.FileInputKey"" />
+                            <InputFile OnChange=""(e) => DataSource.OnHandleFileSelected(item, e, global::gAPI.Core.Client.Razor.ToFormFileExtension.GetMaxUploadBytes(UploadConfiguration))"" @key=""item.FileInputKey"" />
+                            @if (item.FileSelectionError != null)
+                            {{
+                                <div class=""text-danger"">@item.FileSelectionError</div>
+                                <button type=""button"" class=""btn btn-link btn-sm"" @onclick=""() => DataSource.OnCancelFileSelected(item)"">Cancel file</button>
+                            }}
                             @if (item.File != null)
                             {{
                                 <div class=""storageFileUploadPreview"">
@@ -113,7 +127,18 @@ else
                     </div>" : "")}
                     {string.Join("\r\n                    ", properties.Select(p => GetPropertyCellMarkup(p)))}
                     <div class=""grid-cell"">
-                        <button type=""submit"" class=""btn btn-primary btn-sm"">💾 Save</button>
+                        @if (DataSource.CanSaveRow(item))
+                        {{
+                            <button type=""submit"" class=""btn btn-primary btn-sm"">Save</button>
+                        }}
+                        @if (DataSource.CanDeleteRow(item))
+                        {{
+                            <button type=""button"" class=""btn btn-outline-danger btn-sm ms-1"" @onclick=""() => DataSource.DeleteRowAsync(item)"">@(item.NewModelFlag ? ""Cancel"" : ""Delete"")</button>
+                        }}
+                        @if (item.StatusResponse?.Success == false)
+                        {{
+                            <div class=""text-danger"">@(item.StatusResponse.Error?.ToString() ?? ""Request failed"")</div>
+                        }}
                     </div>
                 </div>
             </EditForm>
@@ -127,34 +152,27 @@ else
 }}
 
 <style>
-    .grid-container {{
-    }}
-
-    .grid-row {{
-        font-size: 9px;
-    }}
-
-    .grid-header {{
-        font-weight: bold;
-        border-bottom: 1px solid #ccc;
-        padding: 4px;
-        display: inline-block;
-        width: 100px;
-    }}
-
-    .grid-cell {{
+    .grid-container .grid-row {{
+        gap: .5rem;
         border-bottom: 1px solid #ddd;
-        padding: 4px;
-        display: inline-block;
-        width: 100px;
+        padding: .5rem 0;
+    }}
+    .grid-container .grid-header {{
+        font-weight: bold;
+        min-width: 0;
+    }}
+    .grid-container .grid-cell {{
+        min-width: 0;
+        padding: .25rem;
     }}
 </style>
 
-@code {{
+@code {{{(CrudType.HasIStorageFileDtoInterface && !CrudType.HasIReadonlyStorageFileDtoInterface ? @"
+    [Inject] public global::Microsoft.Extensions.Configuration.IConfiguration UploadConfiguration { get; set; } = default!;" : "")}
     [Parameter, EditorRequired]
     public {ListDataSource.Name}<{CrudType.Name}, {CrudType.KeyProperty.TypeSimpleName}>? DataSource {{ get; set; }}
 
-    {string.Join("\r\n    ", foreigns.Select(f => $@"[Parameter, EditorRequired]
+    {string.Join("\r\n    ", foreigns.Select(f => $@"[Parameter]
     public {ListDataSource.Name}<{f.ForeignKeyType!.Name}, {f.ForeignKeyType!.KeyProperty!.TypeSimpleName}>? {f.Name.ToMultiple()} {{ get; set; }}"))}
 
     [Parameter] public string Id {{ get; set; }} = $""{CrudType.Name.ToLower()}GridEdit_{{Guid.NewGuid()}}"";
@@ -163,6 +181,8 @@ else
     [Parameter] public string NoItemsText {{ get; set; }} = ""No {CrudType.Name.ToMultiple()} to display."";
 
     private string[] HideColumnNames = [];
+    private readonly string[] ColumnNames = [{string.Join(", ", properties.Select(p => $@"""{p.Name}"""))}];
+    private string GridColumns => $""grid-template-columns: repeat({{ColumnNames.Count(name => !HideColumnNames.Contains(name)) + {(CrudType.HasIStorageFileDtoInterface ? 2 : 1)}}}, minmax(9rem, 1fr));"";
 
     [Parameter]
     public string? HideColumns {{ get; set; }}
@@ -200,7 +220,8 @@ else
             return $@"@if (HideColumnNames.Contains(""{p.Name}"") == false)
                     {{
                         <div class=""grid-cell"">
-                            <{p.ForeignKeyType.Name}DropDown 
+                            <span class=""d-md-none fw-bold"">{p.Name}</span>
+                            <{(UseAutoComponents ? "Auto" : "")}{p.ForeignKeyType.Name}DropDown 
                                 {drop}
                                 @bind-ForeignName=""{modelPrefix}.{p.ForeignKeyNameProperty.Name}"" bindtype_ForeignName=""string?"" 
                                 DataSource=""{p.Name.ToMultiple()}"" />
@@ -213,6 +234,7 @@ else
             return $@"@if (HideColumnNames.Contains(""{p.Name}"") == false)
                     {{
                         <div class=""grid-cell"">
+                            <span class=""d-md-none fw-bold"">{p.Name}</span>
                             <InputSelect @bind-Value=""{modelPrefix}.{p.Name}"" bindtype_Value=""{p.TypeSimpleName}""
                                 class=""form-select"">
                                 @foreach (var value in Enum.GetValues(typeof({p.TypeDigger.FullName})).Cast<{p.TypeDigger.FullName}>())
@@ -230,6 +252,7 @@ else
             return $@"@if (!HideColumnNames.Contains(""{p.Name}""))
                     {{
                         <div class=""grid-cell"">
+                            <span class=""d-md-none fw-bold"">{p.Name}</span>
                             <input type=""text"" 
                                 class=""form-control"" 
                                 value=""@({modelPrefix}.{p.Name})"" 
@@ -253,7 +276,8 @@ else
         return $@"@if (HideColumnNames.Contains(""{p.Name}"") == false)
                     {{
                         <div class=""grid-cell"">
-                            <{input} @bind-Value=""{modelPrefix}.{p.Name}"" bindtype_Value=""{p.TypeSimpleName}"" class=""form-control"" />
+                            <span class=""d-md-none fw-bold"">{p.Name}</span>
+                            <{input} @bind-Value=""{modelPrefix}.{p.Name}"" bindtype_Value=""{p.TypeSimpleName}"" class=""{(p.IsCheckbox ? "form-check-input" : "form-control")}"" />
                         </div>
                     }}";
     }

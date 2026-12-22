@@ -1,5 +1,4 @@
-﻿using gAPI.AutoPage.Generators.Components;
-using gAPI.AutoPage.Generators.Helpers;
+using gAPI.AutoPage.Generators.Components;
 using gAPI.AutoPage.Generators.Layout;
 using gAPI.AutoPage.Generators.Pages;
 using gAPI.AutoPage.Interfaces;
@@ -44,8 +43,8 @@ public class Generator : IContext
         NavMenuAuthenticated = new AutoNavMenuAuthenticatedGenerator(this);
         NavMenuNotAuthenticated = new AutoNavMenuNotAuthenticatedGenerator(this);
 
-        ItemDataSource = new ItemDataSourceGenerator(this);
-        ListDataSource = new ListDataSourceGenerator(this);
+        ItemDataSource = sharedReferences.ItemDataSource ?? throw new System.InvalidOperationException("Reference gAPI.Core.Client for ItemDataSource.");
+        ListDataSource = sharedReferences.ListDataSource ?? throw new System.InvalidOperationException("Reference gAPI.Core.Client for ListDataSource.");
     }
 
     public void Generate()
@@ -96,12 +95,12 @@ public class Generator : IContext
     public AutoIndexGenerator[] PageIndexes { get; private set; }
     public AutoNavMenuAuthenticatedGenerator NavMenuAuthenticated { get; }
     public AutoNavMenuNotAuthenticatedGenerator NavMenuNotAuthenticated { get; private set; }
-    public ItemDataSourceGenerator ItemDataSource { get; }
-    public ListDataSourceGenerator ListDataSource { get; }
+    public ISharedReference ItemDataSource { get; }
+    public ISharedReference ListDataSource { get; }
 
     ICrudType[] IContext.Cruds => CrudContext.Cruds;
     IPageIndex[] IContext.PageIndexes => PageIndexes;
     IPage[] IContext.RootPages => RootPages;
     ISharedReferences IContext.SharedReferences => SharedReferences;
-    ISharedReference IContext.ListDataSource => ItemDataSource;
+    ISharedReference IContext.ListDataSource => ListDataSource;
 }

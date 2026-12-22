@@ -22,9 +22,10 @@ public class Dto
         IsICrudEntity = typeof(ICrudEntity).IsAssignableFrom(Type);
 
         var isJunctionAttr = namedTypeSymbol.GetCustomAttribute<IsJunctionTableAttribute>();
-        if (isJunctionAttr != null)
+        if (isJunctionAttr?.TypeLeft != null && isJunctionAttr.TypeRight != null)
         {
             IsJunction = true;
+            UseJunctionSelector = isJunctionAttr.UseSelector;
             JunctionLeftRealType = new TypeHelper(isJunctionAttr.TypeLeft);
             JunctionRightRealType = new TypeHelper(isJunctionAttr.TypeRight);
         }
@@ -45,6 +46,7 @@ public class Dto
     public bool IsUser { get; }
     public bool IsEntryPoint { get; }
     public bool IsJunction { get; }
+    public bool UseJunctionSelector { get; }
     public bool IsAuthorized { get; }
     public bool IsICrudEntity { get; }
     public TypeHelper? JunctionLeftRealType { get; }

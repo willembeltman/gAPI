@@ -1,4 +1,4 @@
-﻿using gAPI.CodeGen.Backend.Models;
+using gAPI.CodeGen.Backend.Models;
 
 namespace gAPI.CodeGen.Backend.Generators.Shared.StateDtos;
 
@@ -27,20 +27,14 @@ public class StateGenerator : BaseGenerator
 
     public void GenerateCode()
     {
-        Reg(User);
-        Reg(IsStateDto);
-        Reg("Microsoft.Extensions.Primitives");
-        Reg("System.Text");
-        Reg("System.Text.Json");
-        Reg("System.Text.Json.Serialization");
+        Reg("gAPI.Core.Dtos");
 
         Code = $@"{GetNamespacesCode()}
 namespace {Namespace};
 
-[{IsStateDto}]
 public class {Name}
+    : AuthStateDto
 {{
-    public {User}? User {{ get; set; }}
 }}";
 
         Save(false);

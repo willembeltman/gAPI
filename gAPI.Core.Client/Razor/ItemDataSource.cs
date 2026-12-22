@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Dtos;
+using gAPI.Core.Dtos;
 using gAPI.Core.Enums;
 using gAPI.Core.Interfaces;
 using Microsoft.AspNetCore.Components.Forms;
@@ -24,6 +24,7 @@ public class ItemDataSource<T, TKey>(
     public BaseResponseT<T>? Response { get; set; }
     public BaseResponse? StatusResponse { get; set; }
     public IFormFile? File { get; set; }
+    public string? FileSelectionError { get; private set; }
     public bool DeleteFile { get; set; }
     public bool NewModelFlag { get; set; }
     public string? FileInputKey { get; set; } = Guid.NewGuid().ToString();
@@ -72,13 +73,29 @@ public class ItemDataSource<T, TKey>(
         }
     }
 
-    public async Task HandleFileSelected(InputFileChangeEventArgs e)
+    public Task HandleFileSelected(InputFileChangeEventArgs e)
+        => HandleFileSelected(e, ToFormFileExtension.DefaultMaxUploadBytes);
+
+    public async Task HandleFileSelected(InputFileChangeEventArgs e, int maxUploadBytes)
     {
-        File = await e.File.ToFormFileAsync();
+        File = null;
+        FileSelectionError = null;
+        try
+        {
+            File = await e.File.ToFormFileAsync(maxUploadBytes, Cts.Token);
+        }
+        catch (OperationCanceledException) when (Cts.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            FileSelectionError = ex.Message;
+        }
     }
 
     public void CancelFileSelected()
     {
+        FileSelectionError = null;
         File = null;
         FileInputKey = Guid.NewGuid().ToString(); // force rerender
     }
@@ -98,6 +115,12 @@ public class ItemDataSource<T, TKey>(
 
     public async Task HandleValidSubmit()
     {
+        if (FileSelectionError != null)
+        {
+            StatusResponse = new BaseResponse { Error = BaseResponseErrorEnum.ErrorInApp };
+            return;
+        }
+
         if (Model == null) 
             throw new Exception("Model is null.");
 
@@ -107,6 +130,11 @@ public class ItemDataSource<T, TKey>(
         {
             response = await Create(Model, Cts.Token);
             StatusResponse = response;
+            if (response.Success && response.Response != null)
+            {
+                Response = response;
+                NewModelFlag = false;
+            }
         }
         else if (NewModelFlag == false && Update != null)
         {
@@ -123,6 +151,7 @@ public class ItemDataSource<T, TKey>(
                 StatusResponse = await FileDelete(id, Cts.Token);
                 if (StatusResponse.Success == false)
                     throw new Exception("File deletion failed.");
+                DeleteFile = false;
             }
             response = await Update(Model, Cts.Token);
             StatusResponse = response;
@@ -175,7 +204,7 @@ public class ItemDataSource<T, TKey>(
 
         // Delete Model
         StatusResponse = await Delete(id, Cts.Token);
-        if (StatusResponse.Success == false)
+        if (StatusResponse.Success)
         {
             AfterSaveAction?.Invoke(Model); // AfterSaveAction is optional
         }

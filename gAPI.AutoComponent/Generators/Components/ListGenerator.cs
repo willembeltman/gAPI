@@ -1,4 +1,4 @@
-﻿using gAPI.AutoComponent.Helpers;
+using gAPI.AutoComponent.Helpers;
 using gAPI.AutoComponent.Interfaces;
 using System.Linq;
 
@@ -147,11 +147,11 @@ else
                 }
             }))}
                             <td>
-                                @if (item.Model!.CanUpdate)
+                                @if (item.Model!.CanUpdate && {(!Dto.IsPageHidden).ToString().ToLowerInvariant()})
                                 {{
                                     <a class=""btn btn-sm btn-primary"" href=""/{Dto.Name.ToLower().ToMultiple()}/edit/@(item.Model!.Id)"">✏️</a>
                                 }}
-                                @if (item.Model!.CanDelete)
+                                @if (item.Model!.CanDelete && {(!Dto.IsPageHidden).ToString().ToLowerInvariant()})
                                 {{
                                     <a class=""btn btn-sm btn-danger ms-1"" href=""/{Dto.Name.ToLower().ToMultiple()}/delete/@(item.Model!.Id)"">🗑️</a>
                                 }}{string.Join("", Dto.HasLinks.Select(link => link.Action == null ? $@"   
@@ -236,11 +236,11 @@ else
             }))}
                                 </div>
                                 <div class=""mt-2"">
-                                    @if (item.Model!.CanUpdate)
+                                    @if (item.Model!.CanUpdate && {(!Dto.IsPageHidden).ToString().ToLowerInvariant()})
                                     {{
                                         <a class=""btn btn-sm btn-primary"" href=""/{Dto.Name.ToLower().ToMultiple()}/edit/@(item.Model!.Id)"">@(EditText)</a>
                                     }}
-                                    @if (item.Model!.CanDelete)
+                                    @if (item.Model!.CanDelete && {(!Dto.IsPageHidden).ToString().ToLowerInvariant()})
                                     {{
                                         <a class=""btn btn-sm btn-danger ms-1"" href=""/{Dto.Name.ToLower().ToMultiple()}/delete/@(item.Model!.Id)"">@(DeleteText)</a>
                                     }}{string.Join("", Dto.HasLinks.Select(link => link.Action == null ? $@"   

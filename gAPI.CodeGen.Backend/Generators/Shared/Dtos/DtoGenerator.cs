@@ -1,4 +1,4 @@
-﻿using gAPI.CodeGen.Backend.Generators.Core.CrudServices;
+using gAPI.CodeGen.Backend.Generators.Core.CrudServices;
 using gAPI.CodeGen.Backend.Generators.Core.Mappings;
 using gAPI.CodeGen.Backend.Generators.Core.UseCases;
 using gAPI.CodeGen.Backend.Generators.Shared.Interfaces;
@@ -75,9 +75,11 @@ public class DtoGenerator : BaseGenerator
             var props = properties
                 .Where(a => a.IsForeignKey)
                 .ToArray();
+            if (props.Length != 2 || props.Any(p => p.ForeignKeyProperty?.NavigationDbSet == null))
+                throw new InvalidOperationException($"Junction entity '{Entity.Name}' must have exactly two foreign keys with navigation properties.");
             var left = props[0].ForeignKeyProperty!.NavigationDbSet!.Entity.Name;
             var right = props[1].ForeignKeyProperty!.NavigationDbSet!.Entity.Name;
-            propertiesCode += $"[IsJunctionTable(typeof({left}), typeof({right}))]\r\n";
+            propertiesCode += $"[IsJunctionTable(typeof({left}), typeof({right}), true)]\r\n";
         }
         if (Entity.IsAuthorize)
         {
@@ -90,6 +92,10 @@ public class DtoGenerator : BaseGenerator
         if (Entity.IsEntryPoint)
         {
             propertiesCode += $"[IsEntryPoint]\r\n";
+        }
+        if (Entity.IsPageHidden)
+        {
+            propertiesCode += $"[IsPageHidden]\r\n";
         }
         foreach (var link in Entity.HasLinkAttributes)
         {

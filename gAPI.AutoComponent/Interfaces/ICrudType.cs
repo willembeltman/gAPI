@@ -1,4 +1,4 @@
-﻿using gAPI.AutoComponent.Models.CrudModels;
+using gAPI.AutoComponent.Models.CrudModels;
 using System.Collections.Generic;
 
 namespace gAPI.AutoComponent.Interfaces;
@@ -11,6 +11,7 @@ public interface ICrudType : ISharedReference
     bool HasIReadonlyStorageFileDtoInterface { get; }
     bool IsICrudEntity { get; }
     bool IsEntryPoint { get; }
+    bool IsPageHidden { get; }
     bool IsJunction { get; }
     ICrudProperty KeyProperty { get; }
     IEnumerable<ICrudProperty> Properties { get; }

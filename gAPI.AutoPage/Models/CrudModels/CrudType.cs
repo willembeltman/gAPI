@@ -1,4 +1,4 @@
-﻿using gAPI.AutoPage.Enums;
+using gAPI.AutoPage.Enums;
 using gAPI.AutoPage.Interfaces;
 using gAPI.AutoPage.Models.ServiceModels;
 using Microsoft.CodeAnalysis;
@@ -44,6 +44,7 @@ public class CrudType : ICrudType
 
     public bool IsStorageFileUrlProperty => Methods.Any(a => a.InterfaceMethod.IsFileDelete || a.InterfaceMethod.IsFileUpdate);
     public bool IsEntryPoint => ResponseTypeBase?.IsEntryPoint == true;
+    public bool IsPageHidden => ResponseTypeBase?.IsPageHidden == true;
     public bool IsJunction => ResponseTypeBase?.IsJunction == true;
     public bool IsUser => ResponseTypeBase?.IsUser == true;
     public bool IsAuthorized => ResponseTypeBase?.IsAuthorized == true;

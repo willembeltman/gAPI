@@ -94,28 +94,10 @@ public class SharedReferences : ISharedReferences
         BaseListResponseT = new SharedReference(baseListResponseT_Symbol);
 
 
-        var itemDataSourceSymbol =
-            allSymbols
-                .FirstOrDefault(t =>
-                    t.TypeKind == TypeKind.Class &&
-                    t.Name == "ItemDataSource" &&
-                    t.Arity == 2);
-        if (itemDataSourceSymbol != null)
-        {
-            ItemDataSource = new SharedReference(itemDataSourceSymbol);
-        }
-
-        var listDataSourceSymbol =
-            allSymbols
-                .FirstOrDefault(t =>
-                    t.TypeKind == TypeKind.Class &&
-                    t.Name == "ListDataSource" &&
-                    t.Arity == 2);
-        if (listDataSourceSymbol != null)
-        {
-            ListDataSource = new SharedReference(listDataSourceSymbol);
-        }
-
+        ItemDataSource = new SharedReference(compilation.GetTypeByMetadataName("gAPI.Core.Client.Razor.ItemDataSource`2")
+            ?? throw new Exception("Reference gAPI.Core.Client for ItemDataSource."));
+        ListDataSource = new SharedReference(compilation.GetTypeByMetadataName("gAPI.Core.Client.Razor.ListDataSource`2")
+            ?? throw new Exception("Reference gAPI.Core.Client for ListDataSource."));
 
         var gAPI_IClientAuthenticatedHttpClient_Symbol =
             compilation.GetTypeByMetadataName("gAPI.Core.Client.Interfaces.IClientAuthenticatedHttpClient")

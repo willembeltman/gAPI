@@ -1,4 +1,4 @@
-﻿using gAPI.CodeGen.Backend.Generators.Shared.Dtos;
+using gAPI.CodeGen.Backend.Generators.Shared.Dtos;
 using gAPI.CodeGen.Backend.Models;
 using gAPI.CodeGen.Backend.Models.Entities;
 using System.Text;
@@ -131,7 +131,7 @@ public class BaseGenerator : SharedReference
             {
                 fileInfo.Directory.Create();
             }
-            File.WriteAllText(filePath, Code, Encoding.UTF8);
+            File.WriteAllText(filePath, Code.ReplaceLineEndings(Environment.NewLine), Encoding.UTF8);
         }
     }
     public static string GetFolderPath(string huidige, string target)

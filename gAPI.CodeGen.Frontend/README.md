@@ -82,3 +82,8 @@ Status
 
 Version 0.0.4-beta
 Active development – core generation pipelines are in place.
+## Related records on edit pages
+
+The frontend generator adds a GridEdit below an existing record's edit form when a related CRUD contract exposes `[IsListBy]`. The parent foreign key is fixed by the data source and the related rows are saved independently. Details remain read-only.
+
+For a pure join entity, opt into a two-list selector by putting `[IsJunctionTable]` on the **entity**. Ensure that the database enforces a unique index or key on the pair of foreign keys. The backend generator forwards the target DTO types and selector flag; the frontend generator uses that flag to show available and linked items. Link/unlink operations create or delete only the join row. A join with editable payload fields, or an older automatically marked DTO without the explicit selector flag, continues to use GridEdit. Regenerate the backend DTOs and then the frontend pages after changing entity attributes.

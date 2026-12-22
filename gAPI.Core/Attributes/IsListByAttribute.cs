@@ -1,4 +1,4 @@
-﻿namespace gAPI.Core.Attributes;
+namespace gAPI.Core.Attributes;
 
 /// <summary>
 /// Markeert een methode als een gefilterde "List"-operatie op basis van een foreign key.
@@ -15,4 +15,6 @@ public class IsListByAttribute(string foreignKeyName, Type foreignType) : Attrib
 {
     public string ForeignKeyName { get; } = foreignKeyName;
     public Type ForeignType { get; } = foreignType;
+    public bool RelatedHidden { get; set; }
+    public bool RelatedReadOnly { get; set; }
 }

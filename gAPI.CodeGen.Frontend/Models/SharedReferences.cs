@@ -52,8 +52,8 @@ public class SharedReferences
         BaseListResponseT = new SharedReference("gAPI.Core.Dtos.BaseListResponseT");
         StateChangedHandler = new SharedReference("gAPI.Core.Delegates.StateChangedHandler");
         IClientAuthenticatedHttpClient = new SharedReference("gAPI.Core.Client.Interfaces.IClientAuthenticatedHttpClient");
-        ItemDataSource = new SharedReference("gAPI.Core.Client.ItemDataSource");
-        ListDataSource = new SharedReference("gAPI.Core.Client.ListDataSource");
+        ItemDataSource = new SharedReference("gAPI.Core.Client.Razor.ItemDataSource");
+        ListDataSource = new SharedReference("gAPI.Core.Client.Razor.ListDataSource");
 
 
         int CountHierarchy(Type? t)
