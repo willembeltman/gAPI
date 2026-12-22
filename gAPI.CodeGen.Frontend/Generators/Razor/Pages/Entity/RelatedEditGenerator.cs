@@ -43,13 +43,16 @@ internal sealed class RelatedEditGenerator
             if (relation?.RelatedReadOnly == true || foreign.IsReadOnly)
             {
                 var tableName = (config.UseAutoComponents ? "Auto" : "") + child.Name + "TableList";
+                var hideColumns = foreign.ForeignKeyNameProperty is { } foreignName
+                    ? $"{foreign.Name},{foreignName.Name}"
+                    : foreign.Name;
                 MarkupCode.AppendLine($$"""
                 @if ({{prefix}} != null)
                 {
                     <section class="mt-4">
                         <h4>{{title}}</h4>
                         <div style="max-height:400px; overflow:auto;">
-                            <{{tableName}} DataSource="{{prefix}}" HideColumns="{{foreign.Name}}" ReadOnly="true" />
+                            <{{tableName}} DataSource="{{prefix}}" HideColumns="{{hideColumns}}" />
                         </div>
                     </section>
                 }
@@ -92,7 +95,7 @@ internal sealed class RelatedEditGenerator
                 var target = property.ForeignKeyType!;
                 imports.Reg(target);
                 AddSource(prefix + property.Name.ToMultiple(), target, listDataSource,
-                    property.ListMethod!, "skip, take, orderBy, ct", "null", false);
+                    property.ListMethod!, "skip, take, orderBy, ct", "null", false, isDropdown: true);
             }
         }
     }
@@ -140,7 +143,7 @@ internal sealed class RelatedEditGenerator
         MarkupCode.AppendLine();
     }
 
-    private void AddSource(string variable, CrudType type, ISharedReference listDataSource, CrudMethod list, string listArgs, string setForeignKey, bool editable)
+    private void AddSource(string variable, CrudType type, ISharedReference listDataSource, CrudMethod list, string listArgs, string setForeignKey, bool editable, bool isDropdown = false)
     {
         var dataType = $"{listDataSource.Name}<{type.Name}, {type.KeyProperty.TypeSimpleName}>";
         FieldCode.AppendLine($"private {dataType}? {variable};");
@@ -156,7 +159,7 @@ internal sealed class RelatedEditGenerator
                 Update: {(editable ? Method(type.UpdateMethod) : "null")},
                 Delete: {(editable ? Method(type.DeleteMethod) : "null")},
                 FileUpdate: {(editable ? Method(type.Methods.FirstOrDefault(m => m.InterfaceMethod.IsFileUpdate)) : "null")},
-                FileDelete: {(editable ? Method(type.Methods.FirstOrDefault(m => m.InterfaceMethod.IsFileDelete)) : "null")});
+                FileDelete: {(editable ? Method(type.Methods.FirstOrDefault(m => m.InterfaceMethod.IsFileDelete)) : "null")}{(isDropdown ? DropDownNavigation.SourceArgument(type, 4) : "")});
             loadTasks.Add({variable}.InitialiseAsync());
             """);
         LoadCode.AppendLine();
