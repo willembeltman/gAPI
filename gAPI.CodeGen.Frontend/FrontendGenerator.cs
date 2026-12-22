@@ -26,24 +26,6 @@ public class FrontendGenerator
         //var directory = Config.HelpersDirectory!.FullName;
         //var @namespace = Config.HelpersNamespace!;
 
-        //ItemDataSource = new ItemDataSourceGenerator(
-        //    SharedReferences.BaseResponseT,
-        //    SharedReferences.BaseResponse,
-        //    SharedReferences.IsFormFileExtension,
-        //    directory, @namespace)
-        //{
-        //    FileName = "ItemDataSource.cs"
-        //};
-        //ListDataSource = new ListDataSourceGenerator(
-        //    SharedReferences.BaseListResponseT,
-        //    SharedReferences.BaseResponseT,
-        //    SharedReferences.BaseResponse,
-        //    ItemDataSource,
-        //    directory, @namespace)
-        //{
-        //    FileName = "ListDataSource.cs"
-        //};
-
         //directory = Config.AuthenticationDirectory!.FullName;
         //@namespace = Config.AuthenticationNamespace!;
 
@@ -105,8 +87,6 @@ public class FrontendGenerator
     //public RedirectToHomeGenerator RedirectToHome { get; }
     //public RedirectToLoginGenerator RedirectToLogin { get; }
 
-    //public ItemDataSourceGenerator ItemDataSource { get; }
-    //public ListDataSourceGenerator ListDataSource { get; }
     //public IClientAuthenticatedHttpClientGenerator IClientAuthenticatedHttpClient { get; }
     //public ClientAuthenticatedHttpClientGenerator ClientAuthenticatedHttpClient { get; }
 

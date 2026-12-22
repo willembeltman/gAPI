@@ -1,4 +1,4 @@
-﻿using gAPI.AutoComponent.Generators.Components;
+using gAPI.AutoComponent.Generators.Components;
 using gAPI.AutoComponent.Interfaces;
 using gAPI.CodeGen.Frontend.Generators.Razor;
 using gAPI.CodeGen.Frontend.Generators.Razor.Pages.Entity;
@@ -165,17 +165,20 @@ public class CrudGenerator
 
     public void GenerateCode()
     {
-        CreateViewGenerator.GenerateCode();
-        CreateViewGenerator.Save(Config.OverwritePages);
+        if (!IndexViewGenerator.CrudType.IsPageHidden)
+        {
+            CreateViewGenerator.GenerateCode();
+            CreateViewGenerator.Save(Config.OverwritePages);
 
-        EditViewGenerator.GenerateCode();
-        EditViewGenerator.Save(Config.OverwritePages);
+            EditViewGenerator.GenerateCode();
+            EditViewGenerator.Save(Config.OverwritePages);
 
-        DeleteViewGenerator.GenerateCode();
-        DeleteViewGenerator.Save(Config.OverwritePages);
+            DeleteViewGenerator.GenerateCode();
+            DeleteViewGenerator.Save(Config.OverwritePages);
 
-        IndexViewGenerator.GenerateCode();
-        IndexViewGenerator.Save(Config.OverwritePages);
+            IndexViewGenerator.GenerateCode();
+            IndexViewGenerator.Save(Config.OverwritePages);
+        }
 
         FormGenerator.GenerateCode();
         if (Config.GenerateComponents)

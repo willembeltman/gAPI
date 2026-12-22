@@ -1,4 +1,4 @@
-﻿using gAPI.AutoComponent.Interfaces;
+using gAPI.AutoComponent.Interfaces;
 using gAPI.AutoComponent.Models.CrudModels;
 using gAPI.CodeGen.Frontend.Enums;
 using gAPI.CodeGen.Frontend.Helpers;
@@ -42,6 +42,7 @@ public class CrudType : ICrudType
     public bool HasIReadonlyStorageFileDtoInterface { get; }
     public HasLink[] HasLinks { get; }
     public bool IsHidden { get; }
+    public bool IsPageHidden => ResponseType.GetCustomAttribute<IsPageHiddenAttribute>() != null;
 
     public string Name => Dto.Name!;
     public string Namespace => Dto.Namespace!;

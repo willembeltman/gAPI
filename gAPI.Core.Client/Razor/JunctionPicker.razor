@@ -1,0 +1,188 @@
+@using gAPI.Core.Dtos
+@using gAPI.Core.Interfaces
+@using Microsoft.AspNetCore.Components.Web
+@typeparam TLink where TLink : class
+@typeparam TTarget where TTarget : class
+@typeparam TTargetKey where TTargetKey : notnull
+@implements IAsyncDisposable
+
+@if (Error != null)
+{
+    <div class="alert alert-danger" role="alert">@Error</div>
+}
+<div class="row g-2 align-items-center">
+    <div class="col-md-5">
+        <h6>Available</h6>
+        <div class="list-group overflow-auto" style="max-height: 16rem;">
+            @foreach (var target in Targets.Where(t => !LinkedKeys.Contains(TargetKey(t))))
+            {
+                <button type="button" class="list-group-item list-group-item-action @(ReferenceEquals(target, SelectedTarget) ? "active" : "")"
+                        disabled="@Busy" @onclick="() => SelectTarget(target)">@TargetLabel(target)</button>
+            }
+        </div>
+        @if (HasMoreTargets)
+        {
+            <button type="button" class="btn btn-link btn-sm" disabled="@Busy" @onclick="LoadMoreTargetsAsync">Load more</button>
+        }
+    </div>
+    <div class="col-md-2 d-flex flex-md-column justify-content-center gap-2">
+        @if (LinksLoaded && CreateLink != null && !CanCreate)
+        {
+            <small class="text-muted" role="status">You do not have permission to link items.</small>
+        }
+        @if (LinksLoaded && DeleteLink != null && SelectedLink is ICrudEntity entity && !entity.CanDelete)
+        {
+            <small class="text-muted" role="status">You do not have permission to unlink this item.</small>
+        }
+        <button type="button" class="btn btn-primary" title="Link selected item" disabled="@(!CanLink)" @onclick="LinkAsync">→</button>
+        <button type="button" class="btn btn-outline-danger" title="Unlink selected item" disabled="@(!CanUnlink)" @onclick="UnlinkAsync">←</button>
+    </div>
+    <div class="col-md-5">
+        <h6>Linked</h6>
+        <div class="list-group overflow-auto" style="max-height: 16rem;">
+            @foreach (var link in Links)
+            {
+                <button type="button" class="list-group-item list-group-item-action @(ReferenceEquals(link, SelectedLink) ? "active" : "")"
+                        disabled="@Busy" @onclick="() => SelectLink(link)">@LinkLabel(link)</button>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Func<int?, int?, string[]?, CancellationToken, Task<BaseListResponseT<TLink>>> ListLinked { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<int?, int?, string[]?, CancellationToken, Task<BaseListResponseT<TTarget>>> ListTargets { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<TLink, TTargetKey> LinkTargetKey { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<TTarget, TTargetKey> TargetKey { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<TLink, string?> LinkLabel { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<TTarget, string?> TargetLabel { get; set; } = default!;
+    [Parameter] public Func<TTargetKey, CancellationToken, Task<BaseResponseT<TLink>>>? CreateLink { get; set; }
+    [Parameter] public Func<TLink, CancellationToken, Task<BaseResponseT<bool>>>? DeleteLink { get; set; }
+
+    private const int PageSize = 100;
+    private readonly CancellationTokenSource Cts = new();
+    private List<TLink> Links = [];
+    private readonly List<TTarget> Targets = [];
+    private HashSet<TTargetKey> LinkedKeys = [];
+    private TTarget? SelectedTarget;
+    private TLink? SelectedLink;
+    private bool Busy;
+    private bool CanCreate;
+    private bool LinksLoaded;
+    private bool HasMoreTargets = true;
+    private int TargetOffset;
+    private string? Error;
+
+    private bool CanLink => !Busy && LinksLoaded && CanCreate && CreateLink != null &&
+        SelectedTarget != null && !LinkedKeys.Contains(TargetKey(SelectedTarget));
+
+    private bool CanUnlink => !Busy && LinksLoaded && DeleteLink != null && SelectedLink != null &&
+        (SelectedLink is not ICrudEntity entity || entity.CanDelete);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Busy = true;
+        try
+        {
+            await LoadLinksAsync();
+            await LoadTargetPageAsync();
+        }
+        catch (OperationCanceledException) when (Cts.IsCancellationRequested) { }
+        catch (Exception ex) { Error = ex.Message; }
+        finally { Busy = false; }
+    }
+
+    private async Task LoadLinksAsync()
+    {
+        LinksLoaded = false;
+        var links = new List<TLink>();
+        for (var skip = 0; ; skip += PageSize)
+        {
+            Cts.Token.ThrowIfCancellationRequested();
+            var response = await ListLinked(skip, PageSize, null, Cts.Token);
+            if (!response.Success || response.Response == null)
+                throw new InvalidOperationException(response.Error?.ToString() ?? "Unable to load links.");
+            if (skip == 0)
+                CanCreate = response.CanCreate;
+            links.AddRange(response.Response);
+            if (response.Response.Length < PageSize)
+                break;
+        }
+        Links = links;
+        LinkedKeys = links.Select(LinkTargetKey).ToHashSet();
+        LinksLoaded = true;
+        SelectedLink = null;
+        SelectedTarget = null;
+    }
+
+    private async Task LoadTargetPageAsync()
+    {
+        if (!HasMoreTargets)
+            return;
+        var response = await ListTargets(TargetOffset, PageSize, null, Cts.Token);
+        if (!response.Success || response.Response == null)
+            throw new InvalidOperationException(response.Error?.ToString() ?? "Unable to load available items.");
+        TargetOffset += response.Response.Length;
+        var known = Targets.Select(TargetKey).ToHashSet();
+        Targets.AddRange(response.Response.Where(t => known.Add(TargetKey(t))));
+        HasMoreTargets = response.Response.Length == PageSize;
+    }
+
+    private async Task LoadMoreTargetsAsync()
+    {
+        if (Busy || !LinksLoaded)
+            return;
+        Busy = true;
+        Error = null;
+        try { await LoadTargetPageAsync(); }
+        catch (OperationCanceledException) when (Cts.IsCancellationRequested) { }
+        catch (Exception ex) { Error = ex.Message; }
+        finally { Busy = false; }
+    }
+
+    private void SelectTarget(TTarget target) => SelectedTarget = target;
+
+    private void SelectLink(TLink link) => SelectedLink = link;
+
+    private async Task LinkAsync()
+    {
+        if (!CanLink)
+            return;
+        Busy = true;
+        Error = null;
+        try
+        {
+            var response = await CreateLink!(TargetKey(SelectedTarget!), Cts.Token);
+            if (!response.Success)
+                throw new InvalidOperationException(response.Error?.ToString() ?? "Unable to link item.");
+            await LoadLinksAsync();
+        }
+        catch (OperationCanceledException) when (Cts.IsCancellationRequested) { }
+        catch (Exception ex) { Error = ex.Message; }
+        finally { Busy = false; }
+    }
+
+    private async Task UnlinkAsync()
+    {
+        if (!CanUnlink)
+            return;
+        Busy = true;
+        Error = null;
+        try
+        {
+            var response = await DeleteLink!(SelectedLink!, Cts.Token);
+            if (!response.Success || response.Response != true)
+                throw new InvalidOperationException(response.Error?.ToString() ?? "Unable to unlink item.");
+            await LoadLinksAsync();
+        }
+        catch (OperationCanceledException) when (Cts.IsCancellationRequested) { }
+        catch (Exception ex) { Error = ex.Message; }
+        finally { Busy = false; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Cts.CancelAsync();
+        Cts.Dispose();
+    }
+}

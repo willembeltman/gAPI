@@ -1,4 +1,4 @@
-﻿using gAPI.AutoComponent.Interfaces;
+using gAPI.AutoComponent.Interfaces;
 
 namespace gAPI.CodeGen.Frontend.Generators;
 
@@ -92,7 +92,7 @@ public class BaseGenerator : IBaseGenerator
             {
                 fileInfo.Directory.Create();
             }
-            File.WriteAllText(filePath, Code);
+            File.WriteAllText(filePath, Code.ReplaceLineEndings(Environment.NewLine));
         }
     }
 }

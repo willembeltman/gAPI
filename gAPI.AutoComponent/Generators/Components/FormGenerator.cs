@@ -1,4 +1,4 @@
-﻿using gAPI.AutoComponent.Helpers;
+using gAPI.AutoComponent.Helpers;
 using gAPI.AutoComponent.Interfaces;
 using System.Linq;
 
@@ -106,7 +106,12 @@ else
 
     <div class=""mb-3 storageFile"">
         <label for=""file"" class=""form-label"">Upload file</label>
-        <InputFile OnChange=""DataSource.HandleFileSelected"" key=""@(DataSource.FileInputKey)"" />
+        <InputFile OnChange=""(e) => DataSource.HandleFileSelected(e, global::gAPI.Core.Client.Razor.ToFormFileExtension.GetMaxUploadBytes(UploadConfiguration))"" @key=""DataSource.FileInputKey"" />
+        @if (DataSource.FileSelectionError != null)
+        {{
+            <div class=""text-danger"">@DataSource.FileSelectionError</div>
+            <button type=""button"" class=""btn btn-link btn-sm"" @onclick=""DataSource.CancelFileSelected"">Cancel file</button>
+        }}
 
         @if (DataSource.File != null)
         {{
@@ -119,7 +124,8 @@ else
 {propertySections}
 }}
 
-@code {{
+@code {{{(CrudType.HasIStorageFileDtoInterface && !CrudType.HasIReadonlyStorageFileDtoInterface ? @"
+    [Inject] public global::Microsoft.Extensions.Configuration.IConfiguration UploadConfiguration { get; set; } = default!;" : "")}
     [Parameter, EditorRequired]
     public {ItemDataSource.Name}<{CrudType.Name}, {CrudType.KeyProperty.TypeSimpleName}>? DataSource {{ get; set; }}
 {string.Join("", clients.Select(p => $@"

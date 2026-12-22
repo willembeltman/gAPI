@@ -57,13 +57,15 @@ else
         <button type=""button""
                 id=""@(Id)""
                 class=""form-control text-start d-flex justify-content-between align-items-center""
-                @onclick=""DataSource.ToggleDropdown"">
+                @onclick=""() => DataSource.ToggleDropdown(Id)"">
             <span>@(ForeignName ?? ChooseText)</span>
             <span class=""ms-2"">▾</span>
         </button>
 
+        @if (DataSource.IsDropdownOpen(Id))
+        {{
         <div class=""card mt-1""
-             style=""position:absolute; z-index:2000; width:100%; max-height:250px; overflow:auto;@(DataSource.ShowDropdown ? """" : "" display:none;"")"">
+             style=""position:absolute; z-index:2000; width:100%; max-height:250px; overflow:auto;"">
 
             <div class=""list-group-item list-group-item-action"" style=""cursor:pointer;""
                  @onclick=""() => SelectItem(null)"">
@@ -83,6 +85,7 @@ else
                 <div id=""@(DataSource.SentinelId)"" class=""sentinel"">@(LoadingMoreText)</div>
             }}
         </div>
+        }}
     </div>
 }}
 
@@ -115,7 +118,7 @@ else
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {{
         if (//!firstRender || 
-            DataSource == null)
+            DataSource == null || !DataSource.IsDropdownOpen(Id))
             return;
         await DataSource.AfterRenderAsync();
     }}

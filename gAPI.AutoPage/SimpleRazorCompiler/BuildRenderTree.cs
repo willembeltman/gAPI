@@ -200,6 +200,12 @@ public static class BuildRenderTree
                 sb.AppendLine($"{indent}__builder{builderIndex}.AddAttribute({seqVar}++, \"{name}\", EventCallback.Factory.Create<InputFileChangeEventArgs>(this, {value}));");
                 continue;
             }
+            if (name == "@key")
+            {
+                sb.AppendLine($"{indent}__builder{builderIndex}.SetKey({value});");
+                continue;
+            }
+
             if (name == "@ref")
             {
                 name = name.Substring(1);

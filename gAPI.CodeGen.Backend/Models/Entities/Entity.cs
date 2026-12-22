@@ -1,4 +1,4 @@
-﻿using gAPI.CodeGen.Backend.Helpers;
+using gAPI.CodeGen.Backend.Helpers;
 using gAPI.Core.Attributes;
 using System.Reflection;
 
@@ -49,11 +49,8 @@ public class Entity : SharedReference
     public bool IsAuthorize { get; }
     public EntityProperty[] Properties { get; }
 
-    bool? _IsJunctionTable;
-    public bool IsJunctionTable
-        => _IsJunctionTable ??=
-            (Properties.All(a => a.IsForeignKey || a.IsNavigationItem || a.IsKey) &&
-            Properties.Count(a => a.IsForeignKey) == 2);
+    public bool IsPageHidden => Type.GetCustomAttribute<IsPageHiddenAttribute>() != null;
+    public bool IsJunctionTable => Type.GetCustomAttribute<IsJunctionTableAttribute>() != null;
 
     //EntityProperty[]? _StateProperties;
     //public EntityProperty[] StateProperties

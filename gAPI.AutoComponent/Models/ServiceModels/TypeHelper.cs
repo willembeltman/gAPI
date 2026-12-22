@@ -1,4 +1,4 @@
-﻿using gAPI.AutoComponent.Interfaces;
+using gAPI.AutoComponent.Interfaces;
 using Microsoft.CodeAnalysis;
 using System;
 using System.Linq;
@@ -121,6 +121,7 @@ public class TypeHelper : ITypeHelper
             IsUser = namedTypeSymbol.GetAttributes().Any(a => a.AttributeClass?.Name == "IsUserAttribute");
             IsAuthorized = namedTypeSymbol.GetAttributes().Any(a => a.AttributeClass?.Name == "IsAuthorizedAttribute");
             IsEntryPoint = namedTypeSymbol.GetAttributes().Any(a => a.AttributeClass?.Name == "IsEntryPointAttribute");
+            IsPageHidden = namedTypeSymbol.GetAttributes().Any(a => a.AttributeClass?.Name == "IsPageHiddenAttribute");
             IsICrudEntity = namedTypeSymbol.AllInterfaces.Any(i => i.Name == "ICrudEntity");
 
             var isJunctionAttr = namedTypeSymbol.GetAttributes()
@@ -135,8 +136,8 @@ public class TypeHelper : ITypeHelper
                     {
                         JunctionLeftRealType = new TypeHelper(serviceContext, targetTypeSymbolLeft);
                     }
-                    if (isJunctionAttr.ConstructorArguments[0].Kind == TypedConstantKind.Type &&
-                        isJunctionAttr.ConstructorArguments[0].Value is ITypeSymbol targetTypeSymbolRight)
+                    if (isJunctionAttr.ConstructorArguments[1].Kind == TypedConstantKind.Type &&
+                        isJunctionAttr.ConstructorArguments[1].Value is ITypeSymbol targetTypeSymbolRight)
                     {
                         JunctionRightRealType = new TypeHelper(serviceContext, targetTypeSymbolRight);
                     }
@@ -227,6 +228,7 @@ public class TypeHelper : ITypeHelper
     public bool IsUser { get; private set; }
     public bool IsAuthorized { get; private set; }
     public bool IsEntryPoint { get; private set; }
+    public bool IsPageHidden { get; private set; }
     public bool IsICrudEntity { get; private set; }
     public bool IsJunction { get; private set; }
     public ITypeHelper? JunctionLeftRealType { get; private set; }

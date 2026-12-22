@@ -1,4 +1,4 @@
-﻿using gAPI.CodeGen.Frontend.Helpers;
+using gAPI.CodeGen.Frontend.Helpers;
 
 namespace gAPI.CodeGen.Frontend.Generators.Razor.Layout;
 
@@ -22,7 +22,7 @@ public class NavMenuAuthenticatedGenerator : BaseGenerator
     {
         Code = string.Join("\r\n\r\n", Generator.Cruds
             .Select(a => a.IndexViewGenerator)
-            .Where(a => a.CrudType.IsAuthorized && a.CrudType.ListMethod != null)// && a.CrudType.IsJunction == false)
+            .Where(a => !a.CrudType.IsPageHidden && a.CrudType.IsAuthorized && a.CrudType.ListMethod != null)// && a.CrudType.IsJunction == false)
             .Select(a => $@"<div class=""nav-item px-3"">
     <NavLink class=""nav-link"" href=""{a.CrudType.Name!.ToMultiple().ToLower()}"">
         <span class=""bi bi-list-nested-nav-menu"" aria-hidden=""true""></span> {a.CrudType.Name!.ToMultiple()}

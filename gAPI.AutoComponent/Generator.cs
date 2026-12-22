@@ -1,5 +1,4 @@
-﻿using gAPI.AutoComponent.Generators.Components;
-using gAPI.AutoComponent.Generators.Helpers;
+using gAPI.AutoComponent.Generators.Components;
 using gAPI.AutoComponent.Interfaces;
 using gAPI.AutoComponent.Models;
 using Microsoft.CodeAnalysis.Text;
@@ -54,37 +53,8 @@ public class Generator
         //    ClientAuthenticatedHttpClient = generator;
         //}
 
-        ISharedReference? ItemDataSource = SharedReferences.ItemDataSource;
-        if (ItemDataSource == null)
-        {
-            var _ItemDataSource = new ItemDataSourceGenerator(
-                SharedReferences.BaseResponseT,
-                SharedReferences.BaseResponse,
-                SharedReferences.IsFormFileExtension,
-                "",
-                "gAPI.Generated.Helpers");
-            _ItemDataSource.GenerateCode();
-            var itemDataSourceFullName = Path.Combine(_ItemDataSource.Directory, _ItemDataSource.FileName);
-            Spc.AddSource(itemDataSourceFullName, SourceText.From(_ItemDataSource.Code, Encoding.UTF8));
-            ItemDataSource = _ItemDataSource;
-        }
-
-        ISharedReference? ListDataSource = SharedReferences.ListDataSource;
-        if (ListDataSource == null)
-        {
-            var _ListDataSource = new ListDataSourceGenerator(
-                SharedReferences.BaseListResponseT,
-                SharedReferences.BaseResponseT,
-                SharedReferences.BaseResponse,
-                ItemDataSource,
-                "",
-                "gAPI.Generated.Helpers");
-            _ListDataSource.GenerateCode();
-            var listDataSourceFullName = Path.Combine(_ListDataSource.Directory, _ListDataSource.FileName);
-            Spc.AddSource(listDataSourceFullName, SourceText.From(_ListDataSource.Code, Encoding.UTF8));
-            ListDataSource = _ListDataSource;
-        }
-
+        var ItemDataSource = SharedReferences.ItemDataSource ?? throw new System.InvalidOperationException("Reference gAPI.Core.Client for ItemDataSource.");
+        var ListDataSource = SharedReferences.ListDataSource ?? throw new System.InvalidOperationException("Reference gAPI.Core.Client for ListDataSource.");
 
         //ISharedReference? ErrorView = ServiceContext.ErrorView;
         //if (ErrorView == null)

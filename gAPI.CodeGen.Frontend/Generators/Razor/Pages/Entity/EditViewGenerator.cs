@@ -1,4 +1,4 @@
-﻿using gAPI.AutoComponent.Interfaces;
+using gAPI.AutoComponent.Interfaces;
 using gAPI.CodeGen.Frontend.Helpers;
 using gAPI.CodeGen.Frontend.Models.Configs;
 using gAPI.CodeGen.Frontend.Models.CrudModels;
@@ -99,15 +99,18 @@ public class EditViewGenerator : BaseGenerator
         var clients = CrudType.ForeignItemProperties
             .Where(p => !p.IsStateManaged && !p.IsReadOnly)
             .ToArray();
-        foreach (var p in clients)
-            Imports.Reg(p.ListMethod!.Interface.Namespace);
+        var related = new RelatedEditGenerator(CrudType, Config, ListDataSource, Imports);
+        var hasListLoads = clients.Length > 0 || !string.IsNullOrWhiteSpace(related.Load);
+        var injected = clients.Select(p => p.ListMethod!.Interface).Append(CrudType.UpdateMethod.Interface)
+            .Concat(related.Interfaces).DistinctBy(service => service.FullName).ToArray();
+        foreach (var service in injected)
+            Imports.Reg(service.Namespace);
 
 
 
         Code = $@"@page ""/{entityName.ToLower().ToMultiple()}/edit/{{id{paramRouteType}}}""
-@implements IAsyncDisposable{GetRazorNamespacesCode()}{string.Join("", clients.Select(p => $@"
-@inject {p.ListMethod!.Interface.Name} {p.ListMethod.Interface.Name.ToCamelCase()}"))}
-@inject {CrudType.UpdateMethod.Interface.Name} {CrudType.UpdateMethod.Interface.Name.ToCamelCase()}
+@implements IAsyncDisposable{string.Join("", injected.Select(service => $@"
+@inject {service.Name} {service.Name.ToCamelCase()}"))}
 @inject {IClientAuthenticatedHttpClient.Name} ClientAuthenticatedHttpClient
 @inject IJSRuntime JS
 @inject NavigationManager NavigationManager
@@ -127,7 +130,7 @@ public class EditViewGenerator : BaseGenerator
                 <{ErrorView.Name} Response=""{entityName}.StatusResponse"" />
                 <button id=""save"" class=""btn btn-primary"" type=""submit"">💾 Save</button>
                 <button id=""cancel"" class=""btn btn-secondary ms-2"" @onclick=""{entityName}.Cancel"">Cancel</button>
-            </EditForm>
+            </EditForm>{related.Markup}
         </{LoaderView.Name}>
     </Authorized>
     <NotAuthorized>
@@ -142,6 +145,7 @@ public class EditViewGenerator : BaseGenerator
     private CancellationTokenSource? Cts;
     private {ItemDataSource.Name}<{entityName}, {keyType}>? {entityName};{string.Join("", clients.Select(p => @$"
     private {ListDataSource.Name}<{p.ForeignKeyType!.Name}, {p.ForeignKeyType.KeyProperty!.TypeSimpleName}>? {p.Name.ToMultiple()};"))}
+{related.Fields}
 
     protected override async Task OnParametersSetAsync()
     {{
@@ -151,6 +155,7 @@ public class EditViewGenerator : BaseGenerator
             Cts.Dispose();
         }}
 
+{related.Dispose}
         Cts = new CancellationTokenSource();
 
         if (await ClientAuthenticatedHttpClient.IsAuthenticatedAsync(Cts.Token) == false || id == null)
@@ -169,7 +174,8 @@ public class EditViewGenerator : BaseGenerator
             FileUpdate: {(CrudType.HasIStorageFileDtoInterface && !CrudType.HasIReadonlyStorageFileDtoInterface ? $"{CrudType.UpdateMethod.Interface.Name.ToCamelCase()}.FileUpdate" : "null")},
             FileDelete: {(CrudType.HasIStorageFileDtoInterface && !CrudType.HasIReadonlyStorageFileDtoInterface ? $"{CrudType.UpdateMethod.Interface.Name.ToCamelCase()}.FileDelete" : "null")}
         );
-        await {entityName}.LoadModelAsync({idGetter});{string.Join("", clients.Select(p => $@"
+        await {entityName}.LoadModelAsync({idGetter});{(hasListLoads ? @"
+        var loadTasks = new List<Task>();" : "")}{string.Join("", clients.Select(p => $@"
 
         {p.Name.ToMultiple()} = new {ListDataSource.Name}<{p.ForeignKeyType!.Name}, {p.ForeignKeyType.KeyProperty!.TypeSimpleName}>(
             JS,
@@ -184,7 +190,13 @@ public class EditViewGenerator : BaseGenerator
             Update: {p.ListMethod.Interface.Name.ToCamelCase()}.Update,
             Delete: {p.ListMethod.Interface.Name.ToCamelCase()}.Delete
         );
-        await {p.Name.ToMultiple()}.InitialiseAsync();"))}
+        loadTasks.Add({p.Name.ToMultiple()}.InitialiseAsync());"))}
+        {(string.IsNullOrWhiteSpace(related.Load) ? "" : $@"if ({entityName}.Model is {{ }} relationParent)
+        {{
+            var parentKey = relationParent.{CrudType.KeyProperty.Name};
+{related.Load}
+        }}")}{(hasListLoads ? @"
+        await Task.WhenAll(loadTasks);" : "")}
     }}
 
     public async ValueTask DisposeAsync()
@@ -194,6 +206,7 @@ public class EditViewGenerator : BaseGenerator
             await Cts.CancelAsync();
             Cts.Dispose();
         }}
+{related.Dispose}
         if ({entityName} != null) 
             await {entityName}.DisposeAsync();{string.Join("", clients.Select(p => $@"
         if ({p.Name.ToMultiple()} != null) 

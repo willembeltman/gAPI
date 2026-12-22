@@ -1,10 +1,12 @@
-﻿//using gAPI.CodeGen.Backend.Generators.Core.Authentication;
+//using gAPI.CodeGen.Backend.Generators.Core.Authentication;
 using gAPI.CodeGen.Backend.Generators.Core.Mappings;
 using gAPI.CodeGen.Backend.Generators.Shared.Dtos;
 using gAPI.CodeGen.Backend.Generators.Shared.StateDtos;
 using gAPI.CodeGen.Backend.Helpers;
 using gAPI.CodeGen.Backend.Models;
 using gAPI.CodeGen.Backend.Models.Entities;
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Reflection;
 
 namespace gAPI.CodeGen.Backend.Generators.Shared.Interfaces;
 
@@ -36,6 +38,33 @@ public class CrudServiceInterfaceGenerator : BaseGenerator
     public StateGenerator State => Context.State;
     public DbContext DbContext => Context.DbContext;
 
+    private EntityProperty? FindInverseCollection(EntityProperty navigation, EntityProperty foreignKey)
+    {
+        var parent = navigation.NavigationDbSet!.Entity;
+        var candidates = parent.Properties.Where(p => p.IsNavigationList && p.Type == Entity.Type).ToArray();
+        var inverseName = navigation.PropertyInfo.GetCustomAttribute<InversePropertyAttribute>()?.Property;
+        if (inverseName != null)
+            return candidates.SingleOrDefault(p => p.Name == inverseName);
+
+        var explicitMatch = candidates.FirstOrDefault(p =>
+            p.PropertyInfo.GetCustomAttribute<InversePropertyAttribute>()?.Property == navigation.Name ||
+            p.ForeignKeyAttribute?.Name == foreignKey.Name);
+        if (explicitMatch != null)
+            return explicitMatch;
+
+        if (foreignKey.Name == parent.Name + "Id")
+        {
+            var conventional = candidates.Where(p => p.ForeignKeyAttribute == null &&
+                p.PropertyInfo.GetCustomAttribute<InversePropertyAttribute>() == null).ToArray();
+            if (conventional.Length == 1)
+                return conventional[0];
+        }
+
+        return candidates.Length == 1 && Entity.Properties.Count(p => p.IsNavigationItem && p.Type == parent.Type) == 1
+            ? candidates[0]
+            : null;
+    }
+
     public void GenerateCode()
     {
         Reg(BaseResponseT);
@@ -50,10 +79,12 @@ public class CrudServiceInterfaceGenerator : BaseGenerator
             {
                 Reg(property.NavigationItemProperty!);
                 var nav = property.NavigationItemProperty!;
-                var navent = nav.ParentEntity;
+                var inverse = FindInverseCollection(property, nav);
+                var relationFlags = (inverse?.IsHidden == true ? ", RelatedHidden = true" : "") +
+                    (inverse?.IsReadOnly == true ? ", RelatedReadOnly = true" : "");
                 var code = $@"
 
-    [IsListBy(nameof({Dto.Name}.{nav.Name}), typeof({property.Type.Name}))]
+    [IsListBy(nameof({Dto.Name}.{nav.Name}), typeof({property.Type.Name}){relationFlags})]
     Task<{BaseListResponseT.Name}<{Dto.Name}>> ListBy{property.NavigationItemProperty!.Name}({property.NavigationItemProperty!.TypeSimpleName} {property.NavigationItemProperty!.Name}, int? skip, int? take, string[]? orderby, CancellationToken ct);
 
     [IsListNotBy(nameof({Dto.Name}.{nav.Name}), typeof({property.Type.Name}))]
