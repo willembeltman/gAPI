@@ -364,8 +364,13 @@ public class {Name} : {WssServerConnection}
     private string GenerateResponseSerializer(Interface @interface, InterfaceMethod method)
     {
         var returnTypeInner = method.ResponseType.UnderlayingTypes.Single();
+        var parameterType = returnTypeInner.Name;
+        if (returnTypeInner.Type.IsReferenceType &&
+            returnTypeInner.Type.NullableAnnotation == NullableAnnotation.Annotated &&
+            !parameterType.EndsWith("?", StringComparison.Ordinal))
+            parameterType += "?";
         return $@"
-    public global::gAPI.Core.Helpers.PooledBuffer {@interface}_{method}_Serializer({returnTypeInner} value)
+    public global::gAPI.Core.Helpers.PooledBuffer {@interface}_{method}_Serializer({parameterType} value)
     {{
         var ___offset = 0;
         {PropertyHelper.GenerateSpanLengthCode(returnTypeInner.Type, "value", "        ", false)}
