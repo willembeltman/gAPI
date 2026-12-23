@@ -116,4 +116,9 @@
     <Project Path="gAPI.Storage.Server/gAPI.Storage.Server.csproj" />
     <Project Path="gAPI.Templates/gAPI.Templates.csproj" />
     <Project Path="gAPI.Fabric.BlazorDashboard/gAPI.Fabric.BlazorDashboard.csproj" />
+    <Folder Name="/Tests/NativeAuthentication/">
+        <Project Path="Tests/NativeAuthentication/Shared/gAPI.Test.NativeAuthentication.Shared.csproj" />
+        <Project Path="Tests/NativeAuthentication/Server/gAPI.Test.NativeAuthentication.Server.csproj" />
+        <Project Path="Tests/NativeAuthentication/Client/gAPI.Test.NativeAuthentication.Client.csproj" />
+    </Folder>
 </Solution>

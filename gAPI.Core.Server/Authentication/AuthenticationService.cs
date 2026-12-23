@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Dtos;
+using gAPI.Core.Dtos;
 using gAPI.Core.Ids;
 using gAPI.Core.Interfaces;
 using gAPI.Core.Server.Entities;
@@ -119,6 +119,11 @@ public class AuthenticationService<TUser, TStateDto>(
         }
 
         _AuthenticationState = await authenticationStateFactory.CreateAuthenticationStateAsync(headers, ct, recordAnalytics);
+
+        // The server validated the presented token and it no longer identifies
+        // a user. Tell the client to delete the stale authentication cookie.
+        if (_AuthenticationState.User == null && headers.CookieData != null)
+            headers.RemoveCookie();
         _State = await stateMapping.ToDtoAsync(_AuthenticationState.User, _AuthenticationState.Token, _AuthenticationState.Ip, _ReceivedClientState, ct);
         _OldState = stateParser.CreateCopy(_State);
 

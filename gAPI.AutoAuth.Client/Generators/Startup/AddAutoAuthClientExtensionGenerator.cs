@@ -107,7 +107,7 @@ public static class {Name}
         // Configure named client for WebAssembly with cookies
         services
             .AddHttpClient(""WithCookies"", opt => opt.BaseAddress = new Uri(config.ApiBackendUrl))
-            .AddHttpMessageHandler<{WithCookiesHandler}>();{(IClientAuthenticatedHttpClientImplementation == null ? $@"
+            .AddAuthenticationCookies(config);{(IClientAuthenticatedHttpClientImplementation == null ? $@"
 
         // Register global client authentication service
         services.AddSingleton<{AuthenticatedHttpClient}>();
@@ -158,7 +158,7 @@ internal static class {Name}
 
         var httpClientName = ""gAPI.Wss.Auth:"" + key.FullName;
         services.AddHttpClient(httpClientName, http => http.BaseAddress = new System.Uri(config.ApiBackendUrl))
-            .AddHttpMessageHandler<{WithCookiesHandler}>();
+            .AddAuthenticationCookies(config);
 
         services.AddSingleton<{AuthenticatedHttpClient}>(sp => new(
             sp.GetRequiredService<System.Net.Http.IHttpClientFactory>(), config,
