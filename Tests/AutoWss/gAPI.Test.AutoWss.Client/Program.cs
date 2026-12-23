@@ -24,6 +24,27 @@ using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
 var ct = timeout.Token;
 var suffix = Guid.NewGuid().ToString("N");
 const string password = "Local-endpoint-test!42";
+var anonymousBuilder = Host.CreateApplicationBuilder(args);
+anonymousBuilder.Services.AddAutoWssClient(anonymousBuilder.Configuration);
+anonymousBuilder.Services.AddAutoAuthClient(anonymousBuilder.Configuration);
+anonymousBuilder.Services.AddSingleton<IUriNavigationManager>(new TestNavigation());
+using (var anonymousHost = anonymousBuilder.Build())
+{
+    await anonymousHost.StartAsync(ct);
+    try
+    {
+        await anonymousHost.Services.GetRequiredService<IWssClientConnection>().WaitForConnectionAsync(ct);
+        var anonymousApi = anonymousHost.Services.GetRequiredService<IAnonymousOnlyApi>();
+        var count = await anonymousApi.GetAnonymousNotificationCount(ct);
+        anonymousApi.NotifyAnonymous();
+        while (await anonymousApi.GetAnonymousNotificationCount(ct) == count)
+            await Task.Delay(20, ct);
+        await anonymousApi.SendAnonymous(ct);
+        Assert.Equal("anonymous", await anonymousApi.ReadAnonymous(ct));
+        Assert.Equal(new[] { "anonymous" }, await ReadList(anonymousApi.StreamAnonymous(ct), ct));
+    }
+    finally { await anonymousHost.StopAsync(ct); }
+}
 var registered = await host.Services.GetRequiredService<IAccountServiceApi>().RegisterAsync("wss-" + suffix, suffix + "@example.test", password, password, ct);
 Assert.True(registered.Success, $"Local test account registration failed: {registered.Error}");
 await host.StartAsync(ct);
@@ -32,6 +53,15 @@ try
     var connection = Assert.IsAssignableFrom<WssClientConnection>(host.Services.GetRequiredService<IWssClientConnection>());
     await connection.WaitForConnectionAsync(ct);
     while (connection.ClientConnectionId.Value < 0) await Task.Delay(20, ct);
+    var anonymousOnly = host.Services.GetRequiredService<IAnonymousOnlyApi>();
+    await Assert.ThrowsAsync<gAPI.Core.Helpers.RemoteException>(() => anonymousOnly.SendAnonymous(ct));
+    await Assert.ThrowsAsync<gAPI.Core.Helpers.RemoteException>(() => anonymousOnly.ReadAnonymous(ct));
+    await Assert.ThrowsAsync<gAPI.Core.Helpers.RemoteException>(() => ReadList(anonymousOnly.StreamAnonymous(ct), ct));
+    var notificationCount = await anonymousOnly.GetAnonymousNotificationCount(ct);
+    anonymousOnly.NotifyAnonymous();
+    await Task.Delay(100, ct);
+    Assert.Equal(notificationCount, await anonymousOnly.GetAnonymousNotificationCount(ct));
+    Console.WriteLine("Anonymous-only WSS dispatch passed (void, Task, Task<T>, stream).");
     var expected = builder.Configuration["ExpectedTopology"]!;
     var api = host.Services.GetRequiredService<IWssApi>();
     var hub = host.Services.GetRequiredService<WssHub>();
