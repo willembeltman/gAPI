@@ -531,6 +531,7 @@ These are the package IDs built by this repository. Check the [NuGet packages](h
 | Physical code generation | `gAPI.CodeGen.Backend`, `gAPI.CodeGen.Frontend` |
 | Storage | `gAPI.Storage.Core`, `gAPI.Storage.Client`, `gAPI.Storage.Server` |
 | Self-hosted Fabric | `gAPI.Fabric.Server` |
+| Solution templates | `gAPI.Templates` |
 
 Fabric client and AutoBus provider support is included in Core.Server. Existing released versions of the former Fabric provider package remain available for older applications. For the new architecture, remove that provider reference and use the corresponding Core.Server release.
 
@@ -589,3 +590,27 @@ Other parts are experimental and may change substantially.
 The main goal is to explore how far strongly typed contracts, source generation, physical code generation, and generated application infrastructure can go in a modern .NET application.
 
 The project is now public, the packages are on NuGet, and the next step is to make the ecosystem easier for other developers to explore and use.
+
+## Create a new gAPI solution
+
+Install the .NET template once (after the template package is published):
+
+```powershell
+dotnet new install gAPI.Templates@0.1.1-beta
+dotnet new gapi -n MyApp --protocol api --bus Fabric --backplane Fabric
+```
+
+In Visual Studio, select **Create a new project**, search for **gAPI solution**, select the template and configure its options. If the template is not yet installed, install the package using the command above. Restart Visual Studio if the template list has not refreshed.
+
+- `--protocol api|wss`: AutoAPI with SSE or AutoWSS.
+- `--bus None|Fabric|RabbitMQ|Redis|AzureServiceBus`: independent AutoBus provider.
+- `--backplane None|Fabric|RabbitMQ|Redis|AzureServiceBus`: independent realtime backplane.
+- `--wasm true|false` and `--maui true|false`: choose either, both, or neither frontend. MAUI needs the matching workload.
+- `--auth true|false`: whether the sample Weather API requires authentication.
+- `--aspire true|false`: optional development AppHost; tests include a separate Aspire test host.
+
+The generated solution uses the familiar Apis, App, Shared, Microservice and Test solution folders. It includes a working Weather API, the optional private Weather bus contract and separate microservice, a Storage API, and local and Aspire-based tests.
+
+The [standalone Fabric Blazor dashboard](gAPI.Fabric.BlazorDashboard/) is also available as source; it is not distributed as a separate NuGet package.
+
+See [template source](gAPI.Templates/) for the template package.

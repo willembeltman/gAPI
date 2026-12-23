@@ -1,0 +1,25 @@
+@page "/weather"
+@inject IWeatherApi WeatherApi
+<h1>Weather</h1>
+<p>When authentication is required, use the generated account menu to register or sign in.</p>
+<label>City <input @bind="city" /></label>
+<button @onclick="LoadAsync">Get weather</button>
+@if (result is not null)
+{
+    <p>@result.City: @result.TemperatureC °C, @result.Summary</p>
+}
+@if (error is not null) { <p role="alert">@error</p> }
+@code {
+    private string city = "Amsterdam";
+    private WeatherDto? result;
+    private string? error;
+    private async Task LoadAsync()
+    {
+        try
+        {
+            error = null;
+            result = await WeatherApi.GetWeather(city, CancellationToken.None);
+        }
+        catch (Exception ex) { error = ex.Message; }
+    }
+}

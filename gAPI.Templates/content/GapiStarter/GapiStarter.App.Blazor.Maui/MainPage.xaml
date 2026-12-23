@@ -1,0 +1,11 @@
+<ContentPage xmlns:local="clr-namespace:GapiStarter.App.Blazor.Maui"
+             xmlns:components="clr-namespace:GapiStarter.App.Razor;assembly=GapiStarter.App.Razor"
+             x:Class="GapiStarter.App.Blazor.Maui.MainPage">
+
+    <BlazorWebView x:Name="blazorWebView" HostPage="wwwroot/index.html">
+        <BlazorWebView.RootComponents>
+            <RootComponent Selector="#app" ComponentType="{x:Type components:App}" />
+        </BlazorWebView.RootComponents>
+    </BlazorWebView>
+
+</ContentPage>

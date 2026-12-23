@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="gAPI.Core.Server" Version="0.1.1-beta" />
+    <PackageReference Include="gAPI.AutoBus" Version="0.1.1-beta" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+    <ProjectReference Include="..\GapiStarter.Shared.Private\GapiStarter.Shared.Private.csproj" />
+    <!--#if (busRabbitMQ) -->
+    <PackageReference Include="gAPI.Core.ServiceBus.RabbitMQ" Version="0.1.1-beta" />
+    <!--#endif -->
+    <!--#if (busRedis) -->
+    <PackageReference Include="gAPI.Core.ServiceBus.Redis" Version="0.1.1-beta" />
+    <!--#endif -->
+    <!--#if (busAzureServiceBus) -->
+    <PackageReference Include="gAPI.Core.ServiceBus.AzureServiceBus" Version="0.1.1-beta" />
+    <!--#endif -->
+  </ItemGroup>
+</Project>

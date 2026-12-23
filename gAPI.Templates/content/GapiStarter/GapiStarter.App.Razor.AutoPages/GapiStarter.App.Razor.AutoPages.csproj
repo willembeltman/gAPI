@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="gAPI.AutoPages" Version="0.1.1-beta" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.1" />
+    <ProjectReference Include="..\GapiStarter.App.Razor.AutoComponents\GapiStarter.App.Razor.AutoComponents.csproj" />
+  </ItemGroup>
+</Project>
