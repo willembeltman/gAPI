@@ -66,3 +66,38 @@ public sealed class BusMetadataService(BusService bus) : ITestBusMetadata, IHost
     public Task OnSubscribedAsync(ServiceId serviceId, ServiceSubscriptionId subscriptionId, CancellationToken ct) { Console.WriteLine("METADATA READY"); return Task.CompletedTask; }
     public Task OnUnsubscribedAsync(ServiceId serviceId, ServiceSubscriptionId subscriptionId, CancellationToken ct) => Task.CompletedTask;
 }
+
+public sealed class PersistentTestBus : ITestPersistentBus, IHostedBusService
+{
+    private string delivered = "";
+    private int attempts;
+
+    public async Task Deliver(string value, CancellationToken ct)
+    {
+        var attempt = Interlocked.Increment(ref attempts);
+        if (value == "retry" && attempt == 1)
+            throw new InvalidOperationException("Simulated first attempt failure.");
+        await Task.Delay(1500, ct);
+        Volatile.Write(ref delivered, value);
+    }
+    public Task<string> GetDelivered(CancellationToken ct) => Task.FromResult(Volatile.Read(ref delivered));
+    public Task<int> GetAttempts(CancellationToken ct) => Task.FromResult(Volatile.Read(ref attempts));
+    public Task OnStartedAsync(ServiceId serviceId, CancellationToken ct) => Task.CompletedTask;
+    public Task OnStoppedAsync(ServiceId serviceId, CancellationToken ct) => Task.CompletedTask;
+    public Task OnSubscribedAsync(ServiceId serviceId, ServiceSubscriptionId subscriptionId, CancellationToken ct)
+    {
+        Console.WriteLine("PERSISTENT READY");
+        return Task.CompletedTask;
+    }
+    public Task OnUnsubscribedAsync(ServiceId serviceId, ServiceSubscriptionId subscriptionId, CancellationToken ct) => Task.CompletedTask;
+}
+
+public sealed class PersistentTestMetadata(PersistentTestBus bus) : ITestPersistentMetadata, IHostedBusService
+{
+    public Task<string> GetDelivered(CancellationToken ct) => bus.GetDelivered(ct);
+    public Task<int> GetAttempts(CancellationToken ct) => bus.GetAttempts(ct);
+    public Task OnStartedAsync(ServiceId serviceId, CancellationToken ct) => Task.CompletedTask;
+    public Task OnStoppedAsync(ServiceId serviceId, CancellationToken ct) => Task.CompletedTask;
+    public Task OnSubscribedAsync(ServiceId serviceId, ServiceSubscriptionId subscriptionId, CancellationToken ct) => Task.CompletedTask;
+    public Task OnUnsubscribedAsync(ServiceId serviceId, ServiceSubscriptionId subscriptionId, CancellationToken ct) => Task.CompletedTask;
+}

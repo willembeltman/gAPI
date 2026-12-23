@@ -12,12 +12,12 @@ public class WssBusContext(
     IBusConnection busConnection)
     : IWssBusContext
 {
-    public IWssBus ToAll(TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient, bool throwIfNoReceiver = true)
+    public IWssBus ToAll(TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null, bool throwIfNoReceiver = true)
         => new WssBusClient(loggerFactory, busConnection, timeOut, deliveryMode, BusToChoice.ToAll, null, null, throwIfNoReceiver);
-    public IWssBus ToAny(TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient)
+    public IWssBus ToAny(TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null)
         => new WssBusClient(loggerFactory, busConnection, timeOut, deliveryMode, BusToChoice.ToAny);
-    public IWssBus ToBusConnection(BusConnectionId busConnectionId, TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient)
+    public IWssBus ToBusConnection(BusConnectionId busConnectionId, TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null)
         => new WssBusClient(loggerFactory, busConnection, timeOut, deliveryMode, BusToChoice.ToBusConnection, busConnectionId);
-    public IWssBus ToServiceSubscription(ServiceSubscriptionId serviceSubscriptionId, TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient)
+    public IWssBus ToServiceSubscription(ServiceSubscriptionId serviceSubscriptionId, TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null)
         => new WssBusClient(loggerFactory, busConnection, timeOut, deliveryMode, BusToChoice.ToServiceSubscription, null, serviceSubscriptionId);
 }

@@ -23,7 +23,7 @@ public class Bus1Client(
     ILoggerFactory ___loggerFactory,
     IBusConnection ___busConnection,
     TimeSpan? ___timeOut, 
-    DeliveryMode ___deliveryMode,
+    DeliveryMode? ___deliveryMode,
     BusToChoice ___to,
     BusConnectionId? ___busConnectionId = null,
     ServiceSubscriptionId? ___serviceSubscriptionId = null,
@@ -40,6 +40,8 @@ public class Bus1Client(
 
     public async Task StartServiceTests(SessionId sessionId, string to, CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent && ___to != global::gAPI.Core.Enums.BusToChoice.ToAny)
+            throw new InvalidOperationException("Persistent delivery requires ToAny.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -53,7 +55,7 @@ public class Bus1Client(
             ___ServiceId,
             new("StartServiceTests"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -104,7 +106,13 @@ public class Bus1Client(
         }
     }
 
-    public async void SendAndForget(string message, CancellationToken ct)
+    public void SendAndForget(string message, CancellationToken ct)
+    {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
+        ___Void_SendAndForget(message, ct);
+    }
+    private async void ___Void_SendAndForget(string message, CancellationToken ct)
     {
         try
         {
@@ -120,7 +128,7 @@ public class Bus1Client(
                 ___ServiceId,
                 new("SendAndForget"),
                 ___timeOut.Value,
-                ___deliveryMode,
+                (___deliveryMode ?? DeliveryMode.Transient),
                 ___to,
                 ___busConnectionId,
                 ___serviceSubscriptionId,
@@ -185,6 +193,8 @@ public class Bus1Client(
 
     public async Task Send(string message, CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent && ___to != global::gAPI.Core.Enums.BusToChoice.ToAny)
+            throw new InvalidOperationException("Persistent delivery requires ToAny.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -198,7 +208,7 @@ public class Bus1Client(
             ___ServiceId,
             new("Send"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -248,6 +258,8 @@ public class Bus1Client(
 
     public async Task SendWithList(IAsyncEnumerable<string> test, CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -261,7 +273,7 @@ public class Bus1Client(
             ___ServiceId,
             new("SendWithList"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -315,6 +327,8 @@ public class Bus1Client(
 
     public async Task<string> InvokeTask(string name, CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -328,7 +342,7 @@ public class Bus1Client(
             ___ServiceId,
             new("InvokeTask"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -395,6 +409,8 @@ public class Bus1Client(
 
     public async Task<string> InvokeTaskWithList(IAsyncEnumerable<string> list, CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -408,7 +424,7 @@ public class Bus1Client(
             ___ServiceId,
             new("InvokeTaskWithList"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -479,6 +495,8 @@ public class Bus1Client(
 
     public async IAsyncEnumerable<string> InvokeList(string name, [EnumeratorCancellation] CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -492,7 +510,7 @@ public class Bus1Client(
             ___ServiceId,
             new("InvokeList"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -557,6 +575,8 @@ public class Bus1Client(
 
     public async IAsyncEnumerable<string> InvokeListWithList(IAsyncEnumerable<string> list, [EnumeratorCancellation] CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -570,7 +590,7 @@ public class Bus1Client(
             ___ServiceId,
             new("InvokeListWithList"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -644,6 +664,8 @@ public class Bus1Client(
 
     public async IAsyncEnumerable<double> PingEnumerable([EnumeratorCancellation] CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -657,7 +679,7 @@ public class Bus1Client(
             ___ServiceId,
             new("PingEnumerable"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -704,6 +726,8 @@ public class Bus1Client(
 
     public async Task PongTask(CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent && ___to != global::gAPI.Core.Enums.BusToChoice.ToAny)
+            throw new InvalidOperationException("Persistent delivery requires ToAny.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -717,7 +741,7 @@ public class Bus1Client(
             ___ServiceId,
             new("PongTask"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -747,7 +771,13 @@ public class Bus1Client(
         return global::gAPI.Core.Helpers.PooledBuffer.Empty;
     }
 
-    public async void Ping(string v)
+    public void Ping(string v)
+    {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
+        ___Void_Ping(v);
+    }
+    private async void ___Void_Ping(string v)
     {
         try
         {
@@ -763,7 +793,7 @@ public class Bus1Client(
                 ___ServiceId,
                 new("Ping"),
                 ___timeOut.Value,
-                ___deliveryMode,
+                (___deliveryMode ?? DeliveryMode.Transient),
                 ___to,
                 ___busConnectionId,
                 ___serviceSubscriptionId,

@@ -8,6 +8,7 @@ public class FabricConfig : IDashboardName
     public int? MaxPackageSize { get; set; }
     public int Port { get; set; } = 30494;
     public int BusPort { get; set; } = 30696;
+    public string? PersistentBusDatabasePath { get; set; }
     public System.Net.IPAddress ListenAddress { get; set; } = System.Net.IPAddress.Any;
     public LogLevel LogLevel { get; set; }
     public double ApiWarningRequestsPerSecond { get; set; } = 1000;

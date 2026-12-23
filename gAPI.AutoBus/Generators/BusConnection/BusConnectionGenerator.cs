@@ -387,6 +387,7 @@ public class {Name}
                                 var {a.arg.Name.ToCamelCase()} = RegisterRemoteAsyncEnumerableArgument<{a.arg.ParameterType.UnderlayingTypes.Single()}>(___sendRequest.Routing, {a.index}, {@method.Interface}_{method}_{a.index}_Deserializer, ___timeoutCts);"
                                         : $@"
                                 {a.arg.ParameterType.Type} {a.arg.Name.ToCamelCase()} = {GenerateInlineArgumentRead(a.arg, ref functions, functionNames)};"))}
+                                var ___handled = false;
                                 foreach (var client in {@interface.CleanName.ToMultiple()})
                                 {{
                                     if (___sendRequest.Routing.To == {BusToChoice}.ToServiceSubscription &&
@@ -396,7 +397,12 @@ public class {Name}
                                     await client.Key.{method}({string.Join(",", method.Arguments.Select(arg => arg.ParameterType.IsCancellationToken == false ? $@"
                                         {arg.Name.ToCamelCase()}" : $@"
                                         ___timeoutCts.Token"))});
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }}
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException(""Persistent service is no longer subscribed."");
                                 return;
                             }}")))}
                     }}

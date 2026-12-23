@@ -1,4 +1,4 @@
-﻿using gAPI.AutoBus;
+using gAPI.AutoBus;
 using gAPI.AutoBus.Helpers;
 using gAPI.AutoBus.Models;
 using gAPI.AutoSerializer;
@@ -28,6 +28,13 @@ public class Program : IIncrementalGenerator
 
                 var serviceContext = new ServiceContext(allSymbols);
                 var serviceModelErrors = serviceContext.CheckForErrors();
+                if (serviceModelErrors.Count > 0)
+                {
+                    var descriptor = new DiagnosticDescriptor("GAPIBUS001", "Invalid AutoBus contract", "{0}", "gAPI.AutoBus", DiagnosticSeverity.Error, true);
+                    foreach (var error in serviceModelErrors)
+                        spc.ReportDiagnostic(Diagnostic.Create(descriptor, Location.None, error));
+                    return;
+                }
                 var sharedReferences = new SharedReferences(serviceContext, allSymbols);
                 var customSpanSerializers = FindCustomSerializer.GetAllCustomSpanSerializers(allSymbols);
                 var customComparers = FindCustomSerializer.GetAllCustomComparers(allSymbols);
@@ -35,11 +42,6 @@ public class Program : IIncrementalGenerator
                 var customMultipartFormDataContents = FindCustomSerializer.GetAllCustomMultipartFormDataContents(allSymbols);
                 var generator = new Generator(serviceContext, sharedReferences, customSpanSerializers, customComparers, customCreateCopys, customMultipartFormDataContents);
                 generator.Generate(spc);
-
-                if (serviceModelErrors.Count > 0)
-                {
-                    ShowError(string.Join(", ", serviceModelErrors), spc);
-                }
             }
             catch (Exception ex)
             {

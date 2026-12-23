@@ -1,4 +1,4 @@
-﻿using gAPI.AutoBus.Helpers;
+using gAPI.AutoBus.Helpers;
 using Microsoft.CodeAnalysis;
 using System.Collections.Generic;
 using System.Linq;
@@ -39,6 +39,8 @@ public class ServiceContext
     {
         var methodIdentifier = $"Method '{method}' on interface '{apiInterface}'";
         CheckVoidWithAsyncEnumerable(responseType, errors, method, methodIdentifier);
+        if (method.IsPersistent && !SupportsPersistence(method))
+            errors.Add($"{methodIdentifier} uses [IsPersistent], which requires Task with no streaming or out-of-band arguments.");
 
         if (!responseType.IsTaskT && !responseType.IsTask && !responseType.IsIAsyncEnumerable && !responseType.IsVoid)
         {
@@ -47,6 +49,11 @@ public class ServiceContext
                 "Please use void or Task (no response), or, Task<T> or IAsyncEnumerable<T> (with responses).");
         }
     }
+
+    internal static bool SupportsPersistence(InterfaceMethod method) => method.ResponseType.IsTask &&
+        !method.Arguments.Any(a => a.ParameterType.IsIAsyncEnumerable ||
+            a.ParameterType.Type.Name == "Stream" && a.ParameterType.Type.ContainingNamespace.ToDisplayString() == "System.IO" ||
+            BinaryBusMethod.IsBinary(a.ParameterType) || BinaryBusMethod.IsFormFile(a.ParameterType));
 
     private static void CheckVoidWithAsyncEnumerable(
         TypeHelper responseType,

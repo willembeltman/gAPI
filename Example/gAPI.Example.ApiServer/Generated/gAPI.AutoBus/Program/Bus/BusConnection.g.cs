@@ -363,6 +363,7 @@ public class BusConnection
                                 var ___offset = 0;
                                 var ___span = ___sendRequest.BinaryData.Span;
                                 string message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                                var ___handled = false;
                                 foreach (var client in ApiBuss)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -372,13 +373,19 @@ public class BusConnection
                                     await client.Key.Send(
                                         message,
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                         case "SendWithList":
                             {
                                 var ___span = ___sendRequest.BinaryData.Span;
                                 var test = RegisterRemoteAsyncEnumerableArgument<string>(___sendRequest.Routing, 0, IApiBus_SendWithList_0_Deserializer, ___timeoutCts);
+                                var ___handled = false;
                                 foreach (var client in ApiBuss)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -388,7 +395,12 @@ public class BusConnection
                                     await client.Key.SendWithList(
                                         test,
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                         case "StartServiceTests":
@@ -396,6 +408,7 @@ public class BusConnection
                                 var ___offset = 0;
                                 var ___span = ___sendRequest.BinaryData.Span;
                                 gAPI.Core.Ids.SessionId sessionId = SessionIdSpanSerializer.ReadSessionId(___span, ref ___offset, ___maxBufferSize);
+                                var ___handled = false;
                                 foreach (var client in ApiBuss)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -405,12 +418,18 @@ public class BusConnection
                                     await client.Key.StartServiceTests(
                                         sessionId,
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                         case "DoPing":
                             {
                                 var ___span = ___sendRequest.BinaryData.Span;
+                                var ___handled = false;
                                 foreach (var client in ApiBuss)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -418,7 +437,12 @@ public class BusConnection
                                         continue;
 
                                     await client.Key.DoPing();
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                     }
@@ -434,6 +458,7 @@ public class BusConnection
                                 var ___span = ___sendRequest.BinaryData.Span;
                                 gAPI.Core.Ids.SessionId sessionId = SessionIdSpanSerializer.ReadSessionId(___span, ref ___offset, ___maxBufferSize);
                                 string to = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                                var ___handled = false;
                                 foreach (var client in Bus1s)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -444,7 +469,12 @@ public class BusConnection
                                         sessionId,
                                         to,
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                         case "Send":
@@ -452,6 +482,7 @@ public class BusConnection
                                 var ___offset = 0;
                                 var ___span = ___sendRequest.BinaryData.Span;
                                 string message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                                var ___handled = false;
                                 foreach (var client in Bus1s)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -461,13 +492,19 @@ public class BusConnection
                                     await client.Key.Send(
                                         message,
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                         case "SendWithList":
                             {
                                 var ___span = ___sendRequest.BinaryData.Span;
                                 var test = RegisterRemoteAsyncEnumerableArgument<string>(___sendRequest.Routing, 0, IBus1_SendWithList_0_Deserializer, ___timeoutCts);
+                                var ___handled = false;
                                 foreach (var client in Bus1s)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -477,12 +514,18 @@ public class BusConnection
                                     await client.Key.SendWithList(
                                         test,
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                         case "PongTask":
                             {
                                 var ___span = ___sendRequest.BinaryData.Span;
+                                var ___handled = false;
                                 foreach (var client in Bus1s)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -491,7 +534,12 @@ public class BusConnection
 
                                     await client.Key.PongTask(
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                     }
@@ -506,6 +554,7 @@ public class BusConnection
                                 var ___offset = 0;
                                 var ___span = ___sendRequest.BinaryData.Span;
                                 string message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                                var ___handled = false;
                                 foreach (var client in Bus2s)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -515,13 +564,19 @@ public class BusConnection
                                     await client.Key.Send(
                                         message,
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                         case "SendWithList":
                             {
                                 var ___span = ___sendRequest.BinaryData.Span;
                                 var test = RegisterRemoteAsyncEnumerableArgument<string>(___sendRequest.Routing, 0, IBus2_SendWithList_0_Deserializer, ___timeoutCts);
+                                var ___handled = false;
                                 foreach (var client in Bus2s)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -531,12 +586,18 @@ public class BusConnection
                                     await client.Key.SendWithList(
                                         test,
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                         case "RealPing":
                             {
                                 var ___span = ___sendRequest.BinaryData.Span;
+                                var ___handled = false;
                                 foreach (var client in Bus2s)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -545,7 +606,12 @@ public class BusConnection
 
                                     await client.Key.RealPing(
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                         case "StartServiceTests":
@@ -554,6 +620,7 @@ public class BusConnection
                                 var ___span = ___sendRequest.BinaryData.Span;
                                 gAPI.Core.Ids.SessionId sessionId = SessionIdSpanSerializer.ReadSessionId(___span, ref ___offset, ___maxBufferSize);
                                 string to = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                                var ___handled = false;
                                 foreach (var client in Bus2s)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -564,7 +631,12 @@ public class BusConnection
                                         sessionId,
                                         to,
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                     }
@@ -579,6 +651,7 @@ public class BusConnection
                                 var ___offset = 0;
                                 var ___span = ___sendRequest.BinaryData.Span;
                                 string message = StringSerializer.ReadString(___span, ref ___offset, ___maxBufferSize);
+                                var ___handled = false;
                                 foreach (var client in WssBuss)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -588,13 +661,19 @@ public class BusConnection
                                     await client.Key.Send(
                                         message,
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                         case "SendWithList":
                             {
                                 var ___span = ___sendRequest.BinaryData.Span;
                                 var test = RegisterRemoteAsyncEnumerableArgument<string>(___sendRequest.Routing, 0, IWssBus_SendWithList_0_Deserializer, ___timeoutCts);
+                                var ___handled = false;
                                 foreach (var client in WssBuss)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -604,7 +683,12 @@ public class BusConnection
                                     await client.Key.SendWithList(
                                         test,
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                         case "StartServiceTests":
@@ -612,6 +696,7 @@ public class BusConnection
                                 var ___offset = 0;
                                 var ___span = ___sendRequest.BinaryData.Span;
                                 gAPI.Core.Ids.SessionId sessionId = SessionIdSpanSerializer.ReadSessionId(___span, ref ___offset, ___maxBufferSize);
+                                var ___handled = false;
                                 foreach (var client in WssBuss)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -621,12 +706,18 @@ public class BusConnection
                                     await client.Key.StartServiceTests(
                                         sessionId,
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                         case "DoPing":
                             {
                                 var ___span = ___sendRequest.BinaryData.Span;
+                                var ___handled = false;
                                 foreach (var client in WssBuss)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -634,7 +725,12 @@ public class BusConnection
                                         continue;
 
                                     await client.Key.DoPing();
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                         case "CheckFormFile":
@@ -642,6 +738,7 @@ public class BusConnection
                                 var ___offset = 0;
                                 var ___span = ___sendRequest.BinaryData.Span;
                                 Microsoft.AspNetCore.Http.IFormFile file = global::gAPI.Core.Server.Serializers.FormFileLegacySerializer.Read(___span, ref ___offset, ___maxBufferSize, false)!;
+                                var ___handled = false;
                                 foreach (var client in WssBuss)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -651,13 +748,19 @@ public class BusConnection
                                     await client.Key.CheckFormFile(
                                         file,
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                         case "CheckFormFile$formfile-v1":
                             {
                                 var ___span = ___sendRequest.BinaryData.Span;
                                 IFormFile file = (await global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Decode(RegisterRemoteAsyncEnumerableArgument<global::System.ReadOnlyMemory<byte>>(___sendRequest.Routing, 0, global::gAPI.Core.Helpers.BinaryPayloadChunks.CopyPacket, ___timeoutCts), ___binaryPackageSize, ___maxBinaryItemBytes, ___timeoutCts.Token)) ?? throw new global::System.IO.InvalidDataException("Required form file is missing.");
+                                var ___handled = false;
                                 foreach (var client in WssBuss)
                                 {
                                     if (___sendRequest.Routing.To == BusToChoice.ToServiceSubscription &&
@@ -667,7 +770,12 @@ public class BusConnection
                                     await client.Key.CheckFormFile(
                                         file,
                                         ___timeoutCts.Token);
+                                    ___handled = true;
+                                    if (___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                        break;
                                 }
+                                if (!___handled && ___sendRequest.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent)
+                                    throw new InvalidOperationException("Persistent service is no longer subscribed.");
                                 return;
                             }
                     }

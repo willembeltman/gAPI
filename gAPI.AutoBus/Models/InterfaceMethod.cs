@@ -1,4 +1,4 @@
-﻿using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis;
 using System;
 using System.Linq;
 
@@ -141,6 +141,7 @@ public class InterfaceMethod
         var overrideTimeoutAttr = methodSymbol.GetAttributes()
             .FirstOrDefault(a => a.AttributeClass?.Name == "OverrideTimeoutInSecondsAttribute");
         Timeout = overrideTimeoutAttr?.ConstructorArguments[0].Value?.ToString() ?? "100";
+        IsPersistent = methodSymbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "gAPI.Core.Attributes.IsPersistentAttribute");
     }
 
     public Interface Interface { get; }
@@ -174,6 +175,7 @@ public class InterfaceMethod
     public bool IsAuthorized { get; }
     public bool IsHidden { get; }
     public string Timeout { get; }
+    public bool IsPersistent { get; }
 
     public override string ToString()
     {

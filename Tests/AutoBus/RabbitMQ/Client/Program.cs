@@ -8,5 +8,12 @@ using var app = builder.Build();
 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(8));
 await app.StartAsync(timeout.Token);
 await app.Services.GetRequiredService<ClientBus>().Ready.Task.WaitAsync(timeout.Token);
-try { await BusTests.RunAsync(app.Services.GetRequiredService<IBusContext>(), timeout.Token); }
+try
+{
+    var context = app.Services.GetRequiredService<IBusContext>();
+    if (builder.Configuration["PersistentTest"] is { } mode)
+        await BusTests.RunPersistentAsync(context, mode, timeout.Token);
+    else
+        await BusTests.RunAsync(context, timeout.Token);
+}
 finally { await app.StopAsync(); }

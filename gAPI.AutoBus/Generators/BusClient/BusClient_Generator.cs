@@ -83,7 +83,7 @@ public class {Name}(
     ILoggerFactory ___loggerFactory,
     {IBusConnection} ___busConnection,
     TimeSpan? ___timeOut, 
-    {DeliveryMode} ___deliveryMode,
+    {DeliveryMode}? ___deliveryMode,
     {BusChoiceType} ___to,
     {BusConnectionId}? ___busConnectionId = null,
     {ServiceSubscriptionId}? ___serviceSubscriptionId = null,
@@ -129,11 +129,25 @@ public class {Name}(
 
         return code;
     }
+    private static string EffectiveDeliveryMode(InterfaceMethod method) => method.IsPersistent
+        ? "(___deliveryMode ?? DeliveryMode.Persistent)" : "(___deliveryMode ?? DeliveryMode.Transient)";
+
+    private static string PersistenceGuard(InterfaceMethod method) => ServiceContext.SupportsPersistence(method)
+        ? $@"if ({EffectiveDeliveryMode(method)} == DeliveryMode.Persistent && ___to != global::gAPI.Core.Enums.BusToChoice.ToAny)
+            throw new InvalidOperationException(""Persistent delivery requires ToAny."");"
+        : $@"if ({EffectiveDeliveryMode(method)} == DeliveryMode.Persistent)
+            throw new InvalidOperationException(""Persistent delivery requires a Task without streaming or out-of-band arguments."");";
+
     private string GenerateVoid(InterfaceMethod method)
     {
         var ct = method.Arguments.FirstOrDefault(a => a.ParameterType.IsCancellationToken);
         return $@"
-    public async void {method.Name}({string.Join(", ", method.Arguments.Select(arg => $@"{arg.ParameterType.Name} {arg.Name}"))})
+    public void {method.Name}({string.Join(", ", method.Arguments.Select(arg => $@"{arg.ParameterType.Name} {arg.Name}"))})
+    {{
+        {PersistenceGuard(method)}
+        ___Void_{method.Name}({string.Join(", ", method.Arguments.Select(arg => arg.Name))});
+    }}
+    private async void ___Void_{method.Name}({string.Join(", ", method.Arguments.Select(arg => $@"{arg.ParameterType.Name} {arg.Name}"))})
     {{
         try
         {{
@@ -150,7 +164,7 @@ public class {Name}(
                 ___ServiceId,
                 new(""{Route(method)}""),
                 ___timeOut.Value,
-                ___deliveryMode,
+                {EffectiveDeliveryMode(method)},
                 ___to,
                 ___busConnectionId,
                 ___serviceSubscriptionId,
@@ -199,6 +213,7 @@ public class {Name}(
         return $@"
     public async Task {method.Name}({string.Join(", ", method.Arguments.Select(arg => $@"{arg.ParameterType.Name} {arg.Name}"))})
     {{
+        {PersistenceGuard(method)}
         ___timeOut ??= TimeSpan.FromSeconds({method.Timeout});{(ct == null ? $@"
         using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value);" : $@"
         using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value, {ct.Name});")}
@@ -213,7 +228,7 @@ public class {Name}(
             ___ServiceId,
             new(""{Route(method)}""),
             ___timeOut.Value,
-            ___deliveryMode,
+            {EffectiveDeliveryMode(method)},
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -249,6 +264,7 @@ public class {Name}(
         return $@"
     public async {method.ResponseType} {method.Name}({string.Join(", ", method.Arguments.Select(arg => $@"{arg.ParameterType.Name} {arg.Name}"))})
     {{
+        {PersistenceGuard(method)}
         ___timeOut ??= TimeSpan.FromSeconds({method.Timeout});{(ct == null ? $@"
         using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value);" : $@"
         using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value, {ct.Name});")}
@@ -263,7 +279,7 @@ public class {Name}(
             ___ServiceId,
             new(""{Route(method)}""),
             ___timeOut.Value,
-            ___deliveryMode,
+            {EffectiveDeliveryMode(method)},
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -359,6 +375,7 @@ public class {Name}(
         return $@"
     {(streamResponse ? $"private async IAsyncEnumerable<global::System.ReadOnlyMemory<byte>> ___Read{method}Stream" : $"public async {method.ResponseType} {method.Name}")}({string.Join(", ", method.Arguments.Select(arg => $@"{(arg.ParameterType.IsCancellationToken ? "[EnumeratorCancellation] " : "")}{arg.ParameterType.Name} {arg.Name}").Concat(streamResponse && ct == null ? new[] { "[EnumeratorCancellation] CancellationToken ___readCt = default" } : System.Array.Empty<string>()))})
     {{
+        {PersistenceGuard(method)}
         ___timeOut ??= TimeSpan.FromSeconds({method.Timeout});{(ct == null ? $@"
         using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value{(streamResponse ? ", ___readCt" : "")});" : $@"
         using var ___timeoutCts = new {CancellationTokenSourceDispose}(___timeOut.Value, {ct.Name});")}
@@ -373,7 +390,7 @@ public class {Name}(
             ___ServiceId,
             new(""{Route(method)}""),
             ___timeOut.Value,
-            ___deliveryMode,
+            {EffectiveDeliveryMode(method)},
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,

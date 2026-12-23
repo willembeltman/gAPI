@@ -1,4 +1,4 @@
-﻿using Azure.Messaging.ServiceBus;
+using Azure.Messaging.ServiceBus;
 using Azure.Messaging.ServiceBus.Administration;
 using gAPI.Core.Dtos;
 using gAPI.Core.Enums;
@@ -29,6 +29,7 @@ public abstract class AzureBaseBusConnection(
     private const string SendAndForgetRequestType = "send-and-forget-request";
     private const string SendAndForgetRequestCancelledType = "send-and-forget-cancelled-request";
     private const string SendRequestType = "send-request";
+    private const string PersistentSendRequestType = "persistent-send-request";
     private const string SendRequestCancelledType = "send-request-cancelled";
     private const string SendRequestAckType = "send-ack";
     private const string InvokeRequestType = "invoke-request";
@@ -131,6 +132,7 @@ public abstract class AzureBaseBusConnection(
     };
     public async Task SendFireAndForgetAsync(BusRoutingDto routing, PooledBuffer data, CancellationToken ct)
     {
+        if (routing.deliveryMode == DeliveryMode.Persistent) throw new InvalidOperationException("Persistent delivery requires Task.");
         await WaitForConnectionAsync(ct);
 
         var sendrequest = new BusSendRequestDto(routing, data);
@@ -164,8 +166,32 @@ public abstract class AzureBaseBusConnection(
             }
         });
     }
+    private async Task PublishPersistentAsync(BusRoutingDto routing, PooledBuffer data, CancellationToken ct)
+    {
+        if (routing.To != BusToChoice.ToAny)
+            throw new InvalidOperationException("Persistent delivery requires ToAny.");
+        await WaitForConnectionAsync(ct);
+        var topic = $"top.{routing.ServiceId}";
+        await EnsureTopicExistsAsync(topic, ct);
+        await EnsureSubscriptionAsync(topic, "any", "any", false, ct);
+        var message = new ServiceBusMessage(CreateSendRequestData(new BusSendRequestDto(routing, data)))
+        {
+            Subject = routing.ServiceId.Value,
+            MessageId = routing.RequestId.Value
+        };
+        message.ApplicationProperties[MessageTypeKey] = PersistentSendRequestType;
+        message.ApplicationProperties[TargetKey] = "any";
+        var sender = ServiceSenders.GetOrAdd(topic, name => new Lazy<ServiceBusSender>(() => _client!.CreateSender(name))).Value;
+        await sender.SendMessageAsync(message, ct);
+    }
+
     public async Task SendAsync(BusRoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose timeoutCts)
     {
+        if (routing.deliveryMode == DeliveryMode.Persistent)
+        {
+            await PublishPersistentAsync(routing, data, timeoutCts.Token);
+            return;
+        }
         if (routing.To == BusToChoice.ToAll)
         {
             throw new NotSupportedException("Streaming or synchronous RPC calls via ToAll are not supported on the Service Bus. Use ToAny instead.");
@@ -216,6 +242,7 @@ public abstract class AzureBaseBusConnection(
     }
     public async IAsyncEnumerable<PooledBuffer> InvokeAsync(BusRoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose timeoutCts, [EnumeratorCancellation] CancellationToken ct)
     {
+        if (routing.deliveryMode == DeliveryMode.Persistent) throw new InvalidOperationException("Persistent delivery cannot stream or return a value.");
         if (routing.To == BusToChoice.ToAll)
         {
             throw new NotSupportedException("Streaming or synchronous RPC calls via ToAll are not supported on the Service Bus. Use ToAny instead.");
@@ -424,6 +451,15 @@ public abstract class AzureBaseBusConnection(
                 case SendAndForgetRequestCancelledType:
                     var offset2 = 0;
                     await HandleSendAndForgetRequestCancelled(BusSendRequestCancelledDtoSpanSerializer.ReadBusSendRequestCancelledDto(body, ref offset2, Config.MaxPackageSize ?? 512 * 1024), _lifetimeCts.Token);
+                    break;
+                case PersistentSendRequestType:
+                    var persistentOffset = 0;
+                    using (var persistentRequest = BusSendRequestDtoSpanSerializer.ReadBusSendRequestDto(body, ref persistentOffset, Config.MaxPackageSize ?? 512 * 1024))
+                    using (var persistentTimeout = new CancellationTokenSourceDispose(persistentRequest.Routing.Timeout, _lifetimeCts.Token))
+                    {
+                        await Send_SendRequest_ToServiceAsync(persistentRequest, persistentTimeout);
+                        persistentTimeout.Token.ThrowIfCancellationRequested();
+                    }
                     break;
                 case SendRequestType:
                     var offset3 = 0;

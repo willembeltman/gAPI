@@ -15,3 +15,9 @@ Start a dedicated broker for RabbitMQ (port 25672) or the official Azure Service
 ```
 
 The script starts real processes, waits for a hosted subscription, runs the client, checks the exit code and stops only the processes it started. You can also launch the server and client projects directly in Visual Studio (Fabric must run first for the Fabric provider). All connections use local test endpoints by default. Configuration is per project.
+
+## Persistent delivery (issue 54)
+
+The existing separate Client and Server projects for each provider exercise persistent acceptance, explicit Transient override, and invalid call routes/types in addition to the original 17 checks. The Client can also run with `--PersistentTest=enqueue` before the server exists, and then `--PersistentTest=verify` after the server starts. The receiver deliberately fails the first `retry` message so the second mode checks redelivery. For Fabric, configure `PersistentBusDatabasePath` to a dedicated test database, kill Fabric between enqueue and verify, then restart using the same file. For RabbitMQ, restart the same durable broker container between modes. The Azure emulator is for local provider checks, not a proof of cloud broker disaster recovery.
+
+To verify compile-time rejection, deliberately build the Fabric Client with `-p:DefineConstants=GAPI_TEST_INVALID_PERSISTENCE`. This should fail with the explicit AutoBus errors for void, Task<int>, and streaming arguments. Rebuild normally afterward.
