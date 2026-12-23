@@ -1,0 +1,13 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@using gAPI.Generated.Layout
+@inherits LayoutComponentBase
+<header>
+    <strong>GapiStarter</strong>
+    <NavLink href="">Home</NavLink>
+    <NavLink href="weather">Weather</NavLink>
+    <AuthorizeView>
+        <Authorized><AutoNavMenuAuthenticated /></Authorized>
+        <NotAuthorized><AutoNavMenuNotAuthenticated /></NotAuthorized>
+    </AuthorizeView>
+</header>
+<main>@Body</main>

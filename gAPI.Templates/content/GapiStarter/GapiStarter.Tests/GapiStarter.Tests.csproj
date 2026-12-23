@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="gAPI.Core.Client" Version="0.1.1-beta" />
+    <PackageReference Include="gAPI.AutoAuth.Client" Version="0.1.1-beta" PrivateAssets="all" />
+    <!--#if (isApi) -->
+    <PackageReference Include="gAPI.AutoApi.Client" Version="0.1.1-beta" PrivateAssets="all" />
+    <!--#else -->
+    <PackageReference Include="gAPI.AutoWss.Client" Version="0.1.1-beta" PrivateAssets="all" />
+    <!--#endif -->
+    <ProjectReference Include="..\GapiStarter.Shared.Public\GapiStarter.Shared.Public.csproj" />
+    <PackageReference Include="MSTest" Version="4.5.3" />
+    <PackageReference Include="Aspire.Hosting.Testing" Version="17.0.2" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+    <!--#if (hasBus) -->
+    <ProjectReference Include="..\GapiStarter.Microservice.Weather\GapiStarter.Microservice.Weather.csproj" Aliases="BusHost" />
+    <!--#else -->
+    <ProjectReference Include="..\GapiStarter.Api\GapiStarter.Api.csproj" Aliases="ServerApi" />
+    <!--#endif -->
+    <ProjectReference Include="..\GapiStarter.Tests.Aspire\GapiStarter.Tests.Aspire.csproj" />
+      <Using Include="GapiStarter.Shared.Public.Dtos" />
+  </ItemGroup>
+</Project>

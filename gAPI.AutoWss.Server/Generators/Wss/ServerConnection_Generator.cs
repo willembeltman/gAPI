@@ -169,7 +169,7 @@ public class {Name} : {WssServerConnection}
                                     .Select(a => $@"
                                 {(a.arg.IsIFormFile ? GenerateInlineFormFileRead(a.arg) : PropertyHelper.GenerateSpanReadCode(a.arg.ParameterType.Type, false, ref functions, functionNames))},"))}
                                 ___ct);
-                        }}{(method.IsAuthorized ? $@"
+                        }}{((method.IsAuthorized || method.IsNotAuthorized) ? $@"
                         else
                         {{
                             ___logger.LogWarning(""Ongeautoriseerde SendRequest poging voor {{Service}}/{{Method}}"", ___sendRequest.Routing.ServiceId.Value, ___sendRequest.Routing.MethodId.Value);
@@ -210,7 +210,7 @@ public class {Name} : {WssServerConnection}
                             await {@interface}_{method}(
                                 ___sendRequest,{DispatchArgumentList(method)}
                                 ___timeoutCts.Token);
-                        }}{(method.IsAuthorized ? $@"
+                        }}{((method.IsAuthorized || method.IsNotAuthorized) ? $@"
                         else
                         {{
                             ___logger.LogWarning(""Ongeautoriseerde SendRequest poging voor {{Service}}/{{Method}}"", ___sendRequest.Routing.ServiceId.Value, ___sendRequest.Routing.MethodId.Value);
@@ -253,7 +253,7 @@ public class {Name} : {WssServerConnection}
                                 yield return ___packet;
                             }}
                             yield break;
-                        }}{(method.IsAuthorized ? $@"
+                        }}{((method.IsAuthorized || method.IsNotAuthorized) ? $@"
                         else
                         {{
                             ___logger.LogWarning(""Ongeautoriseerde InvokeRequest poging voor {{Service}}/{{Method}}"", ___invokeRequest.Routing.ServiceId.Value, ___invokeRequest.Routing.MethodId.Value);

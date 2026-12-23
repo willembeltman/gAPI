@@ -1,0 +1,11 @@
+@using Microsoft.AspNetCore.Components.Authorization
+<CascadingAuthenticationState>
+    <Router AppAssembly="@typeof(App).Assembly" AdditionalAssemblies="@(new[] { typeof(gAPI.Generated.Layout.AutoNavMenuAuthenticated).Assembly })">
+        <Found Context="routeData">
+            <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
+                <NotAuthorized><p>Please <a href="/Account/Login">log in</a>.</p></NotAuthorized>
+            </AuthorizeRouteView>
+        </Found>
+        <NotFound><p>Not found.</p></NotFound>
+    </Router>
+</CascadingAuthenticationState>

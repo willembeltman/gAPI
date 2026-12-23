@@ -1,0 +1,11 @@
+{
+  "symbolInfo": [
+    { "id": "protocol", "name": { "text": "Protocol" }, "isVisible": true },
+    { "id": "bus", "name": { "text": "Service bus" }, "isVisible": true },
+    { "id": "backplane", "name": { "text": "Realtime backplane" }, "isVisible": true },
+    { "id": "wasm", "name": { "text": "Blazor WebAssembly" }, "isVisible": true },
+    { "id": "maui", "name": { "text": "MAUI Blazor Hybrid" }, "isVisible": true },
+    { "id": "auth", "name": { "text": "Require authentication" }, "isVisible": true },
+    { "id": "aspire", "name": { "text": "Development Aspire AppHost" }, "isVisible": true }
+  ]
+}

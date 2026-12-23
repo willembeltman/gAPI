@@ -1,0 +1,209 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Willem Beltman",
+  "classifications": [
+    "Web",
+    "gAPI",
+    "Solution"
+  ],
+  "identity": "gAPI.Templates.Solution",
+  "name": "gAPI solution",
+  "shortName": "gapi",
+  "sourceName": "GapiStarter",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "solution"
+  },
+  "symbols": {
+    "protocol": {
+      "type": "parameter",
+      "datatype": "choice",
+      "defaultValue": "api",
+      "description": "Generated API protocol",
+      "choices": [
+        {
+          "choice": "api",
+          "description": "AutoAPI with SSE"
+        },
+        {
+          "choice": "wss",
+          "description": "AutoWSS"
+        }
+      ]
+    },
+    "bus": {
+      "type": "parameter",
+      "datatype": "choice",
+      "defaultValue": "Fabric",
+      "description": "AutoBus transport",
+      "choices": [
+        {
+          "choice": "None"
+        },
+        {
+          "choice": "Fabric"
+        },
+        {
+          "choice": "RabbitMQ"
+        },
+        {
+          "choice": "Redis"
+        },
+        {
+          "choice": "AzureServiceBus"
+        }
+      ]
+    },
+    "backplane": {
+      "type": "parameter",
+      "datatype": "choice",
+      "defaultValue": "Fabric",
+      "description": "Realtime WSS/SSE backplane",
+      "choices": [
+        {
+          "choice": "None"
+        },
+        {
+          "choice": "Fabric"
+        },
+        {
+          "choice": "RabbitMQ"
+        },
+        {
+          "choice": "Redis"
+        },
+        {
+          "choice": "AzureServiceBus"
+        }
+      ]
+    },
+    "wasm": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "true",
+      "description": "Include Blazor WebAssembly"
+    },
+    "maui": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Include MAUI Blazor Hybrid"
+    },
+    "auth": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "true",
+      "description": "Require authentication for Weather API"
+    },
+    "aspire": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "true",
+      "description": "Include development Aspire AppHost"
+    },
+    "isApi": {
+      "type": "computed",
+      "value": "protocol == \"api\""
+    },
+    "hasBus": {
+      "type": "computed",
+      "value": "bus != \"None\""
+    },
+    "hasFabric": {
+      "type": "computed",
+      "value": "bus == \"Fabric\" || backplane == \"Fabric\""
+    },
+    "hasFrontend": {
+      "type": "computed",
+      "value": "wasm || maui"
+    },
+    "busRabbitMQ": {
+      "type": "computed",
+      "value": "bus == \"RabbitMQ\""
+    },
+    "backplaneRabbitMQ": {
+      "type": "computed",
+      "value": "backplane == \"RabbitMQ\""
+    },
+    "busRedis": {
+      "type": "computed",
+      "value": "bus == \"Redis\""
+    },
+    "backplaneRedis": {
+      "type": "computed",
+      "value": "backplane == \"Redis\""
+    },
+    "busAzureServiceBus": {
+      "type": "computed",
+      "value": "bus == \"AzureServiceBus\""
+    },
+    "backplaneAzureServiceBus": {
+      "type": "computed",
+      "value": "backplane == \"AzureServiceBus\""
+    },
+    "busFabric": {
+      "type": "computed",
+      "value": "bus == \"Fabric\""
+    },
+    "backplaneFabric": {
+      "type": "computed",
+      "value": "backplane == \"Fabric\""
+    },
+    "isWss": {
+      "type": "computed",
+      "value": "protocol == \"wss\""
+    }
+  },
+  "sources": [
+    {
+      "modifiers": [
+        {
+          "condition": "(!hasBus)",
+          "exclude": [
+            "GapiStarter.Shared.Private/**",
+            "GapiStarter.Microservice.Weather/**"
+          ]
+        },
+        {
+          "condition": "(!hasFabric)",
+          "exclude": [
+            "GapiStarter.Fabric/**"
+          ]
+        },
+        {
+          "condition": "(!hasFrontend)",
+          "exclude": [
+            "GapiStarter.App.Razor/**",
+            "GapiStarter.App.Razor.AutoClients/**",
+            "GapiStarter.App.Razor.AutoComponents/**",
+            "GapiStarter.App.Razor.AutoPages/**"
+          ]
+        },
+        {
+          "condition": "(!wasm)",
+          "exclude": [
+            "GapiStarter.App.Blazor.WebAssembly/**"
+          ]
+        },
+        {
+          "condition": "(!maui)",
+          "exclude": [
+            "GapiStarter.App.Blazor.Maui/**"
+          ]
+        },
+        {
+          "condition": "(!aspire)",
+          "exclude": [
+            "GapiStarter.Aspire/**"
+          ]
+        }
+      ]
+    }
+  ],
+  "primaryOutputs": [
+    {
+      "path": "GapiStarter.slnx"
+    }
+  ]
+}

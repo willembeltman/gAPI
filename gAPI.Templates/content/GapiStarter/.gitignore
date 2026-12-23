@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+.vs/
+**/*.user
+**/Data/*.sqlite*
+**/*.db*
+**/TestResults/
+**/Generated/
+.env

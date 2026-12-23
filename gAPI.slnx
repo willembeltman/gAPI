@@ -114,4 +114,6 @@
     <Project Path="gAPI.Storage.Client/gAPI.Storage.Client.csproj" />
     <Project Path="gAPI.Storage.Core/gAPI.Storage.Core.csproj" />
     <Project Path="gAPI.Storage.Server/gAPI.Storage.Server.csproj" />
+    <Project Path="gAPI.Templates/gAPI.Templates.csproj" />
+    <Project Path="gAPI.Fabric.BlazorDashboard/gAPI.Fabric.BlazorDashboard.csproj" />
 </Solution>
