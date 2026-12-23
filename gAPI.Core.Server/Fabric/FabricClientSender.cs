@@ -29,7 +29,7 @@ public class FabricClientSender(
             ApiTrafficSnapshotWire.Write(writer, snapshot);
         }, ct);
 
-    public async Task SendKernel(BinaryWriter writer, CancellationToken ct)
+    public async Task SendKernel(BinaryWriter? writer, CancellationToken ct, Func<byte[], CancellationToken, Task>? backplane = null)
     {
         Channel<QueuedWrite<Action<BinaryWriter>>>? sendQueue = null;
         try
@@ -42,8 +42,19 @@ public class FabricClientSender(
                 if (!item.TryBeginWrite()) continue;
                 try
                 {
-                    item.Write(writer);
-                    writer.Flush();
+                    if (backplane != null)
+                    {
+                        using var frame = new MemoryStream();
+                        using var frameWriter = new BinaryWriter(frame);
+                        item.Write(frameWriter);
+                        frameWriter.Flush();
+                        await backplane(frame.ToArray(), ct);
+                    }
+                    else
+                    {
+                        item.Write(writer!);
+                        writer!.Flush();
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -103,19 +114,21 @@ public class FabricClientSender(
         ct.ThrowIfCancellationRequested();
     }
 
-    public async Task Send_UpdateSession_ToFabricAsync(UpdateSessionDto message, CancellationToken ct)
+    public async Task Send_UpdateSession_ToFabricAsync(UpdateSessionDto message, CancellationToken ct, bool waitForWrite = false)
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now} QUEUED Send_UpdateSession_ToFabricAsync({message})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
-        await EnqueueAsync(writer =>
+        Action<BinaryWriter> write = writer =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))
                 Logger.LogTrace("{now} Send_UpdateSession_ToFabricAsync({message})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
 
             FabricConverter.WriteClientToHostMessageType(writer, FabricClientToHostMessageEnum.UpdateSession);
             writer.Write(message);
-        }, ct);
+        };
+        if (waitForWrite) await EnqueueAndWaitAsync(write, ct);
+        else await EnqueueAsync(write, ct);
     }
     public async Task Send_ClearSession_ToFabricAsync(SendClearSessionDto message, CancellationToken ct)
     {

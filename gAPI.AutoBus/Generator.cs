@@ -41,20 +41,27 @@ public class Generator
         IBusConnection = new IBusConnectionGenerator(this);
         BusHostedService = new BusConnectionHostedServiceGenerator(this);
 
-        var providerCount = (SharedReferences.AzureBaseBusConnection != null ? 1 : 0)
-            + (SharedReferences.RabbitMQBaseBusConnection != null ? 1 : 0)
-            + (SharedReferences.BaseFabricConnection != null ? 1 : 0);
-        if (providerCount == 0)
-            throw new Exception("You must reference one of the base bus projects");
-        if (providerCount > 1)
-            throw new Exception("You cannot have two or more service bus providers in the same project");
-
+        var externalProviders = new List<(string Name, SharedReference Connection)>();
         if (SharedReferences.AzureBaseBusConnection != null)
-            BusConnection = new BusConnectionGenerator(this, "AzureServiceBus", SharedReferences.AzureBaseBusConnection);
-        else if (SharedReferences.RabbitMQBaseBusConnection != null)
-            BusConnection = new BusConnectionGenerator(this, "RabbitMQ", SharedReferences.RabbitMQBaseBusConnection);
-        else
-            BusConnection = new BusConnectionGenerator(this, "Fabric", SharedReferences.BaseFabricConnection!, overloadFabricClient: true);
+            externalProviders.Add(("AzureServiceBus", SharedReferences.AzureBaseBusConnection));
+        if (SharedReferences.RabbitMQBaseBusConnection != null)
+            externalProviders.Add(("RabbitMQ", SharedReferences.RabbitMQBaseBusConnection));
+        if (SharedReferences.RedisBaseBusConnection != null)
+            externalProviders.Add(("Redis", SharedReferences.RedisBaseBusConnection));
+
+        // Preserve the concrete BusConnection name and implicit provider of existing one-provider apps.
+        LegacyBusProvider = externalProviders.Count == 1 ? externalProviders[0].Name : null;
+        var connections = new List<BusConnectionGenerator>();
+        if (SharedReferences.BaseFabricConnection != null)
+            connections.Add(new BusConnectionGenerator(this, "Fabric", SharedReferences.BaseFabricConnection,
+                overloadFabricClient: true, className: externalProviders.Count == 0 ? "BusConnection" : "FabricBusConnection"));
+
+        foreach (var provider in externalProviders)
+            connections.Add(new BusConnectionGenerator(this, provider.Name, provider.Connection,
+                className: externalProviders.Count == 1 ? "BusConnection" : provider.Name + "BusConnection"));
+        if (connections.Count == 0)
+            throw new Exception("You must reference gAPI.Core.Server or a supported AutoBus provider.");
+        BusConnections = connections.ToArray();
 
         AddAutoBusExtension = new AddAutoBusExtensionGenerator(this);
 
@@ -88,7 +95,8 @@ public class Generator
     public BusClient_Generator[] ClientHandlers { get; }
     public IBusClientContext_Generator[] IClientHandlerContexts { get; }
     public BusClientContext_Generator[] ClientContexts { get; }
-    public BusConnectionGenerator BusConnection { get; }
+    public BusConnectionGenerator[] BusConnections { get; }
+    public string? LegacyBusProvider { get; }
 
     private readonly HashSet<ITypeSymbol> ReportedWireRecords = new(SymbolEqualityComparer.Default);
 
@@ -98,7 +106,7 @@ public class Generator
         GenerateItem(spc, BusContext);
         GenerateItem(spc, HostedBusServices);
         GenerateItem(spc, IBusConnection);
-        GenerateItem(spc, BusConnection);
+        foreach (var connection in BusConnections) GenerateItem(spc, connection);
         GenerateItem(spc, BusHostedService);
         GenerateItem(spc, AddAutoBusExtension);
 

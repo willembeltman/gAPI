@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net11.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../../gAPI.Core.ServiceBus.Fabric/gAPI.Core.ServiceBus.Fabric.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../../gAPI.Core.Server/gAPI.Core.Server.csproj" /></ItemGroup>
 </Project>

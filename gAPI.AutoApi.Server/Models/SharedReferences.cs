@@ -1,4 +1,4 @@
-﻿using gAPI.AutoApi.Server.Helpers;
+using gAPI.AutoApi.Server.Helpers;
 using Microsoft.CodeAnalysis;
 
 namespace gAPI.AutoApi.Server.Models;
@@ -23,6 +23,9 @@ public class SharedReferences
 
 
         IsHubProxyAttribute = SharedReferenceFinder.Find("gAPI.Core.Attributes.IsHubProxyAttribute", allSymbols);
+        RedisBackplane = SharedReferenceFinder.TryFind("gAPI.Core.Backplane.Redis.RedisBackplaneExtensions", allSymbols);
+        RabbitMQBackplane = SharedReferenceFinder.TryFind("gAPI.Core.Backplane.RabbitMQ.RabbitMQBackplaneExtensions", allSymbols);
+        AzureServiceBusBackplane = SharedReferenceFinder.TryFind("gAPI.Core.Backplane.AzureServiceBus.AzureServiceBusBackplaneExtensions", allSymbols);
         FabricClient = SharedReferenceFinder.Find("gAPI.Core.Server.Fabric.FabricClient", allSymbols);
         FabricClientHostedService = SharedReferenceFinder.Find("gAPI.Core.Server.Fabric.FabricClientHostedService", allSymbols);
         SseServiceSubscription = SharedReferenceFinder.Find("gAPI.Core.Server.Sse.SseServiceSubscription", allSymbols);
@@ -48,6 +51,9 @@ public class SharedReferences
     public SharedReference SendRequestDoneClientDto { get; }
     public SharedReference InvokeRequestDoneClientDto { get; }
     public SharedReference IsHubProxyAttribute { get; }
+    public SharedReference? RedisBackplane { get; }
+    public SharedReference? RabbitMQBackplane { get; }
+    public SharedReference? AzureServiceBusBackplane { get; }
     public SharedReference FabricClient { get; }
     public SharedReference FabricClientHostedService { get; }
     public SharedReference ServiceSubscriptionCollection { get; }

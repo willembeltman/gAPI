@@ -27,6 +27,9 @@ public static class CreateServerConfigExtension
         {
             BinaryStreamChunkBytes = m.GetValue("BinaryStreamChunkBytes", gAPI.Core.Helpers.BinaryPayloadChunks.DefaultStreamChunkBytes),
             MaxBinaryItemBytes = m.GetValue("MaxBinaryItemBytes", gAPI.Core.Helpers.BinaryPayloadChunks.DefaultMaxItemBytes),
+            BackplaneConnectionString = m.GetConnectionString("BackplaneConnection"),
+            BackplaneProvider = m["BackplaneProvider"],
+            BackplaneClusterName = m["BackplaneClusterName"],
             AuthenticationTokenCacheSeconds = m.GetValue("AuthenticationTokenCacheSeconds", 0),
             QuietPrematureWebSocketClose = bool.TryParse(m["QuietPrematureWebSocketClose"], out var quiet) && quiet
         };

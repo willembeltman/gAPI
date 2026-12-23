@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Shared\gAPI.Test.AutoBus.Shared.csproj" />
+    <ProjectReference Include="..\..\..\..\gAPI.AutoBus\gAPI.AutoBus.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\..\..\gAPI.Core.ServiceBus.Redis\gAPI.Core.ServiceBus.Redis.csproj" />
+    <ProjectReference Include="..\..\..\..\gAPI.Core.ServiceBus.RabbitMQ\gAPI.Core.ServiceBus.RabbitMQ.csproj" />
+    <ProjectReference Include="..\..\..\..\gAPI.Core.ServiceBus.AzureServiceBus\gAPI.Core.ServiceBus.AzureServiceBus.csproj" />
+    <Compile Include="../../Client/ClientBus.cs" Link="ClientBus.cs" />
+    <Compile Include="../../Client/BusTests.cs" Link="BusTests.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

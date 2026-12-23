@@ -1,4 +1,4 @@
-﻿using gAPI.AutoWss.Server.Helpers;
+using gAPI.AutoWss.Server.Helpers;
 using Microsoft.CodeAnalysis;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,6 +13,9 @@ public class SharedReferences
         AuthenticationHeaders = SharedReferenceFinder.Find("gAPI.Core.Server.Authentication.AuthenticationHeaders", allSymbols);
 
         FabricClientHostedService = SharedReferenceFinder.Find("gAPI.Core.Server.Fabric.FabricClientHostedService", allSymbols);
+        RedisBackplane = SharedReferenceFinder.TryFind("gAPI.Core.Backplane.Redis.RedisBackplaneExtensions", allSymbols);
+        RabbitMQBackplane = SharedReferenceFinder.TryFind("gAPI.Core.Backplane.RabbitMQ.RabbitMQBackplaneExtensions", allSymbols);
+        AzureServiceBusBackplane = SharedReferenceFinder.TryFind("gAPI.Core.Backplane.AzureServiceBus.AzureServiceBusBackplaneExtensions", allSymbols);
         FabricClient = SharedReferenceFinder.Find("gAPI.Core.Server.Fabric.FabricClient", allSymbols);
         IsHubProxyAttribute = SharedReferenceFinder.Find("gAPI.Core.Attributes.IsHubProxyAttribute", allSymbols);
         IsApiProxyAttribute = SharedReferenceFinder.Find("gAPI.Core.Attributes.IsApiProxyAttribute", allSymbols);
@@ -59,6 +62,9 @@ public class SharedReferences
     }
 
     public SharedReference FabricClientHostedService { get; }
+    public SharedReference? RedisBackplane { get; }
+    public SharedReference? RabbitMQBackplane { get; }
+    public SharedReference? AzureServiceBusBackplane { get; }
     public SharedReference FabricClient { get; }
     public SharedReference IsHubProxyAttribute { get; }
     public SharedReference IsApiProxyAttribute { get; }

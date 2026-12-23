@@ -21,6 +21,9 @@
     </Folder>
     <Folder Name="/Tests/" />
     <Folder Name="/Tests/AutoApiEndpoints/">
+        <Project Path="Tests/AutoApiEndpoints/BackplaneServerWithBus/gAPI.Test.AutoApiEndpoints.BackplaneServerWithBus.csproj" />
+        <Project Path="Tests/AutoApiEndpoints/BackplaneServer/gAPI.Test.AutoApiEndpoints.BackplaneServer.csproj" />
+        <Project Path="Tests/AutoApiEndpoints/BackplaneClient/gAPI.Test.AutoApiEndpoints.BackplaneClient.csproj" />
         <Project Path="Tests/AutoApiEndpoints/Bus/gAPI.Test.AutoApiEndpoints.Bus.csproj" />
         <Project Path="Tests/AutoApiEndpoints/Client/gAPI.Test.AutoApiEndpoints.Client.csproj" />
         <Project Path="Tests/AutoApiEndpoints/Fabric/gAPI.Test.AutoApiEndpoints.Fabric.csproj" />
@@ -29,6 +32,8 @@
         <Project Path="Tests/AutoApiEndpoints/Shared/gAPI.Test.AutoApiEndpoints.Shared.csproj" />
     </Folder>
     <Folder Name="/Tests/AutoWss/">
+        <Project Path="Tests/AutoWss/gAPI.Test.AutoWss.BackplaneServer/gAPI.Test.AutoWss.BackplaneServer.csproj" />
+        <Project Path="Tests/AutoWss/gAPI.Test.AutoWss.BackplaneClient/gAPI.Test.AutoWss.BackplaneClient.csproj" />
         <Project Path="Tests/AutoWss/gAPI.Test.AutoWss.Bus/gAPI.Test.AutoWss.Bus.csproj" />
         <Project Path="Tests/AutoWss/gAPI.Test.AutoWss.Client/gAPI.Test.AutoWss.Client.csproj" />
         <Project Path="Tests/AutoWss/gAPI.Test.AutoWss.Fabric/gAPI.Test.AutoWss.Fabric.csproj" />
@@ -37,6 +42,10 @@
         <Project Path="Tests/AutoWss/gAPI.Test.AutoWss.Shared/gAPI.Test.AutoWss.Shared.csproj" />
     </Folder>
     <Folder Name="/Tests/AutoBus/">
+        <Project Path="Tests/AutoBus/MultiProvider/Server/gAPI.Test.AutoBus.MultiProvider.Server.csproj" />
+        <Project Path="Tests/AutoBus/MultiProvider/Client/gAPI.Test.AutoBus.MultiProvider.Client.csproj" />
+        <Project Path="Tests/AutoBus/Redis/Server/gAPI.Test.AutoBus.Redis.Server.csproj" />
+        <Project Path="Tests/AutoBus/Redis/Client/gAPI.Test.AutoBus.Redis.Client.csproj" />
         <Project Path="Tests/AutoBus/AzureServiceBus/Client/gAPI.Test.AutoBus.AzureServiceBus.Client.csproj" />
         <Project Path="Tests/AutoBus/AzureServiceBus/Server/gAPI.Test.AutoBus.AzureServiceBus.Server.csproj" />
         <Project Path="Tests/AutoBus/Fabric/Client/gAPI.Test.AutoBus.Fabric.Client.csproj" />
@@ -94,8 +103,11 @@
     <Project Path="gAPI.CodeGen.Frontend/gAPI.CodeGen.Frontend.csproj" />
     <Project Path="gAPI.Core.Client/gAPI.Core.Client.csproj" />
     <Project Path="gAPI.Core.Server/gAPI.Core.Server.csproj" />
+    <Project Path="gAPI.Core.Backplane.Redis/gAPI.Core.Backplane.Redis.csproj" />
+    <Project Path="gAPI.Core.Backplane.RabbitMQ/gAPI.Core.Backplane.RabbitMQ.csproj" />
+    <Project Path="gAPI.Core.Backplane.AzureServiceBus/gAPI.Core.Backplane.AzureServiceBus.csproj" />
+    <Project Path="gAPI.Core.ServiceBus.Redis/gAPI.Core.ServiceBus.Redis.csproj" />
     <Project Path="gAPI.Core.ServiceBus.AzureServiceBus/gAPI.Core.ServiceBus.AzureServiceBus.csproj" />
-    <Project Path="gAPI.Core.ServiceBus.Fabric/gAPI.Core.ServiceBus.Fabric.csproj" />
     <Project Path="gAPI.Core.ServiceBus.RabbitMQ/gAPI.Core.ServiceBus.RabbitMQ.csproj" />
     <Project Path="gAPI.Core/gAPI.Core.csproj" />
     <Project Path="gAPI.Fabric.Server/gAPI.Fabric.Server.csproj" />

@@ -25,7 +25,7 @@
 		<ProjectReference Include="..\..\gAPI.AutoWss.Server\gAPI.AutoWss.Server.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
 		<ProjectReference Include="..\..\gAPI.AutoBus\gAPI.AutoBus.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
 		<ProjectReference Include="..\gAPI.Example.Shared.BusPrivate\gAPI.Example.Shared.BusPrivate.csproj" />
-        <ProjectReference Include="..\..\gAPI.Core.ServiceBus.Fabric\gAPI.Core.ServiceBus.Fabric.csproj" />
+        <ProjectReference Include="..\..\gAPI.Core.Server\gAPI.Core.Server.csproj" />
 		<ProjectReference Include="..\gAPI.Example.Shared.WssPublic\gAPI.Example.Shared.WssPublic.csproj" />
 	</ItemGroup>
 
