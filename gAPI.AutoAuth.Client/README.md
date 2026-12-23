@@ -139,3 +139,22 @@ This provides a simple default configuration without preventing full control whe
 ## Status
 
 This package is currently released as a beta version.
+## Persist native authentication cookies (MAUI)
+
+Reference the gAPI.AutoAuth.Client analyzer in the executable MAUI project, even
+when the generated clients live in a separate shared Razor library. The generator
+automatically connects MAUI SecureStorage to the normal AddAutoAuthClient
+registration; no additional MauiProgram.cs call is needed. The shared Razor
+library and Core.Client remain independent of MAUI.
+
+Other native platforms can opt in by registering protected storage with
+services.AddAuthenticationCookieStore(get, set, remove) from
+gAPI.Core.Client.Extensions. An explicit store takes precedence over the
+generated default.
+The native handler restores only the HttpOnly AuthenticationToken, scoped by the
+exact API origin and generated endpoint name, and checks expiry before sending.
+The server revalidates the token via the normal /__state handshake; cached client
+identity is never persisted. Browser clients retain browser cookie handling.
+HTTPS is required for persistence except for loopback development endpoints.
+Logout and rejected/expired tokens remove the protected entry. Native persistent
+HTTP calls do not automatically follow redirects; configure the canonical API URL.
