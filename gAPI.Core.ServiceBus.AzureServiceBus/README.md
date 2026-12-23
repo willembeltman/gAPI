@@ -25,9 +25,8 @@ Configure your Azure Service Bus connection string in `appsettings.json` or thro
 
 ```json
 {
-  "ServiceBus": {
-    "Provider": "AzureServiceBus",
-    "ConnectionString": "<your-connection-string>"
+  "ConnectionStrings": {
+    "ServiceBusConnection": "<your-connection-string>"
   }
 }
 ```
@@ -41,3 +40,7 @@ builder.Services.AddAutoBus(builder.Configuration);
 ## 🛠 Part of the gAPI Ecosystem
 
 `gAPI.Core.ServiceBus.AzureServiceBus` is part of the `gAPI` distributed application framework.
+
+## Regression tests
+
+Use a dedicated emulator or isolated Azure Service Bus namespace with Manage rights; do not use production. Set `GAPI_AZURE_SERVICEBUS_TEST_CONNECTION` to its connection string and run `dotnet test Tests/Integration/gAPI.Test.AzureServiceBus/gAPI.Test.AzureServiceBus.csproj`. The test exercises generated calls, routing, subscriptions and bidirectional streaming. Without the variable, only the generator selection test runs. For the official local emulator use `UseDevelopmentEmulator=true` and expose its administration port 5300.

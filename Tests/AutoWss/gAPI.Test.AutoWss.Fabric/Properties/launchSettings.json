@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "gAPI.Test.AutoWss.Fabric": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:62040;http://localhost:62041"
+    }
+  }
+}

@@ -1015,7 +1015,7 @@ public sealed class FabricClient
             }
 
             if (!called)
-                await Sender.Send_StreamingResponse_ToFabricAsync(
+                await Handle_FabricStreamingResponse_FromClientAsync(
                     new StreamingResponseDto(
                         message.Routing,
                         message.ArgumentIndex,
@@ -1031,10 +1031,10 @@ public sealed class FabricClient
             // Receiver to Sender (method argument)
             if (StreamingCache.StreamingRequestHandlers.TryGetValue(new(message.Routing.RequestId, message.ArgumentIndex), out var handler))
             {
-                var response = await handler.Invoke(message.StreamId, false, ct);
+                var response = await handler.Invoke(message.StreamId, message.Cancelled, ct);
                 try
                 {
-                    await Sender.Send_StreamingResponse_ToFabricAsync(response.Response, ct);
+                    await Handle_FabricStreamingResponse_FromClientAsync(response.Response, ct);
                 }
                 finally
                 {
@@ -1057,7 +1057,7 @@ public sealed class FabricClient
             }
             else
             {
-                await Sender.Send_StreamingResponse_ToFabricAsync(
+                await Handle_FabricStreamingResponse_FromClientAsync(
                     new StreamingResponseDto(
                         message.Routing,
                         message.ArgumentIndex,

@@ -11,7 +11,7 @@
         <Project Path="Example/gAPI.Example.Aspire/gAPI.Example.Aspire.csproj" />
         <Project Path="Example/gAPI.Example.Fabric/gAPI.Example.Fabric.csproj" />
         <Project Path="Example/gAPI.Example.MicroService1/gAPI.Example.MicroService1.csproj" />
-        <Project Path="Example/gAPI.Example.MicroService2/gAPI.Example.Microservice2.csproj" />
+        <Project Path="Example/gAPI.Example.MicroService2/gAPI.Example.MicroService2.csproj" />
         <Project Path="Example/gAPI.Example.Shared.ApiPublic/gAPI.Example.Shared.ApiPublic.csproj" />
         <Project Path="Example/gAPI.Example.Shared.BusPrivate/gAPI.Example.Shared.BusPrivate.csproj" />
         <Project Path="Example/gAPI.Example.Shared.WssPublic/gAPI.Example.Shared.WssPublic.csproj" />
@@ -20,6 +20,32 @@
         <Project Path="Example/gAPI.Example.WssServer/gAPI.Example.WssServer.csproj" />
     </Folder>
     <Folder Name="/Tests/" />
+    <Folder Name="/Tests/AutoApiEndpoints/">
+        <Project Path="Tests/AutoApiEndpoints/Bus/gAPI.Test.AutoApiEndpoints.Bus.csproj" />
+        <Project Path="Tests/AutoApiEndpoints/Client/gAPI.Test.AutoApiEndpoints.Client.csproj" />
+        <Project Path="Tests/AutoApiEndpoints/Fabric/gAPI.Test.AutoApiEndpoints.Fabric.csproj" />
+        <Project Path="Tests/AutoApiEndpoints/ServerWithBus/gAPI.Test.AutoApiEndpoints.ServerWithBus.csproj" />
+        <Project Path="Tests/AutoApiEndpoints/ServerWithoutBus/gAPI.Test.AutoApiEndpoints.ServerWithoutBus.csproj" />
+        <Project Path="Tests/AutoApiEndpoints/Shared/gAPI.Test.AutoApiEndpoints.Shared.csproj" />
+    </Folder>
+    <Folder Name="/Tests/AutoWss/">
+        <Project Path="Tests/AutoWss/gAPI.Test.AutoWss.Bus/gAPI.Test.AutoWss.Bus.csproj" />
+        <Project Path="Tests/AutoWss/gAPI.Test.AutoWss.Client/gAPI.Test.AutoWss.Client.csproj" />
+        <Project Path="Tests/AutoWss/gAPI.Test.AutoWss.Fabric/gAPI.Test.AutoWss.Fabric.csproj" />
+        <Project Path="Tests/AutoWss/gAPI.Test.AutoWss.Server/gAPI.Test.AutoWss.Server.csproj" />
+        <Project Path="Tests/AutoWss/gAPI.Test.AutoWss.ServerWithBus/gAPI.Test.AutoWss.ServerWithBus.csproj" />
+        <Project Path="Tests/AutoWss/gAPI.Test.AutoWss.Shared/gAPI.Test.AutoWss.Shared.csproj" />
+    </Folder>
+    <Folder Name="/Tests/AutoBus/">
+        <Project Path="Tests/AutoBus/AzureServiceBus/Client/gAPI.Test.AutoBus.AzureServiceBus.Client.csproj" />
+        <Project Path="Tests/AutoBus/AzureServiceBus/Server/gAPI.Test.AutoBus.AzureServiceBus.Server.csproj" />
+        <Project Path="Tests/AutoBus/Fabric/Client/gAPI.Test.AutoBus.Fabric.Client.csproj" />
+        <Project Path="Tests/AutoBus/Fabric/Fabric/gAPI.Test.AutoBus.Fabric.FabricHost.csproj" />
+        <Project Path="Tests/AutoBus/Fabric/Server/gAPI.Test.AutoBus.Fabric.Server.csproj" />
+        <Project Path="Tests/AutoBus/RabbitMQ/Client/gAPI.Test.AutoBus.RabbitMQ.Client.csproj" />
+        <Project Path="Tests/AutoBus/RabbitMQ/Server/gAPI.Test.AutoBus.RabbitMQ.Server.csproj" />
+        <Project Path="Tests/AutoBus/Shared/gAPI.Test.AutoBus.Shared.csproj" />
+    </Folder>
     <Folder Name="/Tests/CameraApp/">
         <Project Path="Tests/CameraApp/gAPI.Test.CameraApiHost/gAPI.Test.CameraApi.csproj" />
         <Project Path="Tests/CameraApp/gAPI.Test.CameraAppHost/gAPI.Test.CameraAppHost.csproj" />
@@ -30,6 +56,8 @@
     <Folder Name="/Tests/Integration/">
         <Project Path="Tests/Integration/gAPI.Test.Integration.AppHost/gAPI.Test.Integration.AppHost.csproj" />
         <Project Path="Tests/Integration/gAPI.Test.Integration/gAPI.Test.Integration.csproj" />
+        <Project Path="Tests/Integration/gAPI.Test.RabbitMQ/gAPI.Test.RabbitMQ.csproj" />
+        <Project Path="Tests/Integration/gAPI.Test.AzureServiceBus/gAPI.Test.AzureServiceBus.csproj" />
     </Folder>
     <Folder Name="/Tests/Load/">
         <Project Path="Tests/Load/gAPI.Test.Load.AppHost/gAPI.Test.Load.AppHost.csproj" />

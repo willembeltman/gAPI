@@ -34,6 +34,8 @@ public abstract class AzureBaseBusConnection(
     private const string InvokeRequestType = "invoke-request";
     private const string InvokeRequestCancelledType = "invoke-request-cancelled";
     private const string InvokeRequestAckType = "invoke-ack";
+    private const string InvokeRequestDoneType = "invoke-done";
+    private const string TargetKey = "gapi-target";
     private const string StreamingRequestType = "streaming-request";
     private const string StreamingResponseType = "streaming-response";
 
@@ -51,20 +53,43 @@ public abstract class AzureBaseBusConnection(
 
     private ServiceBusClient? _client;
     private ServiceBusAdministrationClient? _adminClient;
-    private ServiceBusSender? _topicSender;
-    private ServiceBusSessionProcessor? _streamingSessionProcessor;
-
-    private string? _streamingTopicName;
-    private string? _streamingSubscriptionName;
+    private readonly ConcurrentDictionary<string, Lazy<ServiceBusSender>> ServiceSenders = new();
+    private ServiceBusProcessor? _streamingRequestProcessor;
+    private ServiceBusProcessor? _streamingResponseProcessor;
+    private string StreamingRequestQueue => $"q.gapi.stream.request.{BusConnectionId}";
+    private string StreamingResponseQueue => $"q.gapi.stream.response.{BusConnectionId}";
+    private readonly object StartLock = new();
+    private Task? StartTask;
 
     public bool Initialized { get; private set; }
     public BusConnectionId BusConnectionId { get; private set; } = BusConnectionId.New();
 
-    protected abstract Task Send_SendRequest_ToServiceAsync(BusSendRequestDto sendRequest, CancellationToken ct);
-    protected abstract IAsyncEnumerable<PooledBuffer> Send_InvokeRequest_ToServiceAsync(BusInvokeRequestDto invokeRequest, CancellationToken ct);
+    public virtual Task OnDisconnectedAsync(CancellationToken ct) => Task.CompletedTask;
+    public virtual Task OnRestoreSubscriptionsAsync(CancellationToken ct) => Task.CompletedTask;
+    public abstract Task Send_FireAndForgetRequest_ToServiceAsync(BusSendRequestDto sendRequest, CancellationToken ct);
+    public abstract Task Send_SendRequest_ToServiceAsync(BusSendRequestDto sendRequest, CancellationTokenSourceDispose timeoutCts);
+    public abstract IAsyncEnumerable<PooledBuffer> Send_InvokeRequest_ToServiceAsync(BusInvokeRequestDto invokeRequest, CancellationTokenSourceDispose timeoutCts, CancellationToken ct);
 
-    public Task WaitForConnectionAsync(CancellationToken ct) => TryConnectAsync(ct);
-
+    public void Start(CancellationToken ct)
+    {
+        lock (StartLock) StartTask ??= StartConnectionAsync(ct);
+    }
+    private async Task StartConnectionAsync(CancellationToken ct)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetimeCts.Token);
+        try { await WaitForConnectionAsync(linked.Token); }
+        catch (OperationCanceledException) when (linked.IsCancellationRequested) { }
+    }
+    public async Task WaitForConnectionAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try { await TryConnectAsync(ct); if (Initialized) return; }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { Logger.LogWarning(ex, "Azure Service Bus connection unavailable; retrying."); }
+            await Task.Delay(TimeSpan.FromSeconds(1), ct);
+        }
+        ct.ThrowIfCancellationRequested();
+    }
     public async Task TryConnectAsync(CancellationToken ct)
     {
         if (Initialized) return;
@@ -74,51 +99,13 @@ public abstract class AzureBaseBusConnection(
         {
             if (Initialized) return;
 
-            var clientOptions = new ServiceBusClientOptions();
-            var adminOptions = new ServiceBusAdministrationClientOptions();
-
-            // Basis messaging connectionstring (voor poort 5672 / AMQP)
-            var messagingConnectionString = Config.ConnectionString;
-            var adminConnectionString = Config.ConnectionString;
-
-            // Initialiseer de clients met hun respectievelijke poort-verbindingsreeksen
-            _client = new ServiceBusClient(messagingConnectionString, clientOptions);
-            _adminClient = new ServiceBusAdministrationClient(adminConnectionString, adminOptions);
-
-            // We gebruiken één centrale topic per microservice-architectuur, of een gedeelde topic voor streaming
-            _streamingTopicName = "top.gapi.AutoBus.streaming";
-            _streamingSubscriptionName = $"sub.streaming.{BusConnectionId}";
-
-            // Zorg dat de streaming infrastructuur bestaat (Dynamic runtime queues/topics)
-            if (!await _adminClient.TopicExistsAsync(_streamingTopicName, ct))
-            {
-                await _adminClient.CreateTopicAsync(_streamingTopicName, ct);
-            }
-
-            if (!await _adminClient.SubscriptionExistsAsync(_streamingTopicName, _streamingSubscriptionName, ct))
-            {
-                var subOptions = new CreateSubscriptionOptions(_streamingTopicName, _streamingSubscriptionName)
-                {
-                    AutoDeleteOnIdle = TimeSpan.FromMinutes(5), // Ruimt zichzelf netjes op als de verbinding wegvalt
-                    RequiresSession = true                     // Essentieel voor gerichte RPC streaming routing via SessionId
-                };
-                await _adminClient.CreateSubscriptionAsync(subOptions, ct);//.CreateSubscriptionOptionsAsync(subOptions, ct);
-            }
-
-            _topicSender = _client.CreateSender(_streamingTopicName);
-
-            // Start de streaming sessie processor (luistert specifiek naar berichten voor ONZE BusConnectionId)
-            var processorOptions = new ServiceBusSessionProcessorOptions
-            {
-                AutoCompleteMessages = false,
-                MaxConcurrentSessions = 1,
-                SessionIds = { BusConnectionId.ToString() }
-            };
-            _streamingSessionProcessor = _client.CreateSessionProcessor(_streamingTopicName, _streamingSubscriptionName, processorOptions);
-            _streamingSessionProcessor.ProcessMessageAsync += ProcessStreamingMessageAsync;
-            _streamingSessionProcessor.ProcessErrorAsync += ProcessErrorAsync;
-
-            await _streamingSessionProcessor.StartProcessingAsync(ct);
+            _client = new ServiceBusClient(Config.ConnectionString);
+            _adminClient = new ServiceBusAdministrationClient(GetAdministrationConnectionString(Config.ConnectionString));
+            // Requests and responses require separate processors; a bidirectional stream can wait for an input response.
+            await EnsureQueueExistsAsync(StreamingRequestQueue, ct);
+            await EnsureQueueExistsAsync(StreamingResponseQueue, ct);
+            _streamingRequestProcessor = await StartQueueProcessorAsync(StreamingRequestQueue, ProcessStreamingMessageAsync, ct);
+            _streamingResponseProcessor = await StartQueueProcessorAsync(StreamingResponseQueue, ProcessStreamingMessageAsync, ct);
             Initialized = true;
         }
         finally
@@ -127,20 +114,36 @@ public abstract class AzureBaseBusConnection(
         }
     }
 
+    private static string GetAdministrationConnectionString(string connectionString)
+    {
+        var parts = connectionString.Split(';', StringSplitOptions.RemoveEmptyEntries);
+        if (!parts.Any(p => p.Equals("UseDevelopmentEmulator=true", StringComparison.OrdinalIgnoreCase))) return connectionString;
+        return string.Join(';', parts.Select(part => part.StartsWith("Endpoint=", StringComparison.OrdinalIgnoreCase)
+            ? "Endpoint=" + new UriBuilder(part[9..]) { Port = 5300 }.Uri.AbsoluteUri
+            : part)) + ";";
+    }
+    private static string Target(BusRoutingDto routing) => routing.To switch
+    {
+        BusToChoice.ToAll => "all",
+        BusToChoice.ToBusConnection => $"connection.{routing.ToBusConnectionId}",
+        BusToChoice.ToServiceSubscription => $"subscription.{routing.ToServiceSubscriptionId}",
+        _ => "any"
+    };
     public async Task SendFireAndForgetAsync(BusRoutingDto routing, PooledBuffer data, CancellationToken ct)
     {
-        await TryConnectAsync(ct);
+        await WaitForConnectionAsync(ct);
 
         var sendrequest = new BusSendRequestDto(routing, data);
         var payload = CreateSendRequestData(sendrequest);
 
         var message = new ServiceBusMessage(payload) { Subject = routing.ServiceId.ToString() };
         message.ApplicationProperties[MessageTypeKey] = SendAndForgetRequestType;
+        message.ApplicationProperties[TargetKey] = Target(routing);
 
         var targetTopic = $"top.{routing.ServiceId}";
         await EnsureTopicExistsAsync(targetTopic, ct);
 
-        var sender = _client!.CreateSender(targetTopic);
+        var sender = ServiceSenders.GetOrAdd(targetTopic, topic => new Lazy<ServiceBusSender>(() => _client!.CreateSender(topic))).Value;
         await sender.SendMessageAsync(message, ct);
 
         ct.Register(async () =>
@@ -151,6 +154,7 @@ public abstract class AzureBaseBusConnection(
                 var cancelPayload = CreateSendRequestCancelledData(sendrequestcancelled);
                 var cancelMessage = new ServiceBusMessage(cancelPayload) { Subject = routing.ServiceId.ToString() };
                 cancelMessage.ApplicationProperties[MessageTypeKey] = SendAndForgetRequestCancelledType;
+                cancelMessage.ApplicationProperties[TargetKey] = Target(routing);
 
                 await sender.SendMessageAsync(cancelMessage, CancellationToken.None);
             }
@@ -168,23 +172,15 @@ public abstract class AzureBaseBusConnection(
         }
 
         var ct = timeoutCts.Token;
-        await TryConnectAsync(ct);
+        await WaitForConnectionAsync(ct);
 
         var correlationId = routing.RequestId.ToString();
-        var replyTopic = $"top.gapi.reply.{BusConnectionId}";
-        var replySub = $"sub.reply.{routing.RequestId}";
-
-        await _adminClient!.CreateTopicAsync(replyTopic, ct);
-        var subOptions = new CreateSubscriptionOptions(replyTopic, replySub) { AutoDeleteOnIdle = TimeSpan.FromMinutes(2), RequiresSession = true };
-        await _adminClient.CreateSubscriptionAsync(subOptions, ct);
+        var replyTopic = $"q.gapi.reply.{routing.RequestId}";
+        await EnsureQueueExistsAsync(replyTopic, ct);
 
         var ackCompletion = new TaskCompletionSource<BusSendRequestDoneDto>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var sessionProcessor = _client!.CreateSessionProcessor(replyTopic, replySub, new ServiceBusSessionProcessorOptions
-        {
-            SessionIds = { BusConnectionId.ToString() },
-            AutoCompleteMessages = false
-        });
+        var sessionProcessor = _client!.CreateProcessor(replyTopic, new ServiceBusProcessorOptions { AutoCompleteMessages = false });
 
         sessionProcessor.ProcessMessageAsync += async args =>
         {
@@ -214,8 +210,8 @@ public abstract class AzureBaseBusConnection(
         finally
         {
             await sessionProcessor.StopProcessingAsync(CancellationToken.None);
-            await _adminClient.DeleteSubscriptionAsync(replyTopic, replySub, CancellationToken.None);
-            await _adminClient.DeleteTopicAsync(replyTopic, CancellationToken.None);
+            await sessionProcessor.DisposeAsync();
+            await _adminClient!.DeleteQueueAsync(replyTopic, CancellationToken.None);
         }
     }
     public async IAsyncEnumerable<PooledBuffer> InvokeAsync(BusRoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose timeoutCts, [EnumeratorCancellation] CancellationToken ct)
@@ -226,17 +222,13 @@ public abstract class AzureBaseBusConnection(
         }
 
         //var ct = timeoutCts.Token;
-        await TryConnectAsync(ct);
+        await WaitForConnectionAsync(ct);
 
         var correlationId = routing.RequestId.ToString();
-        var replyTopic = $"top.gapi.reply.{BusConnectionId}";
-        var replySub = $"sub.reply.{routing.RequestId}";
-
-        await _adminClient!.CreateTopicAsync(replyTopic, ct);
-        var subOptions = new CreateSubscriptionOptions(replyTopic, replySub) { AutoDeleteOnIdle = TimeSpan.FromMinutes(5), RequiresSession = true };
-        await _adminClient.CreateSubscriptionAsync(subOptions, ct);
+        var replyTopic = $"q.gapi.reply.{routing.RequestId}";
+        await EnsureQueueExistsAsync(replyTopic, ct);
         var ackCompletion = new TaskCompletionSource<BusInvokeRequestAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var sessionProcessor = _client!.CreateSessionProcessor(replyTopic, replySub, new ServiceBusSessionProcessorOptions { SessionIds = { BusConnectionId.ToString() } });
+        var sessionProcessor = _client!.CreateProcessor(replyTopic, new ServiceBusProcessorOptions { AutoCompleteMessages = false });
         sessionProcessor.ProcessMessageAsync += async args =>
         {
             timeoutCts.CancelAfter(routing.Timeout);
@@ -250,6 +242,14 @@ public abstract class AzureBaseBusConnection(
                     await args.CompleteMessageAsync(args.Message);
                 }
                 catch (Exception ex) { ackCompletion.TrySetException(ex); }
+            }
+            else if (args.Message.CorrelationId == correlationId && args.Message.ApplicationProperties.TryGetValue(MessageTypeKey, out var doneType) && (string)doneType == InvokeRequestDoneType)
+            {
+                var offset = 0;
+                var done = BusInvokeRequestDoneDtoSpanSerializer.ReadBusInvokeRequestDoneDto(args.Message.Body.ToArray(), ref offset, Config.MaxPackageSize ?? 512 * 1024);
+                if (done.Exception != null) ackCompletion.TrySetException(new RemoteException(done.Exception));
+                else ackCompletion.TrySetCanceled(ct);
+                await args.CompleteMessageAsync(args.Message);
             }
         };
         sessionProcessor.ProcessErrorAsync += ProcessErrorAsync;
@@ -285,8 +285,8 @@ public abstract class AzureBaseBusConnection(
         finally
         {
             await sessionProcessor.StopProcessingAsync(CancellationToken.None);
-            await _adminClient.DeleteSubscriptionAsync(replyTopic, replySub, CancellationToken.None);
-            await _adminClient.DeleteTopicAsync(replyTopic, CancellationToken.None);
+            await sessionProcessor.DisposeAsync();
+            await _adminClient!.DeleteQueueAsync(replyTopic, CancellationToken.None);
         }
     }
 
@@ -297,11 +297,11 @@ public abstract class AzureBaseBusConnection(
         byte[] data = CreateStreamingRequestData(request);
         var message = new ServiceBusMessage(data)
         {
-            SessionId = routing.FromBusConnectionId.ToString(), // Stuur specifiek naar de vragende bus-instantie
-            ReplyTo = _streamingTopicName
+            ReplyTo = StreamingResponseQueue
         };
         message.ApplicationProperties[MessageTypeKey] = StreamingRequestType;
-        await _topicSender!.SendMessageAsync(message, ct);
+        await using var sender = _client!.CreateSender($"q.gapi.stream.request.{routing.FromBusConnectionId}");
+        await sender.SendMessageAsync(message, ct);
     }
     private async Task PublishAsync(BusRoutingDto routing, PooledBuffer data, bool isInvoke, CancellationToken ct, string? replyTo = null, string? correlationId = null)
     {
@@ -311,13 +311,13 @@ public abstract class AzureBaseBusConnection(
         {
             CorrelationId = correlationId,
             ReplyTo = replyTo,
-            SessionId = BusConnectionId.ToString(), // De verwerker stuurt via deze SessionId antwoord terug
             Subject = routing.ServiceId.ToString()
         };
         message.ApplicationProperties[MessageTypeKey] = isInvoke ? InvokeRequestType : SendRequestType;
+        message.ApplicationProperties[TargetKey] = Target(routing);
         var targetTopic = $"top.{routing.ServiceId}";
         await EnsureTopicExistsAsync(targetTopic, ct);
-        var sender = _client!.CreateSender(targetTopic);
+        var sender = ServiceSenders.GetOrAdd(targetTopic, topic => new Lazy<ServiceBusSender>(() => _client!.CreateSender(topic))).Value;
         await sender.SendMessageAsync(message, ct);
         ct.Register(async () =>
         {
@@ -326,104 +326,88 @@ public abstract class AzureBaseBusConnection(
                 byte[] cancelPayload = isInvoke ? CreateInvokeRequestCancelledData(new BusInvokeRequestCancelledDto(routing, "Canceled")) : CreateSendRequestCancelledData(new BusSendRequestCancelledDto(routing, "Canceled"));
                 var cancelMessage = new ServiceBusMessage(cancelPayload) { CorrelationId = correlationId, Subject = routing.ServiceId.ToString() };
                 cancelMessage.ApplicationProperties[MessageTypeKey] = isInvoke ? InvokeRequestCancelledType : SendRequestCancelledType;
+                cancelMessage.ApplicationProperties[TargetKey] = Target(routing);
                 await sender.SendMessageAsync(cancelMessage, CancellationToken.None);
             }
             catch (Exception ex) { Logger.LogError(ex, "Failed to send cancellation message"); }
         });
     }
 
-    // This is called AFTER the service has been registered for service routing
-    // (with the Send_SendRequest_ToServiceAsync / Send_InvokeRequest_ToServiceAsync calls)
-    protected async Task SendSubscribeAsync(object service, ServiceId serviceId, CancellationToken ct)
+    protected async Task SendSubscribeAsync(object service, ServiceId serviceId, ServiceSubscriptionId subscriptionId, CancellationToken ct)
     {
-        if (!Initialized) throw new InvalidOperationException("Bus connection is not initialized. Call TryConnectAsync first.");
+        await WaitForConnectionAsync(ct);
         await SubscriptionLock.WaitAsync(ct);
         try
         {
-            if (ServiceConsumers.TryGetValue(serviceId, out var existing)) { existing.SubscriptionCount++; return; }
-            var topicName = $"top.{serviceId}";
-            await EnsureTopicExistsAsync(topicName, ct);
-            var anySub = $"sub.{serviceId}.any";
-            var allSub = $"sub.{serviceId}.all.{BusConnectionId}";
-            var targetedSub = $"sub.{serviceId}.targeted.{BusConnectionId}";
-            // 1. Any Queue (Load balanced onder alle actieve instanties)
-            if (!await _adminClient!.SubscriptionExistsAsync(topicName, anySub, ct))
-                await _adminClient.CreateSubscriptionAsync(topicName, anySub, ct);
-            // 2. All Queue (Fanout via unieke tijdelijke subscription)
-            var allOptions = new CreateSubscriptionOptions(topicName, allSub) { AutoDeleteOnIdle = TimeSpan.FromMinutes(5) };
-            await _adminClient.CreateSubscriptionAsync(allOptions, ct);
-            // 3. Targeted Queue (Gerichte RPC)
-            var targetedOptions = new CreateSubscriptionOptions(topicName, targetedSub) { AutoDeleteOnIdle = TimeSpan.FromMinutes(5), RequiresSession = true };
-            await _adminClient.CreateSubscriptionAsync(targetedOptions, ct);
-            var registration = new ServiceConsumerProcessorRegistration { SubscriptionCount = 1 };
-            // We gebruiken SQL filters om de ToAll / ToBusConnectionId logica na te bootsen op Azure
-            registration.Processors.Add(await StartProcessorAsync(topicName, anySub, isSession: false, $"NOT EXISTS([sys].To) OR [sys].To = 'ToAny'", ct));
-            registration.Processors.Add(await StartProcessorAsync(topicName, allSub, isSession: false, $"[sys].To = 'ToAll'", ct));
-            registration.Processors.Add(await StartProcessorAsync(topicName, targetedSub, isSession: true, null, ct)); // SessionId filtert automatisch op verbinding
-            ServiceConsumers.TryAdd(serviceId, registration);
-        }
-        finally { SubscriptionLock.Release(); }
-    }
-    // This is called AFTER the service has been unregistered for service routing
-    // (with the Send_SendRequest_ToServiceAsync / Send_InvokeRequest_ToServiceAsync calls)
-    protected async Task SendUnsubscribeAsync(object service, ServiceId serviceId, CancellationToken ct)
-    {
-        await SubscriptionLock.WaitAsync(ct);
-        try
-        {
-            if (!ServiceConsumers.TryGetValue(serviceId, out var registration)) return;
-            if (--registration.SubscriptionCount > 0) return;
-            ServiceConsumers.TryRemove(serviceId, out _);
-            foreach (var proc in registration.Processors) await proc.CloseAsync(ct);
-            var topicName = $"top.{serviceId}";
-            await _adminClient!.DeleteSubscriptionAsync(topicName, $"sub.{serviceId}.all.{BusConnectionId}", ct);
-            await _adminClient.DeleteSubscriptionAsync(topicName, $"sub.{serviceId}.targeted.{BusConnectionId}", ct);
-        }
-        finally { SubscriptionLock.Release(); }
-    }
-
-    private async Task<IProcessorHandle> StartProcessorAsync(string topic, string subscription, bool isSession, string? sqlRule, CancellationToken ct)
-    {
-        if (sqlRule != null)
-        {
-            // Verwijder default regel en voeg specifieke gAPI routering toe
-            try
+            var topic = $"top.{serviceId}";
+            var connectionSub = $"conn.{BusConnectionId}";
+            await EnsureTopicExistsAsync(topic, ct);
+            if (!ServiceConsumers.TryGetValue(serviceId, out var registration))
             {
-                await _adminClient!.DeleteRuleAsync(topic, subscription, RuleProperties.DefaultRuleName, ct);
-                await _adminClient.CreateRuleAsync(topic, subscription, new CreateRuleOptions("gapi-routing", new SqlRuleFilter(sqlRule)), ct);
+                registration = new ServiceConsumerProcessorRegistration();
+                await EnsureSubscriptionAsync(topic, "any", "any", false, ct);
+                await EnsureSubscriptionAsync(topic, connectionSub, "all", true, ct);
+                await EnsureRuleAsync(topic, connectionSub, "connection", $"connection.{BusConnectionId}", ct);
+                registration.Processors.Add(await StartProcessorAsync(topic, "any", ct));
+                registration.Processors.Add(await StartProcessorAsync(topic, connectionSub, ct));
+                ServiceConsumers.TryAdd(serviceId, registration);
             }
-            catch { /* Regel bestaat al of is al aangepast */ }
+            if (registration.Subscriptions.Add(subscriptionId))
+                await EnsureRuleAsync(topic, connectionSub, $"s.{subscriptionId}", $"subscription.{subscriptionId}", ct);
         }
-        if (isSession)
+        finally { SubscriptionLock.Release(); }
+        if (service is IBusServiceSubscription subscription) await subscription.OnSubscribedAsync(serviceId, subscriptionId, ct);
+    }
+    protected async Task SendUnsubscribeAsync(object service, ServiceId serviceId, ServiceSubscriptionId subscriptionId, CancellationToken ct)
+    {
+        await SubscriptionLock.WaitAsync(ct);
+        try
         {
-            var p = _client!.CreateSessionProcessor(topic, subscription, new ServiceBusSessionProcessorOptions { AutoCompleteMessages = false });
-            p.ProcessMessageAsync += async args =>
+            if (!ServiceConsumers.TryGetValue(serviceId, out var registration) || !registration.Subscriptions.Remove(subscriptionId)) return;
+            var topic = $"top.{serviceId}";
+            var connectionSub = $"conn.{BusConnectionId}";
+            await _adminClient!.DeleteRuleAsync(topic, connectionSub, $"s.{subscriptionId}", ct);
+            if (registration.Subscriptions.Count == 0)
             {
-                await HandleIncomingMessageAsync(
-                args.Message,
-                message => args.CompleteMessageAsync(message, ct),
-                message => args.AbandonMessageAsync(message, null, ct),
-                args.CancellationToken);
-            };
-            p.ProcessErrorAsync += ProcessErrorAsync;
-            await p.StartProcessingAsync(ct);
-            return new SessionProcessorHandle(p);
+                ServiceConsumers.TryRemove(serviceId, out _);
+                foreach (var proc in registration.Processors) await proc.CloseAsync(ct);
+                await _adminClient.DeleteSubscriptionAsync(topic, connectionSub, ct);
+            }
         }
-        else
-        {
-            var p = _client!.CreateProcessor(topic, subscription, new ServiceBusProcessorOptions { AutoCompleteMessages = false });
-            p.ProcessMessageAsync += async args =>
-            {
-                await HandleIncomingMessageAsync(
-                args.Message,
-                message => args.CompleteMessageAsync(message, ct),
-                message => args.AbandonMessageAsync(message, null, ct),
-                args.CancellationToken);
-            };
-            p.ProcessErrorAsync += ProcessErrorAsync;
-            await p.StartProcessingAsync(ct);
-            return new StandardProcessorHandle(p);
-        }
+        finally { SubscriptionLock.Release(); }
+        if (service is IBusServiceSubscription subscription) await subscription.OnUnsubscribedAsync(serviceId, subscriptionId, ct);
+    }
+    private static CreateRuleOptions TargetRule(string name, string target) => new(name, new CorrelationRuleFilter { ApplicationProperties = { [TargetKey] = target } });
+    private async Task EnsureSubscriptionAsync(string topic, string subscription, string target, bool temporary, CancellationToken ct)
+    {
+        if (await _adminClient!.SubscriptionExistsAsync(topic, subscription, ct)) return;
+        var options = new CreateSubscriptionOptions(topic, subscription);
+        if (temporary) options.AutoDeleteOnIdle = TimeSpan.FromMinutes(5);
+        try { await _adminClient.CreateSubscriptionAsync(options, TargetRule("gapi", target), ct); }
+        catch (ServiceBusException ex) when (ex.Reason == ServiceBusFailureReason.MessagingEntityAlreadyExists) { }
+    }
+    private async Task EnsureRuleAsync(string topic, string subscription, string name, string target, CancellationToken ct)
+    {
+        if (!await _adminClient!.RuleExistsAsync(topic, subscription, name, ct))
+            await _adminClient.CreateRuleAsync(topic, subscription, TargetRule(name, target), ct);
+    }
+    private async Task<IProcessorHandle> StartProcessorAsync(string topic, string subscription, CancellationToken ct)
+    {
+        var p = _client!.CreateProcessor(topic, subscription, new ServiceBusProcessorOptions { AutoCompleteMessages = false });
+        p.ProcessMessageAsync += async args => await HandleIncomingMessageAsync(args.Message,
+            message => args.CompleteMessageAsync(message, args.CancellationToken),
+            message => args.AbandonMessageAsync(message, null, args.CancellationToken), args.CancellationToken);
+        p.ProcessErrorAsync += ProcessErrorAsync;
+        await p.StartProcessingAsync(ct);
+        return new StandardProcessorHandle(p);
+    }
+    private async Task<ServiceBusProcessor> StartQueueProcessorAsync(string queue, Func<ProcessMessageEventArgs, Task> handler, CancellationToken ct)
+    {
+        var p = _client!.CreateProcessor(queue, new ServiceBusProcessorOptions { AutoCompleteMessages = false });
+        p.ProcessMessageAsync += handler;
+        p.ProcessErrorAsync += ProcessErrorAsync;
+        await p.StartProcessingAsync(ct);
+        return p;
     }
     private async Task HandleIncomingMessageAsync(ServiceBusReceivedMessage message, Func<ServiceBusReceivedMessage, Task> completion, Func<ServiceBusReceivedMessage, Task> abandon, CancellationToken ct)
     {
@@ -444,7 +428,7 @@ public abstract class AzureBaseBusConnection(
                 case SendRequestType:
                     var offset3 = 0;
                     if (string.IsNullOrWhiteSpace(message.ReplyTo) || string.IsNullOrWhiteSpace(message.CorrelationId)) throw new InvalidOperationException("Send request is missing ReplyTo or CorrelationId.");
-                    await HandleSendRequestAsync(BusSendRequestDtoSpanSerializer.ReadBusSendRequestDto(body, ref offset3, Config.MaxPackageSize ?? 512 * 1024), message.ReplyTo, message.CorrelationId, message.SessionId, _lifetimeCts.Token);
+                    await HandleSendRequestAsync(BusSendRequestDtoSpanSerializer.ReadBusSendRequestDto(body, ref offset3, Config.MaxPackageSize ?? 512 * 1024), message.ReplyTo, message.CorrelationId, _lifetimeCts.Token);
                     break;
                 case SendRequestCancelledType:
                     var offset4 = 0;
@@ -453,7 +437,7 @@ public abstract class AzureBaseBusConnection(
                 case InvokeRequestType:
                     var offset5 = 0;
                     if (string.IsNullOrWhiteSpace(message.ReplyTo) || string.IsNullOrWhiteSpace(message.CorrelationId)) throw new InvalidOperationException("Invoke request is missing ReplyTo or CorrelationId.");
-                    await HandleInvokeRequestAsync(BusInvokeRequestDtoSpanSerializer.ReadBusInvokeRequestDto(body, ref offset5, Config.MaxPackageSize ?? 512 * 1024), message.ReplyTo, message.CorrelationId, message.SessionId, _lifetimeCts.Token);
+                    await HandleInvokeRequestAsync(BusInvokeRequestDtoSpanSerializer.ReadBusInvokeRequestDto(body, ref offset5, Config.MaxPackageSize ?? 512 * 1024), message.ReplyTo, message.CorrelationId, _lifetimeCts.Token);
                     break;
                 case InvokeRequestCancelledType:
                     var offset6 = 0;
@@ -464,7 +448,7 @@ public abstract class AzureBaseBusConnection(
         }
         catch { await abandon(message); }
     }
-    private async Task ProcessStreamingMessageAsync(ProcessSessionMessageEventArgs args)
+    private async Task ProcessStreamingMessageAsync(ProcessMessageEventArgs args)
     {
         try
         {
@@ -501,9 +485,9 @@ public abstract class AzureBaseBusConnection(
                             if (!string.IsNullOrWhiteSpace(args.Message.ReplyTo))
                             {
                                 var respData = CreateStreamingResponseData(response);
-                                var respMessage = new ServiceBusMessage(respData) { SessionId = args.Message.SessionId };
+                                var respMessage = new ServiceBusMessage(respData);
                                 respMessage.ApplicationProperties[MessageTypeKey] = StreamingResponseType;
-                                var sender = _client!.CreateSender(args.Message.ReplyTo);
+                                await using var sender = _client!.CreateSender(args.Message.ReplyTo);
                                 await sender.SendMessageAsync(respMessage, _lifetimeCts.Token);
 
                                 if (onDone != null)
@@ -544,7 +528,7 @@ public abstract class AzureBaseBusConnection(
         }
         catch { await args.AbandonMessageAsync(args.Message); }
     }
-    private async Task HandleSendRequestAsync(BusSendRequestDto request, string replyTo, string correlationId, string sessionId, CancellationToken ct)
+    private async Task HandleSendRequestAsync(BusSendRequestDto request, string replyTo, string correlationId, CancellationToken ct)
     {
         using var timeoutCts = new CancellationTokenSourceDispose(request.Routing.Timeout, ct);
         _activeRequests[request.Routing.RequestId] = timeoutCts;
@@ -555,7 +539,7 @@ public abstract class AzureBaseBusConnection(
             try
             {
                 var responseRouting = request.Routing with { FromBusConnectionId = BusConnectionId, To = BusToChoice.ToBusConnection, ToBusConnectionId = request.Routing.FromBusConnectionId };
-                await Send_SendRequest_ToServiceAsync(request, timeoutCts.Token);
+                await Send_SendRequest_ToServiceAsync(request, timeoutCts);
                 ack = new BusSendRequestDoneDto(responseRouting, false, null);
             }
             catch (Exception ex)
@@ -571,31 +555,37 @@ public abstract class AzureBaseBusConnection(
                     new ExceptionDto(ex));
             }
             var ackData = CreateSendRequestAckData(ack);
-            var message = new ServiceBusMessage(ackData) { CorrelationId = correlationId, SessionId = sessionId };
+            var message = new ServiceBusMessage(ackData) { CorrelationId = correlationId };
             message.ApplicationProperties[MessageTypeKey] = SendRequestAckType;
-            var sender = _client!.CreateSender(replyTo);
+            await using var sender = _client!.CreateSender(replyTo);
             await sender.SendMessageAsync(message, timeoutCts.Token);
         }
         finally { _activeRequests.TryRemove(request.Routing.RequestId, out _); }
     }
-    private async Task HandleInvokeRequestAsync(BusInvokeRequestDto request, string replyTo, string correlationId, string sessionId, CancellationToken ct)
+    private async Task HandleInvokeRequestAsync(BusInvokeRequestDto request, string replyTo, string correlationId, CancellationToken ct)
     {
-        using var timeoutCts = new CancellationTokenSourceDispose(request.Routing.Timeout, ct);
+        var timeoutCts = new CancellationTokenSourceDispose(request.Routing.Timeout, ct);
         _activeRequests[request.Routing.RequestId] = timeoutCts;
         timeoutCts.CancelAfter(request.Routing.Timeout);
+        timeoutCts.Token.Register(() => _ = Task.Run(async () =>
+        {
+            await UnRegisterAsyncEnumerableArgument(request.Routing, -1);
+            _activeRequests.TryRemove(request.Routing.RequestId, out _);
+            timeoutCts.Dispose();
+        }));
         try
         {
             BusInvokeRequestAckDto ack;
             try
             {
                 var responseRouting = request.Routing with { FromBusConnectionId = BusConnectionId, To = BusToChoice.ToBusConnection, ToBusConnectionId = request.Routing.FromBusConnectionId };
-                var enumerable = Send_InvokeRequest_ToServiceAsync(request, timeoutCts.Token);
+                var enumerable = Send_InvokeRequest_ToServiceAsync(request, timeoutCts, timeoutCts.Token);
                 RegisterAsyncEnumerableArgument<PooledBuffer>(request.Routing, -1, enumerable, static item => item, timeoutCts);
                 ack = new BusInvokeRequestAckDto(responseRouting, true, false, null);
                 var ackData = CreateInvokeRequestAckData(ack);
-                var message = new ServiceBusMessage(ackData) { CorrelationId = correlationId, SessionId = sessionId };
+                var message = new ServiceBusMessage(ackData) { CorrelationId = correlationId };
                 message.ApplicationProperties[MessageTypeKey] = InvokeRequestAckType;
-                var sender = _client!.CreateSender(replyTo);
+                await using var sender = _client!.CreateSender(replyTo);
                 await sender.SendMessageAsync(message, timeoutCts.Token);
             }
             catch (Exception ex)
@@ -610,21 +600,21 @@ public abstract class AzureBaseBusConnection(
                     false,
                     new ExceptionDto(ex));
                 var doneData = CreateInvokeRequestDoneData(done);
-                var message = new ServiceBusMessage(doneData) { CorrelationId = correlationId, SessionId = sessionId };
-                message.ApplicationProperties[MessageTypeKey] = InvokeRequestAckType;
-                var sender = _client!.CreateSender(replyTo);
+                var message = new ServiceBusMessage(doneData) { CorrelationId = correlationId };
+                message.ApplicationProperties[MessageTypeKey] = InvokeRequestDoneType;
+                await using var sender = _client!.CreateSender(replyTo);
                 await sender.SendMessageAsync(message, timeoutCts.Token);
+                await timeoutCts.CancelAsync();
             }
         }
         catch (OperationCanceledException) { }
-        finally { _activeRequests.TryRemove(request.Routing.RequestId, out _); }
     }
     private async Task HandleSendAndForgetRequest(BusSendRequestDto request, CancellationToken ct)
     {
         using var timeoutCts = new CancellationTokenSourceDispose(request.Routing.Timeout, ct);
         _activeRequests[request.Routing.RequestId] = timeoutCts;
         timeoutCts.CancelAfter(request.Routing.Timeout);
-        try { await Send_SendRequest_ToServiceAsync(request, timeoutCts.Token); }
+        try { await Send_FireAndForgetRequest_ToServiceAsync(request, timeoutCts.Token); }
         finally { _activeRequests.TryRemove(request.Routing.RequestId, out _); }
     }
     private async Task HandleSendAndForgetRequestCancelled(BusSendRequestCancelledDto request, CancellationToken token)
@@ -642,7 +632,15 @@ public abstract class AzureBaseBusConnection(
 
     private async Task EnsureTopicExistsAsync(string topicName, CancellationToken ct)
     {
-        if (!await _adminClient!.TopicExistsAsync(topicName, ct)) await _adminClient.CreateTopicAsync(topicName, ct);
+        if (await _adminClient!.TopicExistsAsync(topicName, ct)) return;
+        try { await _adminClient.CreateTopicAsync(topicName, ct); }
+        catch (ServiceBusException ex) when (ex.Reason == ServiceBusFailureReason.MessagingEntityAlreadyExists) { }
+    }
+    private async Task EnsureQueueExistsAsync(string queue, CancellationToken ct)
+    {
+        if (await _adminClient!.QueueExistsAsync(queue, ct)) return;
+        try { await _adminClient.CreateQueueAsync(new CreateQueueOptions(queue) { AutoDeleteOnIdle = TimeSpan.FromMinutes(5) }, ct); }
+        catch (ServiceBusException ex) when (ex.Reason == ServiceBusFailureReason.MessagingEntityAlreadyExists) { }
     }
     private Task ProcessErrorAsync(ProcessErrorEventArgs args)
     {
@@ -905,6 +903,7 @@ public abstract class AzureBaseBusConnection(
     public async ValueTask DisposeAsync()
     {
         _lifetimeCts.Cancel();
+        if (StartTask != null) await StartTask;
         await SubscriptionLock.WaitAsync();
         try
         {
@@ -914,8 +913,15 @@ public abstract class AzureBaseBusConnection(
         finally { SubscriptionLock.Release(); }
         foreach (var reg in StreamingRequestHandlers.Values) await reg.DisposeAsync();
         StreamingRequestHandlers.Clear(); StreamingResponseHandlers.Clear();
-        if (_streamingSessionProcessor != null) await _streamingSessionProcessor.DisposeAsync();
-        if (_topicSender != null) await _topicSender.DisposeAsync();
+        if (_streamingRequestProcessor != null) await _streamingRequestProcessor.DisposeAsync();
+        if (_streamingResponseProcessor != null) await _streamingResponseProcessor.DisposeAsync();
+        if (_adminClient != null && Initialized)
+        {
+            await _adminClient.DeleteQueueAsync(StreamingRequestQueue);
+            await _adminClient.DeleteQueueAsync(StreamingResponseQueue);
+        }
+        foreach (var sender in ServiceSenders.Values) if (sender.IsValueCreated) await sender.Value.DisposeAsync();
+        ServiceSenders.Clear();
         if (_client != null) await _client.DisposeAsync();
         _lifetimeCts.Dispose(); SubscriptionLock.Dispose(); System.GC.SuppressFinalize(this);
     }
@@ -924,13 +930,9 @@ public abstract class AzureBaseBusConnection(
     {
         public Task CloseAsync(CancellationToken ct) => p.CloseAsync(ct);
     }
-    private class SessionProcessorHandle(ServiceBusSessionProcessor p) : IProcessorHandle
-    {
-        public Task CloseAsync(CancellationToken ct) => p.CloseAsync(ct);
-    }
     private class ServiceConsumerProcessorRegistration
     {
-        public int SubscriptionCount { get; set; }
+        public HashSet<ServiceSubscriptionId> Subscriptions { get; } = [];
         public List<IProcessorHandle> Processors { get; } = [];
     }
 }

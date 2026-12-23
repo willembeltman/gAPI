@@ -53,7 +53,7 @@ var microService1 = builder.AddDotnetProject("microservice1", "../gAPI.Example.M
     .WithEnvironment("ConnectionStrings__ServiceBus", "Server=localhost;Port=30696")
     .WithEnvironment("QueueName", "Standard");
 
-var microService2 = builder.AddDotnetProject("microservice2", "../gAPI.Example.MicroService2/gAPI.Example.Microservice2.csproj")
+var microService2 = builder.AddDotnetProject("microservice2", "../gAPI.Example.MicroService2/gAPI.Example.MicroService2.csproj")
     .WithReference(backbus)
     .WaitFor(backbus)
     .WithEnvironment("ConnectionStrings__ServiceBus", "Server=localhost;Port=30696")
@@ -74,7 +74,7 @@ builder.Build().Run();
 //    .WithReference(rabbitMq)
 //    .WaitFor(rabbitMq)
 //    .WithEnvironment("QueueName", "Standard");
-//var microService2 = builder.AddDotnetProject("microservice2", "../gAPI.Example.MicroService2/gAPI.Example.Microservice2.csproj")
+//var microService2 = builder.AddDotnetProject("microservice2", "../gAPI.Example.MicroService2/gAPI.Example.MicroService2.csproj")
 //    .WithReference(rabbitMq)
 //    .WaitFor(rabbitMq)
 //    .WithEnvironment("QueueName", "Standard");
@@ -98,7 +98,7 @@ builder.Build().Run();
 //    .WaitFor(AzureServiceBus)
 //    .WithEnvironment("QueueName", "Standard");
 
-//var microService2 = builder.AddDotnetProject("microservice2", "../gAPI.Example.MicroService2/gAPI.Example.Microservice2.csproj")
+//var microService2 = builder.AddDotnetProject("microservice2", "../gAPI.Example.MicroService2/gAPI.Example.MicroService2.csproj")
 //    .WithReference(AzureServiceBus)
 //    .WaitFor(AzureServiceBus)
 //    .WithEnvironment("QueueName", "Standard");

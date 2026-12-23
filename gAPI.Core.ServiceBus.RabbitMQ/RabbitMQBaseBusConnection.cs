@@ -54,14 +54,50 @@ public abstract class RabbitMQBaseBusConnection(
     private IChannel? _channel;
     private IChannel? _publishChannel;
     private IChannel? _streamingConsumerChannel;
+    private IChannel? _streamingResponseConsumerChannel;
 
     private string? _streamingQueueName;
     private string? _streamingConsumerTag;
+    private string? _streamingResponseQueueName;
+    private string? _streamingResponseConsumerTag;
 
     public bool Initialized { get; private set; }
     public BusConnectionId BusConnectionId { get; private set; } = BusConnectionId.New();
 
-    public Task WaitForConnectionAsync(CancellationToken ct) => TryConnectAsync(ct);
+    private readonly object StartLock = new();
+    private Task? StartTask;
+
+    public void Start(CancellationToken ct)
+    {
+        lock (StartLock)
+            StartTask ??= StartConnectionAsync(ct);
+    }
+
+    private async Task StartConnectionAsync(CancellationToken ct)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetimeCts.Token);
+        try { await WaitForConnectionAsync(linked.Token); }
+        catch (OperationCanceledException) when (linked.IsCancellationRequested) { }
+    }
+
+    public async Task WaitForConnectionAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await TryConnectAsync(ct);
+                if (_connection?.IsOpen == true && Initialized)
+                    return;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                Logger.LogWarning(ex, "RabbitMQ connection unavailable; retrying.");
+            }
+            await Task.Delay(TimeSpan.FromSeconds(1), ct);
+        }
+        ct.ThrowIfCancellationRequested();
+    }
 
     public async Task TryConnectAsync(CancellationToken ct)
     {
@@ -74,6 +110,16 @@ public abstract class RabbitMQBaseBusConnection(
 
             var factory = new ConnectionFactory { Uri = new Uri(Config.ConnectionString) };
             _connection = await factory.CreateConnectionAsync(ct);
+            _connection.ConnectionShutdownAsync += async (_, _) =>
+            {
+                if (!_lifetimeCts.IsCancellationRequested)
+                    await OnDisconnectedAsync(_lifetimeCts.Token);
+            };
+            _connection.RecoverySucceededAsync += async (_, _) =>
+            {
+                if (!_lifetimeCts.IsCancellationRequested)
+                    await OnRestoreSubscriptionsAsync(_lifetimeCts.Token);
+            };
             _channel = await _connection.CreateChannelAsync(cancellationToken: ct);
             _publishChannel = await _connection.CreateChannelAsync(cancellationToken: ct);
 
@@ -82,6 +128,11 @@ public abstract class RabbitMQBaseBusConnection(
                 durable: false, exclusive: true, autoDelete: true, cancellationToken: ct);
 
             _streamingQueueName = result.QueueName;
+            var responseQueue = await _channel.QueueDeclareAsync(
+                queue: $"q.AutoBus.streaming.responses.{BusConnectionId}",
+                durable: false, exclusive: true, autoDelete: true, cancellationToken: ct);
+            _streamingResponseQueueName = responseQueue.QueueName;
+            await StartStreamingResponseConsumerAsync(ct);
             await StartStreamingConsumerAsync(ct);
             Initialized = true;
         }
@@ -93,7 +144,7 @@ public abstract class RabbitMQBaseBusConnection(
 
     public async Task SendFireAndForgetAsync(BusRoutingDto routing, PooledBuffer data, CancellationToken ct)
     {
-        await TryConnectAsync(ct);
+        await WaitForConnectionAsync(ct);
 
         var sendrequest = new BusSendRequestDto(routing, data);
         var payload = CreateSendRequestData(sendrequest);
@@ -116,6 +167,7 @@ public abstract class RabbitMQBaseBusConnection(
         {
             BusToChoice.ToAll => "",
             BusToChoice.ToBusConnection => $"connection.{routing.ToBusConnectionId}",
+            BusToChoice.ToServiceSubscription => $"subscription.{routing.ToServiceSubscriptionId}",
             _ => routing.ServiceId.ToString()
         };
         await PublishRawAsync(exchange, routingKey, payload, ct, null, properties);
@@ -150,7 +202,7 @@ public abstract class RabbitMQBaseBusConnection(
         }
 
         var ct = timeoutCts.Token;
-        await TryConnectAsync(ct);
+        await WaitForConnectionAsync(ct);
 
         var correlationId = routing.RequestId.ToString();
         var replyConsumerChannel = await _connection!.CreateChannelAsync(cancellationToken: ct);
@@ -204,7 +256,7 @@ public abstract class RabbitMQBaseBusConnection(
         }
 
         //var ct = timeoutCts.Token;
-        await TryConnectAsync(ct);
+        await WaitForConnectionAsync(ct);
 
         var correlationId = routing.RequestId.ToString();
         var replyConsumerChannel = await _connection!.CreateChannelAsync(cancellationToken: ct);
@@ -317,7 +369,7 @@ public abstract class RabbitMQBaseBusConnection(
             throw new InvalidOperationException("Bus connection is not initialized. Call TryConnectAsync first.");
 
         var request = new BusStreamingRequestDto(routing, argumentIndex, streamId, cancelled);
-        var properties = new BasicProperties { Type = StreamingRequestType, ReplyTo = _streamingQueueName };
+        var properties = new BasicProperties { Type = StreamingRequestType, ReplyTo = _streamingResponseQueueName };
         byte[] data = CreateStreamingRequestData(request);
 
         return PublishRawAsync("", $"q.AutoBus.streaming.{routing.FromBusConnectionId}", data, ct, properties: properties);
@@ -362,6 +414,7 @@ public abstract class RabbitMQBaseBusConnection(
         {
             BusToChoice.ToAll => "",
             BusToChoice.ToBusConnection => $"connection.{routing.ToBusConnectionId}",
+            BusToChoice.ToServiceSubscription => $"subscription.{routing.ToServiceSubscriptionId}",
             _ => routing.ServiceId.ToString()
         };
         await PublishRawAsync(exchange, routingKey, payload, ct, correlationId, properties);
@@ -418,62 +471,83 @@ public abstract class RabbitMQBaseBusConnection(
 
     // This is called AFTER the service has been registered for service routing
     // (with the Send_SendRequest_ToServiceAsync / Send_InvokeRequest_ToServiceAsync calls)
-    protected async Task SendSubscribeAsync(object service, ServiceId serviceId, CancellationToken ct)
+    protected async Task SendSubscribeAsync(object service, ServiceId serviceId, ServiceSubscriptionId subscriptionId, CancellationToken ct)
     {
-        if (!Initialized || _channel == null || _publishChannel == null || _connection == null)
-            throw new InvalidOperationException("Bus verbinding is niet geïnitialiseerd. Roep eerst TryConnectAsync aan.");
-
+        await WaitForConnectionAsync(ct);
         await SubscriptionLock.WaitAsync(ct);
         try
         {
-            if (ServiceConsumers.TryGetValue(serviceId, out var existing)) { existing.SubscriptionCount++; return; }
-            var registration = new ServiceConsumerRegistration { SubscriptionCount = 1 };
+            var channel = _channel ?? throw new InvalidOperationException("RabbitMQ channel is not initialized.");
             var directExchange = $"ex.{serviceId}.direct";
             var fanoutExchange = $"ex.{serviceId}.fanout";
             var anyQueue = $"q.{serviceId}.any";
             var allQueue = $"q.{serviceId}.all.{BusConnectionId}";
             var targetedQueue = $"q.{serviceId}.connection.{BusConnectionId}";
-            await _channel!.ExchangeDeclareAsync(directExchange, ExchangeType.Direct, durable: true, cancellationToken: ct);
-            await _channel.ExchangeDeclareAsync(fanoutExchange, ExchangeType.Fanout, durable: true, cancellationToken: ct);
-            await _channel.QueueDeclareAsync(anyQueue, durable: true, exclusive: false, autoDelete: false, cancellationToken: ct);
-            await _channel.QueueBindAsync(anyQueue, directExchange, serviceId.ToString(), cancellationToken: ct);
-            await _channel.QueueDeclareAsync(allQueue, durable: false, exclusive: true, autoDelete: true, cancellationToken: ct);
-            await _channel.QueueDeclareAsync(targetedQueue, durable: false, exclusive: true, autoDelete: true, cancellationToken: ct);
-            await _channel.QueueBindAsync(targetedQueue, directExchange, $"connection.{BusConnectionId}", cancellationToken: ct);
-            try
+            if (!ServiceConsumers.TryGetValue(serviceId, out var registration))
             {
-                registration.Consumers.Add(await StartConsumerAsync(anyQueue, ct));
-                registration.Consumers.Add(await StartConsumerAsync(allQueue, ct));
-                registration.Consumers.Add(await StartConsumerAsync(targetedQueue, ct));
-                ServiceConsumers.TryAdd(serviceId, registration);
+                registration = new ServiceConsumerRegistration();
+                await channel.ExchangeDeclareAsync(directExchange, ExchangeType.Direct, durable: true, cancellationToken: ct);
+                await channel.ExchangeDeclareAsync(fanoutExchange, ExchangeType.Fanout, durable: true, cancellationToken: ct);
+                await channel.QueueDeclareAsync(anyQueue, durable: true, exclusive: false, autoDelete: false, cancellationToken: ct);
+                await channel.QueueBindAsync(anyQueue, directExchange, serviceId.ToString(), cancellationToken: ct);
+                await channel.QueueDeclareAsync(allQueue, durable: false, exclusive: true, autoDelete: true, cancellationToken: ct);
+                await channel.QueueBindAsync(allQueue, fanoutExchange, "", cancellationToken: ct);
+                await channel.QueueDeclareAsync(targetedQueue, durable: false, exclusive: true, autoDelete: true, cancellationToken: ct);
+                await channel.QueueBindAsync(targetedQueue, directExchange, $"connection.{BusConnectionId}", cancellationToken: ct);
+                try
+                {
+                    await channel.QueueBindAsync(targetedQueue, directExchange, $"subscription.{subscriptionId}", cancellationToken: ct);
+                    registration.Consumers.Add(await StartConsumerAsync(anyQueue, ct));
+                    registration.Consumers.Add(await StartConsumerAsync(allQueue, ct));
+                    registration.Consumers.Add(await StartConsumerAsync(targetedQueue, ct));
+                    registration.Subscriptions.Add(subscriptionId);
+                    ServiceConsumers.TryAdd(serviceId, registration);
+                }
+                catch
+                {
+                    await StopConsumersAsync(registration, CancellationToken.None);
+                    throw;
+                }
             }
-            catch
+            else if (!registration.Subscriptions.Contains(subscriptionId))
             {
-                await StopConsumersAsync(registration, CancellationToken.None);
-                await _channel.QueueDeleteAsync(allQueue, cancellationToken: CancellationToken.None);
-                await _channel.QueueDeleteAsync(targetedQueue, cancellationToken: CancellationToken.None);
-                throw;
+                await channel.QueueBindAsync(targetedQueue, directExchange, $"subscription.{subscriptionId}", cancellationToken: ct);
+                registration.Subscriptions.Add(subscriptionId);
             }
+            // RabbitMQ automatic recovery restores queues, bindings and consumers.
+            // Replaying the same subscription ID only fires the lifecycle callback.
         }
         finally { SubscriptionLock.Release(); }
+
+        if (service is IBusServiceSubscription subscription)
+            await subscription.OnSubscribedAsync(serviceId, subscriptionId, ct);
     }
-    // This is called AFTER the service has been unregistered for service routing
-    // (with the Send_SendRequest_ToServiceAsync / Send_InvokeRequest_ToServiceAsync calls)
-    protected async Task SendUnsubscribeAsync(object service, ServiceId serviceId, CancellationToken ct)
+
+    protected async Task SendUnsubscribeAsync(object service, ServiceId serviceId, ServiceSubscriptionId subscriptionId, CancellationToken ct)
     {
         await SubscriptionLock.WaitAsync(ct);
         try
         {
-            if (!ServiceConsumers.TryGetValue(serviceId, out var registration)) return;
-            if (--registration.SubscriptionCount > 0) return;
-            ServiceConsumers.TryRemove(serviceId, out _);
-            await StopConsumersAsync(registration, ct);
-            if (_channel == null)
+            if (!ServiceConsumers.TryGetValue(serviceId, out var registration) || !registration.Subscriptions.Contains(subscriptionId))
                 return;
-            await _channel.QueueDeleteAsync($"q.{serviceId}.all.{BusConnectionId}", cancellationToken: ct);
-            await _channel.QueueDeleteAsync($"q.{serviceId}.connection.{BusConnectionId}", cancellationToken: ct);
+            if (_channel?.IsOpen == true)
+                await _channel.QueueUnbindAsync($"q.{serviceId}.connection.{BusConnectionId}", $"ex.{serviceId}.direct", $"subscription.{subscriptionId}", cancellationToken: ct);
+            registration.Subscriptions.Remove(subscriptionId);
+            if (registration.Subscriptions.Count == 0)
+            {
+                ServiceConsumers.TryRemove(serviceId, out _);
+                await StopConsumersAsync(registration, ct);
+                if (_channel?.IsOpen == true)
+                {
+                    await _channel.QueueDeleteAsync($"q.{serviceId}.all.{BusConnectionId}", cancellationToken: ct);
+                    await _channel.QueueDeleteAsync($"q.{serviceId}.connection.{BusConnectionId}", cancellationToken: ct);
+                }
+            }
         }
         finally { SubscriptionLock.Release(); }
+
+        if (service is IBusServiceSubscription subscription)
+            await subscription.OnUnsubscribedAsync(serviceId, subscriptionId, ct);
     }
 
     private async Task<ConsumerHandle> StartConsumerAsync(string queueName, CancellationToken ct)
@@ -562,7 +636,7 @@ public abstract class RabbitMQBaseBusConnection(
 
         try
         {
-            await Send_SendRequest_ToServiceAsync(request, timeoutCts.Token);
+            await Send_FireAndForgetRequest_ToServiceAsync(request, timeoutCts.Token);
         }
         finally
         {
@@ -589,7 +663,7 @@ public abstract class RabbitMQBaseBusConnection(
             try
             {
                 var responseRouting = request.Routing with { FromBusConnectionId = BusConnectionId, To = BusToChoice.ToBusConnection, ToBusConnectionId = request.Routing.FromBusConnectionId };
-                await Send_SendRequest_ToServiceAsync(request, timeoutCts.Token);
+                await Send_SendRequest_ToServiceAsync(request, timeoutCts);
                 ack = new BusSendRequestDoneDto(responseRouting, false, null);
             }
             catch (Exception ex)
@@ -640,7 +714,7 @@ public abstract class RabbitMQBaseBusConnection(
         try
         {
             var responseRouting = request.Routing with { FromBusConnectionId = BusConnectionId, To = BusToChoice.ToBusConnection, ToBusConnectionId = request.Routing.FromBusConnectionId };
-            var enumerable = Send_InvokeRequest_ToServiceAsync(request, timeoutCts.Token);
+            var enumerable = Send_InvokeRequest_ToServiceAsync(request, timeoutCts, timeoutCts.Token);
             RegisterAsyncEnumerableArgument<PooledBuffer>(request.Routing, -1, enumerable, static item => item, timeoutCts);
             ack = new BusInvokeRequestAckDto(responseRouting, true, false, null);
             var properties = new BasicProperties { Type = InvokeRequestAckType, CorrelationId = correlationId };
@@ -742,11 +816,6 @@ public abstract class RabbitMQBaseBusConnection(
                             }
 
                             break;
-                        case StreamingResponseType:
-                            var offset2 = 0;
-                            var streamingResp = BusStreamingResponseDtoSpanSerializer.ReadBusStreamingResponseDto(body, ref offset2, Config.MaxPackageSize ?? 512 * 1024);
-                            await ReceiveStreamingResponseAsync(streamingResp, _lifetimeCts.Token);
-                            break;
                         default:
                             throw new InvalidOperationException($"Unknown streaming message type: {ea.BasicProperties.Type ?? "(null)"}");
                     }
@@ -761,6 +830,35 @@ public abstract class RabbitMQBaseBusConnection(
             _streamingConsumerChannel = consumerChannel;
         }
         catch { await consumerChannel.CloseAsync(); throw; }
+    }
+
+    // A stream producer can await an input-stream response while handling an output-stream request.
+    // Separate consumers prevent that response from waiting behind the blocked request.
+    private async Task StartStreamingResponseConsumerAsync(CancellationToken ct)
+    {
+        var channel = await _connection!.CreateChannelAsync(cancellationToken: ct);
+        try
+        {
+            var consumer = new AsyncEventingBasicConsumer(channel);
+            consumer.ReceivedAsync += async (_, ea) =>
+            {
+                try
+                {
+                    var offset = 0;
+                    var response = BusStreamingResponseDtoSpanSerializer.ReadBusStreamingResponseDto(ea.Body.Span, ref offset, Config.MaxPackageSize ?? 512 * 1024);
+                    await ReceiveStreamingResponseAsync(response, _lifetimeCts.Token);
+                    await channel.BasicAckAsync(ea.DeliveryTag, multiple: false);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError(ex, "RabbitMQ streaming response failed");
+                    await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false);
+                }
+            };
+            _streamingResponseConsumerTag = await channel.BasicConsumeAsync(_streamingResponseQueueName!, autoAck: false, consumer: consumer, cancellationToken: ct);
+            _streamingResponseConsumerChannel = channel;
+        }
+        catch { await channel.CloseAsync(); throw; }
     }
 
     private Task ReceiveStreamingResponseAsync(BusStreamingResponseDto response, CancellationToken ct)
@@ -1045,12 +1143,16 @@ public abstract class RabbitMQBaseBusConnection(
         return data;
     }
 
-    protected abstract Task Send_SendRequest_ToServiceAsync(BusSendRequestDto sendRequest, CancellationToken ct);
-    protected abstract IAsyncEnumerable<PooledBuffer> Send_InvokeRequest_ToServiceAsync(BusInvokeRequestDto invokeRequest, CancellationToken ct);
+    public virtual Task OnDisconnectedAsync(CancellationToken ct) => Task.CompletedTask;
+    public virtual Task OnRestoreSubscriptionsAsync(CancellationToken ct) => Task.CompletedTask;
+    public abstract Task Send_FireAndForgetRequest_ToServiceAsync(BusSendRequestDto sendRequest, CancellationToken ct);
+    public abstract Task Send_SendRequest_ToServiceAsync(BusSendRequestDto sendRequest, CancellationTokenSourceDispose timeoutCts);
+    public abstract IAsyncEnumerable<PooledBuffer> Send_InvokeRequest_ToServiceAsync(BusInvokeRequestDto invokeRequest, CancellationTokenSourceDispose timeoutCts, CancellationToken ct);
 
     public async ValueTask DisposeAsync()
     {
         _lifetimeCts.Cancel();
+        if (StartTask != null) await StartTask;
         await SubscriptionLock.WaitAsync();
         try
         {
@@ -1064,6 +1166,11 @@ public abstract class RabbitMQBaseBusConnection(
         {
             if (_streamingConsumerTag != null) await _streamingConsumerChannel.BasicCancelAsync(_streamingConsumerTag, cancellationToken: CancellationToken.None);
             await _streamingConsumerChannel.CloseAsync();
+        }
+        if (_streamingResponseConsumerChannel != null)
+        {
+            if (_streamingResponseConsumerTag != null) await _streamingResponseConsumerChannel.BasicCancelAsync(_streamingResponseConsumerTag, cancellationToken: CancellationToken.None);
+            await _streamingResponseConsumerChannel.CloseAsync();
         }
         if (_publishChannel != null) await _publishChannel.CloseAsync();
         if (_channel != null) await _channel.CloseAsync();
@@ -1080,7 +1187,7 @@ public abstract class RabbitMQBaseBusConnection(
     }
     private sealed class ServiceConsumerRegistration
     {
-        public int SubscriptionCount { get; set; }
+        public HashSet<ServiceSubscriptionId> Subscriptions { get; } = [];
         public List<ConsumerHandle> Consumers { get; } = [];
     }
 }
