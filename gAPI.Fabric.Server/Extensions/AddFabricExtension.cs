@@ -25,7 +25,10 @@ public static class AddFabricExtension
             builder.Services.AddHostedService<DashboardConsoleOutput>();
         }
 
+        builder.Services.AddSingleton<PersistentBusStore>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<PersistentBusStore>());
         builder.Services.AddSingleton<FabricManager>();
+        builder.Services.AddHostedService<PersistentBusDeliveryService>();
         builder.Services.AddSingleton<IDashboardName>(sp => config);
         builder.Services.AddSingleton<IDashboardSnapshotGetter>(sp => sp.GetRequiredService<FabricManager>());
 

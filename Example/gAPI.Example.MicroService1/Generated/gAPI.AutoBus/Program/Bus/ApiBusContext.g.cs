@@ -12,12 +12,12 @@ public class ApiBusContext(
     IBusConnection busConnection)
     : IApiBusContext
 {
-    public IApiBus ToAll(TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient, bool throwIfNoReceiver = true)
+    public IApiBus ToAll(TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null, bool throwIfNoReceiver = true)
         => new ApiBusClient(loggerFactory, busConnection, timeOut, deliveryMode, BusToChoice.ToAll, null, null, throwIfNoReceiver);
-    public IApiBus ToAny(TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient)
+    public IApiBus ToAny(TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null)
         => new ApiBusClient(loggerFactory, busConnection, timeOut, deliveryMode, BusToChoice.ToAny);
-    public IApiBus ToBusConnection(BusConnectionId busConnectionId, TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient)
+    public IApiBus ToBusConnection(BusConnectionId busConnectionId, TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null)
         => new ApiBusClient(loggerFactory, busConnection, timeOut, deliveryMode, BusToChoice.ToBusConnection, busConnectionId);
-    public IApiBus ToServiceSubscription(ServiceSubscriptionId serviceSubscriptionId, TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient)
+    public IApiBus ToServiceSubscription(ServiceSubscriptionId serviceSubscriptionId, TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null)
         => new ApiBusClient(loggerFactory, busConnection, timeOut, deliveryMode, BusToChoice.ToServiceSubscription, null, serviceSubscriptionId);
 }

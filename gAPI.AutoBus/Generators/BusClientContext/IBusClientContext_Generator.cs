@@ -1,4 +1,4 @@
-﻿using gAPI.AutoBus.Generators.BusClient;
+using gAPI.AutoBus.Generators.BusClient;
 using gAPI.AutoBus.Models;
 
 namespace gAPI.AutoBus.Generators.BusClientContext;
@@ -40,10 +40,10 @@ namespace {Namespace};
 
 public interface {Name}
 {{
-    {Interface.Name} ToAll(TimeSpan? timeOut = null, {DeliveryMode} deliveryMode = DeliveryMode.Transient, bool throwIfNoReceiver = true);
-    {Interface.Name} ToAny(TimeSpan? timeOut = null, {DeliveryMode} deliveryMode = DeliveryMode.Transient);
-    {Interface.Name} ToBusConnection({BusConnectionId} busConnectionId, TimeSpan? timeOut = null, {DeliveryMode} deliveryMode = DeliveryMode.Transient);
-    {Interface.Name} ToServiceSubscription({ServiceSubscriptionId} busConnectionId, TimeSpan? timeOut = null, {DeliveryMode} deliveryMode = DeliveryMode.Transient);
+    {Interface.Name} ToAll(TimeSpan? timeOut = null, {DeliveryMode}? deliveryMode = null, bool throwIfNoReceiver = true);
+    {Interface.Name} ToAny(TimeSpan? timeOut = null, {DeliveryMode}? deliveryMode = null);
+    {Interface.Name} ToBusConnection({BusConnectionId} busConnectionId, TimeSpan? timeOut = null, {DeliveryMode}? deliveryMode = null);
+    {Interface.Name} ToServiceSubscription({ServiceSubscriptionId} busConnectionId, TimeSpan? timeOut = null, {DeliveryMode}? deliveryMode = null);
 }}";
     }
 }

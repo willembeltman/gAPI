@@ -29,6 +29,7 @@ public static class CreateFabricConfigExtention
         {
             Port = port,
             BusPort = busPort,
+            PersistentBusDatabasePath = m["PersistentBusDatabasePath"],
             ListenAddress = m["FabricListenAddress"] is { Length: > 0 } address
                 ? System.Net.IPAddress.Parse(address) : System.Net.IPAddress.Any,
             ApiWarningRequestsPerSecond = m.GetValue("Analytics:WarningRequestsPerSecond", 1000.0),

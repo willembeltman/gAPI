@@ -37,6 +37,25 @@ public class FabricManager : IDashboardSnapshotGetter
     public readonly ConcurrentDictionary<RequestId, BusInvokeRequestState> OpenBusInvokeRequests = [];
 
     private readonly ILogger<FabricManager> Logger;
+    private readonly PersistentBusStore? PersistentBusStore;
+    private readonly ConcurrentDictionary<RequestId, PersistentDelivery> PersistentDeliveries = new();
+    private sealed record PersistentDelivery(FabricBusConnectionId Target, BusRoutingDto Routing, TaskCompletionSource<BusSendRequestDoneDto> Completion);
+
+    public async Task<bool> DeliverPersistentAsync(BusSendRequestDto request, CancellationToken ct)
+    {
+        var (targets, actor) = ResolveBusTargets(request.Routing, 0);
+        if (targets.Length == 0) return false;
+        var target = targets[0];
+        var pending = new PersistentDelivery(target.FabricBusConnectionId, request.Routing, new(TaskCreationOptions.RunContinuationsAsynchronously));
+        if (!PersistentDeliveries.TryAdd(request.Routing.RequestId, pending)) return false;
+        try
+        {
+            await target.Send_BusSendRequest_ToApiAsync(request, actor);
+            var done = await pending.Completion.Task.WaitAsync(request.Routing.Timeout, ct);
+            return !done.Cancelled && done.Exception == null;
+        }
+        finally { PersistentDeliveries.TryRemove(new KeyValuePair<RequestId, PersistentDelivery>(request.Routing.RequestId, pending)); }
+    }
     private int _roundRobinIndex = 0;
     private readonly ConcurrentQueue<FabricTrafficAlert> TrafficAlerts = new();
     private long TrafficAlertSequence;
@@ -46,8 +65,10 @@ public class FabricManager : IDashboardSnapshotGetter
 
     public FabricManager(
         ILoggerFactory loggerFactory,
-        FabricConfig config)
+        FabricConfig config,
+        PersistentBusStore? persistentBusStore = null)
     {
+        PersistentBusStore = persistentBusStore;
         FabricManagerId = FabricManagerId.New();
 
         LoggerFactory = loggerFactory;
@@ -99,6 +120,11 @@ public class FabricManager : IDashboardSnapshotGetter
 
         AllBusConnections.RemoveConnection(connectionId);
         Services.RemoveBusConnection(host);
+        foreach (var delivery in PersistentDeliveries.Values)
+        {
+            if (delivery.Target == connectionId)
+                delivery.Completion.TrySetException(new IOException("Persistent receiver disconnected before acknowledging delivery."));
+        }
 
         foreach (var item in OpenBusSendRequests)
         {
@@ -707,6 +733,21 @@ public class FabricManager : IDashboardSnapshotGetter
 
     public async Task Receive_BusSendRequest_FromApiAsync(FabricBusHost caller, BusSendRequestDto request, long receiveSize, CancellationToken ct)
     {
+        if (request.Routing.deliveryMode == DeliveryMode.Persistent)
+        {
+            var service = Services[request.Routing.ServiceId];
+            service.EnqueueReceive(receiveSize);
+            ExceptionDto? failure = null;
+            try
+            {
+                if (request.Routing.To != BusToChoice.ToAny)
+                    throw new InvalidOperationException("Persistent delivery requires ToAny.");
+                await (PersistentBusStore ?? throw new InvalidOperationException("Persistent bus is not configured.")).EnqueueAsync(request, ct);
+            }
+            catch (Exception ex) { failure = new ExceptionDto(ex); }
+            await caller.Send_BusSendRequestDone_ToApiAsync(new(request.Routing, false, failure), service);
+            return;
+        }
         //_ = Task.Run(async () =>
         {
             (var fabricHosts, var actor) = ResolveBusTargets(request.Routing, receiveSize);
@@ -770,6 +811,13 @@ public class FabricManager : IDashboardSnapshotGetter
     }
     public async Task Receive_BusSendRequestDone_FromApiAsync(FabricBusHost caller, BusSendRequestDoneDto message, long receiveSize, CancellationToken ct)
     {
+        if (message.Routing.deliveryMode == DeliveryMode.Persistent)
+        {
+            if (PersistentDeliveries.TryGetValue(message.Routing.RequestId, out var delivery)
+                && delivery.Target == caller.FabricBusConnectionId && delivery.Routing == message.Routing)
+                delivery.Completion.TrySetResult(message);
+            return;
+        }
         //_ = Task.Run(async () =>
         {
             if (Logger.IsEnabled(LogLevel.Trace))

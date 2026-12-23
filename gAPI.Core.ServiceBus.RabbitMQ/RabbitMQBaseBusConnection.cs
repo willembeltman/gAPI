@@ -1,4 +1,4 @@
-﻿using gAPI.Core.Dtos;
+using gAPI.Core.Dtos;
 using gAPI.Core.Enums;
 using gAPI.Core.Helpers;
 using gAPI.Core.Ids;
@@ -27,6 +27,7 @@ public abstract class RabbitMQBaseBusConnection(
     private const string SendAndForgetRequestType = "send-and-forget-request";
     private const string SendAndForgetRequestCancelledType = "send-and-forget-cancelled-request";
     private const string SendRequestType = "send-request";
+    private const string PersistentSendRequestType = "persistent-send-request";
     private const string SendRequestCancelledType = "send-request-cancelled";
     private const string SendRequestAckType = "send-ack";
     private const string InvokeRequestType = "invoke-request";
@@ -53,6 +54,7 @@ public abstract class RabbitMQBaseBusConnection(
     private IConnection? _connection;
     private IChannel? _channel;
     private IChannel? _publishChannel;
+    private IChannel? _persistentPublishChannel;
     private IChannel? _streamingConsumerChannel;
     private IChannel? _streamingResponseConsumerChannel;
 
@@ -144,6 +146,7 @@ public abstract class RabbitMQBaseBusConnection(
 
     public async Task SendFireAndForgetAsync(BusRoutingDto routing, PooledBuffer data, CancellationToken ct)
     {
+        if (routing.deliveryMode == DeliveryMode.Persistent) throw new InvalidOperationException("Persistent delivery requires Task.");
         await WaitForConnectionAsync(ct);
 
         var sendrequest = new BusSendRequestDto(routing, data);
@@ -194,8 +197,32 @@ public abstract class RabbitMQBaseBusConnection(
         //    }
         //});
     }
+    private async Task PublishPersistentAsync(BusRoutingDto routing, PooledBuffer data, CancellationToken ct)
+    {
+        if (routing.To != BusToChoice.ToAny)
+            throw new InvalidOperationException("Persistent delivery requires ToAny.");
+        await WaitForConnectionAsync(ct);
+        var payload = CreateSendRequestData(new BusSendRequestDto(routing, data));
+        await PublishLock.WaitAsync(ct);
+        try
+        {
+            if (_persistentPublishChannel?.IsOpen != true)
+                _persistentPublishChannel = await _connection!.CreateChannelAsync(new CreateChannelOptions(true, true), ct);
+            var queue = $"q.{routing.ServiceId}.any";
+            await _persistentPublishChannel.QueueDeclareAsync(queue, durable: true, exclusive: false, autoDelete: false, cancellationToken: ct);
+            var properties = new BasicProperties { Type = PersistentSendRequestType, DeliveryMode = DeliveryModes.Persistent, MessageId = routing.RequestId.Value };
+            await _persistentPublishChannel.BasicPublishAsync("", queue, true, properties, payload, ct);
+        }
+        finally { PublishLock.Release(); }
+    }
+
     public async Task SendAsync(BusRoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose timeoutCts)
     {
+        if (routing.deliveryMode == DeliveryMode.Persistent)
+        {
+            await PublishPersistentAsync(routing, data, timeoutCts.Token);
+            return;
+        }
         if (routing.To == BusToChoice.ToAll)
         {
             throw new NotSupportedException("Streaming or synchronous RPC calls via ToAll are not supported on the Service Bus. Use ToAny instead.");
@@ -250,6 +277,7 @@ public abstract class RabbitMQBaseBusConnection(
     }
     public async IAsyncEnumerable<PooledBuffer> InvokeAsync(BusRoutingDto routing, PooledBuffer data, CancellationTokenSourceDispose timeoutCts, [EnumeratorCancellation] CancellationToken ct)
     {
+        if (routing.deliveryMode == DeliveryMode.Persistent) throw new InvalidOperationException("Persistent delivery cannot stream or return a value.");
         if (routing.To == BusToChoice.ToAll)
         {
             throw new NotSupportedException("Streaming or synchronous RPC calls via ToAll are not supported on the Service Bus. Use ToAny instead.");
@@ -573,6 +601,15 @@ public abstract class RabbitMQBaseBusConnection(
                             var offset2 = 0;
                             var sendRequestCancelled2 = BusSendRequestCancelledDtoSpanSerializer.ReadBusSendRequestCancelledDto(body, ref offset2, Config.MaxPackageSize ?? 512 * 1024);
                             await HandleSendAndForgetRequestCancelled(sendRequestCancelled2, _lifetimeCts.Token);
+                            break;
+                        case PersistentSendRequestType:
+                            var persistentOffset = 0;
+                            using (var persistentRequest = BusSendRequestDtoSpanSerializer.ReadBusSendRequestDto(body, ref persistentOffset, Config.MaxPackageSize ?? 512 * 1024))
+                            using (var persistentTimeout = new CancellationTokenSourceDispose(persistentRequest.Routing.Timeout, _lifetimeCts.Token))
+                            {
+                                await Send_SendRequest_ToServiceAsync(persistentRequest, persistentTimeout);
+                                persistentTimeout.Token.ThrowIfCancellationRequested();
+                            }
                             break;
                         case SendRequestType:
                             var offset3 = 0;
@@ -1172,6 +1209,7 @@ public abstract class RabbitMQBaseBusConnection(
             if (_streamingResponseConsumerTag != null) await _streamingResponseConsumerChannel.BasicCancelAsync(_streamingResponseConsumerTag, cancellationToken: CancellationToken.None);
             await _streamingResponseConsumerChannel.CloseAsync();
         }
+        if (_persistentPublishChannel != null) await _persistentPublishChannel.CloseAsync();
         if (_publishChannel != null) await _publishChannel.CloseAsync();
         if (_channel != null) await _channel.CloseAsync();
         if (_connection != null) await _connection.CloseAsync();

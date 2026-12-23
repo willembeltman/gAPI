@@ -23,7 +23,7 @@ public class WssBusClient(
     ILoggerFactory ___loggerFactory,
     IBusConnection ___busConnection,
     TimeSpan? ___timeOut, 
-    DeliveryMode ___deliveryMode,
+    DeliveryMode? ___deliveryMode,
     BusToChoice ___to,
     BusConnectionId? ___busConnectionId = null,
     ServiceSubscriptionId? ___serviceSubscriptionId = null,
@@ -38,7 +38,13 @@ public class WssBusClient(
     int ___binaryPackageSize => ___busConnection.Config.BinaryItemPackageSize;
     int ___maxBinaryItemBytes => ___busConnection.Config.MaxBinaryItemBytes;
 
-    public async void SendAndForget(string message, CancellationToken ct)
+    public void SendAndForget(string message, CancellationToken ct)
+    {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
+        ___Void_SendAndForget(message, ct);
+    }
+    private async void ___Void_SendAndForget(string message, CancellationToken ct)
     {
         try
         {
@@ -54,7 +60,7 @@ public class WssBusClient(
                 ___ServiceId,
                 new("SendAndForget"),
                 ___timeOut.Value,
-                ___deliveryMode,
+                (___deliveryMode ?? DeliveryMode.Transient),
                 ___to,
                 ___busConnectionId,
                 ___serviceSubscriptionId,
@@ -119,6 +125,8 @@ public class WssBusClient(
 
     public async Task Send(string message, CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent && ___to != global::gAPI.Core.Enums.BusToChoice.ToAny)
+            throw new InvalidOperationException("Persistent delivery requires ToAny.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -132,7 +140,7 @@ public class WssBusClient(
             ___ServiceId,
             new("Send"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -182,6 +190,8 @@ public class WssBusClient(
 
     public async Task SendWithList(IAsyncEnumerable<string> test, CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -195,7 +205,7 @@ public class WssBusClient(
             ___ServiceId,
             new("SendWithList"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -249,6 +259,8 @@ public class WssBusClient(
 
     public async Task<string> InvokeTask(string name, CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -262,7 +274,7 @@ public class WssBusClient(
             ___ServiceId,
             new("InvokeTask"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -329,6 +341,8 @@ public class WssBusClient(
 
     public async Task<string> InvokeTaskWithList(IAsyncEnumerable<string> list, CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -342,7 +356,7 @@ public class WssBusClient(
             ___ServiceId,
             new("InvokeTaskWithList"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -413,6 +427,8 @@ public class WssBusClient(
 
     public async IAsyncEnumerable<string> InvokeList(string name, [EnumeratorCancellation] CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -426,7 +442,7 @@ public class WssBusClient(
             ___ServiceId,
             new("InvokeList"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -491,6 +507,8 @@ public class WssBusClient(
 
     public async IAsyncEnumerable<string> InvokeListWithList(IAsyncEnumerable<string> list, [EnumeratorCancellation] CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -504,7 +522,7 @@ public class WssBusClient(
             ___ServiceId,
             new("InvokeListWithList"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -578,6 +596,8 @@ public class WssBusClient(
 
     public async Task StartServiceTests(SessionId sessionId, CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent && ___to != global::gAPI.Core.Enums.BusToChoice.ToAny)
+            throw new InvalidOperationException("Persistent delivery requires ToAny.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -591,7 +611,7 @@ public class WssBusClient(
             ___ServiceId,
             new("StartServiceTests"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -639,7 +659,13 @@ public class WssBusClient(
         }
     }
 
-    public async void Pong(string v)
+    public void Pong(string v)
+    {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
+        ___Void_Pong(v);
+    }
+    private async void ___Void_Pong(string v)
     {
         try
         {
@@ -655,7 +681,7 @@ public class WssBusClient(
                 ___ServiceId,
                 new("Pong"),
                 ___timeOut.Value,
-                ___deliveryMode,
+                (___deliveryMode ?? DeliveryMode.Transient),
                 ___to,
                 ___busConnectionId,
                 ___serviceSubscriptionId,
@@ -720,6 +746,8 @@ public class WssBusClient(
 
     public async Task DoPing()
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent && ___to != global::gAPI.Core.Enums.BusToChoice.ToAny)
+            throw new InvalidOperationException("Persistent delivery requires ToAny.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value);
         var ___ct = ___timeoutCts.Token;
@@ -733,7 +761,7 @@ public class WssBusClient(
             ___ServiceId,
             new("DoPing"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -769,6 +797,8 @@ public class WssBusClient(
 
     private async IAsyncEnumerable<global::System.ReadOnlyMemory<byte>> ___ReadOpenBinaryStreamStream(bool holdOpen, [EnumeratorCancellation] CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -782,7 +812,7 @@ public class WssBusClient(
             ___ServiceId,
             new("OpenBinaryStream"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -850,6 +880,8 @@ public class WssBusClient(
 
     private async IAsyncEnumerable<global::System.ReadOnlyMemory<byte>> ___ReadEchoBinaryStreamStream(Stream input, [EnumeratorCancellation] CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -863,7 +895,7 @@ public class WssBusClient(
             ___ServiceId,
             new("EchoBinaryStream"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -911,6 +943,8 @@ public class WssBusClient(
 
     public async Task<byte[]> EchoBinaryItem(string label, byte[] input, CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -925,7 +959,7 @@ public class WssBusClient(
             ___ServiceId,
             new("EchoBinaryItem$binary-v1"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -982,6 +1016,8 @@ public class WssBusClient(
 
     public async Task<byte[]> EchoFormFile(string label, IFormFile file, CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -997,7 +1033,7 @@ public class WssBusClient(
             ___ServiceId,
             new("EchoFormFile$formfile-v1"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -1054,6 +1090,8 @@ public class WssBusClient(
 
     public async Task<long> FormFileLength(IFormFile? file, CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -1069,7 +1107,7 @@ public class WssBusClient(
             ___ServiceId,
             new("FormFileLength$formfile-v1"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -1120,6 +1158,8 @@ public class WssBusClient(
 
     public async Task CheckFormFile(IFormFile file, CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -1135,7 +1175,7 @@ public class WssBusClient(
             ___ServiceId,
             new("CheckFormFile$formfile-v1"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -1169,6 +1209,8 @@ public class WssBusClient(
 
     public async IAsyncEnumerable<long> FormFileLengths(IFormFile? file, [EnumeratorCancellation] CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -1184,7 +1226,7 @@ public class WssBusClient(
             ___ServiceId,
             new("FormFileLengths$formfile-v1"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -1238,6 +1280,8 @@ public class WssBusClient(
 
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> EchoBinaryItems(IAsyncEnumerable<ReadOnlyMemory<byte>> input, [EnumeratorCancellation] CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -1251,7 +1295,7 @@ public class WssBusClient(
             ___ServiceId,
             new("EchoBinaryItems$binary-v1"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,
@@ -1288,6 +1332,8 @@ public class WssBusClient(
 
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> VideoFeedTest([EnumeratorCancellation] CancellationToken ct)
     {
+        if ((___deliveryMode ?? DeliveryMode.Transient) == DeliveryMode.Persistent)
+            throw new InvalidOperationException("Persistent delivery requires a Task without streaming or out-of-band arguments.");
         ___timeOut ??= TimeSpan.FromSeconds(100);
         using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
         var ___ct = ___timeoutCts.Token;
@@ -1301,7 +1347,7 @@ public class WssBusClient(
             ___ServiceId,
             new("VideoFeedTest$binary-v1"),
             ___timeOut.Value,
-            ___deliveryMode,
+            (___deliveryMode ?? DeliveryMode.Transient),
             ___to,
             ___busConnectionId,
             ___serviceSubscriptionId,

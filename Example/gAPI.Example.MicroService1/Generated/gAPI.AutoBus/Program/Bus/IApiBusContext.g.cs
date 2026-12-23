@@ -8,8 +8,8 @@ namespace gAPI.Generated;
 
 public interface IApiBusContext
 {
-    IApiBus ToAll(TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient, bool throwIfNoReceiver = true);
-    IApiBus ToAny(TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient);
-    IApiBus ToBusConnection(BusConnectionId busConnectionId, TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient);
-    IApiBus ToServiceSubscription(ServiceSubscriptionId busConnectionId, TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient);
+    IApiBus ToAll(TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null, bool throwIfNoReceiver = true);
+    IApiBus ToAny(TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null);
+    IApiBus ToBusConnection(BusConnectionId busConnectionId, TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null);
+    IApiBus ToServiceSubscription(ServiceSubscriptionId busConnectionId, TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null);
 }

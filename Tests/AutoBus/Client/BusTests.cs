@@ -27,8 +27,65 @@ public static class BusTests
         await Check("form file and metadata", async () => { using var upload = new MemoryStream(bytes); var file = CreateFile(upload); Bytes(bytes, await bus.EchoFormFile("bus", file, ct)); Equal(bytes.LongLength, await bus.FormFileLength(file, ct)); await bus.CheckFormFile(file, ct); var lengths = await Collect(bus.FormFileLengths(file, ct), ct); Equal(bytes.LongLength, lengths.Single()); Equal(-1L, await bus.FormFileLength(null, ct)); Equal(-1L, (await Collect(bus.FormFileLengths(null, ct), ct)).Single()); });
         await Check("cancel video stream", async () => { using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct); await using var reader = bus.VideoFeedTest(cancel.Token).GetAsyncEnumerator(cancel.Token); if (!await reader.MoveNextAsync()) throw new Exception("No frame"); Equal(256, reader.Current.Length); await cancel.CancelAsync(); });
         await Check("connection usable after cancellation", async () => Equal("after", await bus.InvokeTask("after", ct)));
+        await RunPersistentAsync(context, "normal", ct);
         Console.WriteLine("ALL AUTOBUS TESTS PASSED");
     }
+    public static async Task RunPersistentAsync(IBusContext context, string mode, CancellationToken ct)
+    {
+        var bus = context.TestPersistentBus.ToAny(TimeSpan.FromSeconds(20));
+        var metadata = context.TestPersistentMetadata.ToAny(TimeSpan.FromSeconds(20));
+        if (mode == "enqueue")
+        {
+            await bus.Deliver("retry", ct);
+            Console.WriteLine("PERSISTENT ACCEPTED OFFLINE");
+            return;
+        }
+
+        if (mode == "verify")
+        {
+            await WaitForDeliveryAsync(metadata, "retry", ct);
+            if (await metadata.GetAttempts(ct) < 2) throw new Exception("Failed message was not retried.");
+            Console.WriteLine("PERSISTENT REDELIVERY PASSED");
+            return;
+        }
+
+        await Check("persistent admission before execution", async () =>
+        {
+            var value = "persistent-" + Guid.NewGuid().ToString("N");
+            await bus.Deliver(value, ct);
+            if (await metadata.GetDelivered(ct) == value) throw new Exception("Persistent call waited for the handler.");
+            await WaitForDeliveryAsync(metadata, value, ct);
+        });
+        await Check("explicit transient override", async () =>
+        {
+            var value = "transient-" + Guid.NewGuid().ToString("N");
+            await context.TestPersistentBus.ToAny(deliveryMode: gAPI.Core.Enums.DeliveryMode.Transient).Deliver(value, ct);
+            Equal(value, await metadata.GetDelivered(ct));
+        });
+        await Check("persistent route and method validation", async () =>
+        {
+            await Reject(() => context.TestPersistentBus.ToAll().Deliver("invalid", ct));
+            await Reject(() => context.TestPersistentMetadata.ToAny(deliveryMode: gAPI.Core.Enums.DeliveryMode.Persistent).GetDelivered(ct));
+            await Reject(() => context.WssBus.ToAny(deliveryMode: gAPI.Core.Enums.DeliveryMode.Persistent).SendWithList(Items(), ct));
+            await Reject(() => { context.WssBus.ToAny(deliveryMode: gAPI.Core.Enums.DeliveryMode.Persistent).Pong("invalid"); return Task.CompletedTask; });
+        });
+    }
+
+    private static async Task WaitForDeliveryAsync(ITestPersistentMetadata bus, string value, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(35));
+        while (await bus.GetDelivered(limit.Token) != value)
+            await Task.Delay(200, limit.Token);
+    }
+
+    private static async Task Reject(Func<Task> action)
+    {
+        try { await action(); }
+        catch (InvalidOperationException) { return; }
+        throw new Exception("Invalid persistent call was not rejected.");
+    }
+
     private static async Task Check(string name, Func<Task> test) { await test(); Console.WriteLine("PASS: " + name); }
     private static void Equal<T>(T expected, T actual) { if (!EqualityComparer<T>.Default.Equals(expected, actual)) throw new Exception($"Expected {expected}, received {actual}"); }
     private static void Bytes(byte[] expected, byte[] actual) { if (!expected.AsSpan().SequenceEqual(actual)) throw new Exception("Binary content mismatch"); }

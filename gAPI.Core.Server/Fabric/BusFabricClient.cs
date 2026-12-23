@@ -1091,6 +1091,7 @@ public sealed partial class BusFabricClient
 
     public async Task SendFireAndForgetAsync(IBaseBusConnection baseBusConnection, BusSendRequestDto request, CancellationToken ct)
     {
+        if (request.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent) throw new InvalidOperationException("Persistent delivery requires Task.");
         if (LifeCycleCt == null)
             throw new Exception("BusFabric not initilazed");
 
@@ -1098,6 +1099,7 @@ public sealed partial class BusFabricClient
     }
     public async Task SendAsync(IBaseBusConnection baseBusConnection, BusSendRequestDto request, CancellationTokenSourceDispose timeoutCts)
     {
+        if (request.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent && request.Routing.To != global::gAPI.Core.Enums.BusToChoice.ToAny) throw new InvalidOperationException("Persistent delivery requires ToAny.");
         var ct = timeoutCts.Token;
 
         var completion = new TaskCompletionSource<BusSendRequestDoneDto>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1116,8 +1118,9 @@ public sealed partial class BusFabricClient
         await Sender.Send_BusSendRequest_ToFabricAsync(request, ct);
         timeoutCts.CancelAfter(request.Routing.Timeout);
 
-        RegisterRemoteCancellation(timeoutCts, connectionToken, request.Routing, token =>
-            Sender.Send_BusSendCancelled_ToFabricAsync(new(request.Routing, "Task is cancelled"), token));
+        if (request.Routing.deliveryMode != global::gAPI.Core.Enums.DeliveryMode.Persistent)
+            RegisterRemoteCancellation(timeoutCts, connectionToken, request.Routing, token =>
+                Sender.Send_BusSendCancelled_ToFabricAsync(new(request.Routing, "Task is cancelled"), token));
 
         var message = await completion.Task.WaitAsync(timeoutCts.Token);
 
@@ -1126,6 +1129,7 @@ public sealed partial class BusFabricClient
     }
     public async IAsyncEnumerable<PooledBuffer> InvokeAsync(IBaseBusConnection baseBusConnection, BusInvokeRequestDto request, CancellationTokenSourceDispose timeoutCts, [EnumeratorCancellation] CancellationToken ct)
     {
+        if (request.Routing.deliveryMode == global::gAPI.Core.Enums.DeliveryMode.Persistent) throw new InvalidOperationException("Persistent delivery cannot stream or return a value.");
         var completion = new TaskCompletionSource<BusInvokeRequestAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (PendingBusInvokeRequestAcks.TryAdd(request.Routing, completion) == false)
         {

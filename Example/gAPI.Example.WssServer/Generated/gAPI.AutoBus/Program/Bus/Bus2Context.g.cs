@@ -12,12 +12,12 @@ public class Bus2Context(
     IBusConnection busConnection)
     : IBus2Context
 {
-    public IBus2 ToAll(TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient, bool throwIfNoReceiver = true)
+    public IBus2 ToAll(TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null, bool throwIfNoReceiver = true)
         => new Bus2Client(loggerFactory, busConnection, timeOut, deliveryMode, BusToChoice.ToAll, null, null, throwIfNoReceiver);
-    public IBus2 ToAny(TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient)
+    public IBus2 ToAny(TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null)
         => new Bus2Client(loggerFactory, busConnection, timeOut, deliveryMode, BusToChoice.ToAny);
-    public IBus2 ToBusConnection(BusConnectionId busConnectionId, TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient)
+    public IBus2 ToBusConnection(BusConnectionId busConnectionId, TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null)
         => new Bus2Client(loggerFactory, busConnection, timeOut, deliveryMode, BusToChoice.ToBusConnection, busConnectionId);
-    public IBus2 ToServiceSubscription(ServiceSubscriptionId serviceSubscriptionId, TimeSpan? timeOut = null, DeliveryMode deliveryMode = DeliveryMode.Transient)
+    public IBus2 ToServiceSubscription(ServiceSubscriptionId serviceSubscriptionId, TimeSpan? timeOut = null, DeliveryMode? deliveryMode = null)
         => new Bus2Client(loggerFactory, busConnection, timeOut, deliveryMode, BusToChoice.ToServiceSubscription, null, serviceSubscriptionId);
 }

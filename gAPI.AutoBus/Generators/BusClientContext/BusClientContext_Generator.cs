@@ -1,4 +1,4 @@
-﻿using gAPI.AutoBus.Generators.BusClient;
+using gAPI.AutoBus.Generators.BusClient;
 using gAPI.AutoBus.Models;
 
 namespace gAPI.AutoBus.Generators.BusClientContext;
@@ -52,13 +52,13 @@ public class {Name}(
     {IBusConnection} busConnection)
     : {IClientContext}
 {{
-    public {Interface} ToAll(TimeSpan? timeOut = null, {DeliveryMode} deliveryMode = DeliveryMode.Transient, bool throwIfNoReceiver = true)
+    public {Interface} ToAll(TimeSpan? timeOut = null, {DeliveryMode}? deliveryMode = null, bool throwIfNoReceiver = true)
         => new {Client}(loggerFactory, busConnection, timeOut, deliveryMode, {BusChoiceType}.ToAll, null, null, throwIfNoReceiver);
-    public {Interface} ToAny(TimeSpan? timeOut = null, {DeliveryMode} deliveryMode = DeliveryMode.Transient)
+    public {Interface} ToAny(TimeSpan? timeOut = null, {DeliveryMode}? deliveryMode = null)
         => new {Client}(loggerFactory, busConnection, timeOut, deliveryMode, {BusChoiceType}.ToAny);
-    public {Interface} ToBusConnection({BusConnectionId} busConnectionId, TimeSpan? timeOut = null, {DeliveryMode} deliveryMode = DeliveryMode.Transient)
+    public {Interface} ToBusConnection({BusConnectionId} busConnectionId, TimeSpan? timeOut = null, {DeliveryMode}? deliveryMode = null)
         => new {Client}(loggerFactory, busConnection, timeOut, deliveryMode, {BusChoiceType}.ToBusConnection, busConnectionId);
-    public {Interface} ToServiceSubscription({ServiceSubscriptionId} serviceSubscriptionId, TimeSpan? timeOut = null, {DeliveryMode} deliveryMode = DeliveryMode.Transient)
+    public {Interface} ToServiceSubscription({ServiceSubscriptionId} serviceSubscriptionId, TimeSpan? timeOut = null, {DeliveryMode}? deliveryMode = null)
         => new {Client}(loggerFactory, busConnection, timeOut, deliveryMode, {BusChoiceType}.ToServiceSubscription, null, serviceSubscriptionId);
 }}";
     }

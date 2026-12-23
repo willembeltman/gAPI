@@ -1,4 +1,4 @@
-﻿# Visual Studio files
+# Visual Studio files
 .vs/
 *.suo
 *.user
@@ -94,3 +94,6 @@ Storage.Api/Database/**
 Storage.Api/Files/**
 # Local SQLite example storage
 /Example/gAPI.Example.Storage/storage.db*
+
+# Fabric persistent bus data
+**/Data/fabric-bus-*.sqlite*
