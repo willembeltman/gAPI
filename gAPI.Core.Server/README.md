@@ -118,3 +118,45 @@ It depends on `gAPI.Core` for the shared contracts and types used throughout the
 The API and internal contracts may still change while the framework is under active development.
 
 — Willem-Jan Beltman
+## Realtime backplanes (AutoWSS and AutoAPI SSE)
+
+Without a backplane connection string, local mode requires no broker. Fabric is the default backplane provider when a connection is configured. The existing `ConnectionStrings:FabricConnection` continues to use a Fabric server. For other backplanes, reference the appropriate provider project/package:
+
+- `gAPI.Core.Backplane.Redis`
+- `gAPI.Core.Backplane.RabbitMQ`
+- `gAPI.Core.Backplane.AzureServiceBus`
+
+Keep the normal `AddAutoWssServer(builder.Configuration)` or `AddAutoApiServer(builder.Configuration)` call. For example, with the Redis provider referenced:
+
+```json
+{
+  "ConnectionStrings": {
+    "BackplaneConnection": "Provider=Redis;Cluster=MyApplication-Development;localhost:6379"
+  }
+}
+```
+
+The provider names are `Fabric`, `Redis`, `RabbitMQ`, and `AzureServiceBus`. Fabric is the default when no provider is specified. Put the optional Provider and Cluster prefixes before the native connection string; alternatively set BackplaneProvider and BackplaneClusterName in configuration. For Fabric, use its Server/Port connection string; do not configure both legacy FabricConnection and BackplaneConnection. As an alternative to configuration-based registration, the provider has an AddRedisBackplane, AddRabbitMQBackplane or AddAzureServiceBusBackplane extension. Do not mix explicit and generated registration.
+
+Every API instance in the same application uses the same cluster name and a private, authenticated broker; isolate different applications using namespaces and broker permissions, and keep credentials in secrets. WSS/SSE endpoint clients require no broker or extra package. The broker-backed implementations do not require a separate Fabric process. Existing AutoBus selection and ServiceBusConnection are independent.
+
+Realtime traffic is transient, without durable replay: a lost connection may lose in-flight messages, which are failed or timed out rather than re-executed. Each API publishes its active subscriptions and a membership lease. New peers synchronize the subscription index. Calls route to matching members, including local ones, and the originating server collects the responses; streaming payloads are fragmented below the Azure Standard message limit. The short-lived authentication handshake stays with the backend that created it; other nodes can claim it once. Hosts must share the application's normal authentication/database setup. This does not replicate Fabric's diagnostics dashboard or implement cross-broker federation.
+
+For integration coverage, use the separate AutoAPI and AutoWSS test projects under Tests, starting distinct server and client processes and actual brokers.
+
+### Independent AutoBus provider selection
+
+Fabric AutoBus support is also built into `gAPI.Core.Server`; the former `gAPI.Core.ServiceBus.Fabric` project is no longer needed. External AutoBus providers are available in the separate `gAPI.Core.ServiceBus.RabbitMQ`, `gAPI.Core.ServiceBus.AzureServiceBus`, and `gAPI.Core.ServiceBus.Redis` projects. The usual `AddAutoBus(builder.Configuration)` call chooses the referenced provider from `ConnectionStrings:ServiceBusConnection`, independently of the realtime backplane.
+
+For example, the same server can use Redis for WSS/SSE callbacks and Fabric for AutoBus:
+
+```json
+{
+  "ConnectionStrings": {
+    "BackplaneConnection": "Provider=Redis;Cluster=MyApplication;localhost:6379",
+    "ServiceBusConnection": "Provider=Fabric;Server=localhost;Port=30696;"
+  }
+}
+```
+
+Only reference external providers you intend to use. Fabric is available without an extra provider reference; existing Fabric connection strings still work. Legacy RabbitMQ and Azure Service Bus connection strings with the corresponding provider referenced are recognized for compatibility. Redis AutoBus persistence uses Redis Streams only with a verified durable broker configuration; unsupported settings fail explicitly. See the Redis provider README.

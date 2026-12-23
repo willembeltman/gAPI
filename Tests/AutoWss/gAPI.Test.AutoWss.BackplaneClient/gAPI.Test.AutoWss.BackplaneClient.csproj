@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\gAPI.Test.AutoWss.Shared\gAPI.Test.AutoWss.Shared.csproj" />
+    <ProjectReference Include="..\..\..\gAPI.Core.Client\gAPI.Core.Client.csproj" />
+    <ProjectReference Include="..\..\..\gAPI.AutoWss.Client\gAPI.AutoWss.Client.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\..\gAPI.AutoAuth.Client\gAPI.AutoAuth.Client.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="xunit.assert" Version="2.9.3" />
+    <Compile Include="..\..\Backplane\Client\ProbeClient.cs" Link="ProbeClient.cs" />
+  </ItemGroup>
+</Project>

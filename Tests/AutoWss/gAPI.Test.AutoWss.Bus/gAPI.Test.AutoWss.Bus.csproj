@@ -8,7 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\gAPI.Test.AutoWss.Shared\gAPI.Test.AutoWss.Shared.csproj" />
     <ProjectReference Include="..\..\..\gAPI.AutoBus\gAPI.AutoBus.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\..\..\gAPI.Core.ServiceBus.Fabric\gAPI.Core.ServiceBus.Fabric.csproj" />
+    <ProjectReference Include="..\..\..\gAPI.Core.Server\gAPI.Core.Server.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />

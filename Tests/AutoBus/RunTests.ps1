@@ -1,25 +1,30 @@
-param([ValidateSet('Fabric','RabbitMQ','AzureServiceBus')][string]$Provider = 'Fabric')
+param([ValidateSet('Fabric','RabbitMQ','AzureServiceBus','Redis','MultiProvider')][string]$Provider = 'Fabric',[switch]$NoBuild,[string]$ConnectionString)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $logs = Join-Path ([System.IO.Path]::GetTempPath()) ('gapi-autobus-' + $Provider + '-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $logs | Out-Null
 $processes = @()
 function Build-App([string]$role, [string]$name) {
-    $project = Join-Path $root "$Provider/$role/$name.csproj"
+    $folder = if ($role -eq 'Fabric') { 'Fabric' } else { $Provider }
+    $project = Join-Path $root "$folder/$role/$name.csproj"
+    if ($NoBuild) { return }
     dotnet build $project --nologo -v quiet
     if ($LASTEXITCODE -ne 0) { throw "Build failed: $name" }
 }
 function Start-App([string]$role, [string]$name) {
-    $working = Join-Path $root "$Provider/$role/bin/Debug/net11.0"
+    $folder = if ($role -eq 'Fabric') { 'Fabric' } else { $Provider }
+    $working = Join-Path $root "$folder/$role/bin/Debug/net11.0"
     $dll = Join-Path $working "$name.dll"
-    $process = Start-Process dotnet -ArgumentList ('"' + $dll + '"') -WorkingDirectory $working -RedirectStandardOutput (Join-Path $logs "$role.out") -RedirectStandardError (Join-Path $logs "$role.err") -PassThru -WindowStyle Hidden
+    $arguments = @(('"' + $dll + '"'))
+    if ($role -ne 'Fabric' -and $ConnectionString) { $arguments += ('"--ConnectionStrings:ServiceBusConnection=' + $ConnectionString + '"') }
+    $process = Start-Process dotnet -ArgumentList $arguments -WorkingDirectory $working -RedirectStandardOutput (Join-Path $logs "$role.out") -RedirectStandardError (Join-Path $logs "$role.err") -PassThru -WindowStyle Hidden
     $script:processes += $process
     return $process
 }
 try {
     $serverName = "gAPI.Test.AutoBus.$Provider.Server"
     $clientName = "gAPI.Test.AutoBus.$Provider.Client"
-    if ($Provider -eq 'Fabric') {
+    if ($Provider -eq 'Fabric' -or $ConnectionString -match '^Server=.*;Port=' -or ($Provider -eq 'MultiProvider' -and (-not $ConnectionString -or $ConnectionString -match '^Provider=Fabric;' -or $ConnectionString -notmatch '^Provider='))) {
         Build-App Fabric 'gAPI.Test.AutoBus.Fabric.FabricHost'
         $fabric = Start-App Fabric 'gAPI.Test.AutoBus.Fabric.FabricHost'
     }
@@ -27,7 +32,7 @@ try {
     Build-App Client $clientName
     $server = Start-App Server $serverName
     $deadline = (Get-Date).AddSeconds(90)
-    while (-not (Select-String -Path (Join-Path $logs 'Server.out') -SimpleMatch 'BUS READY' -Quiet -ErrorAction SilentlyContinue) -or -not (Select-String -Path (Join-Path $logs 'Server.out') -SimpleMatch 'METADATA READY' -Quiet -ErrorAction SilentlyContinue)) {
+    while (-not (Select-String -Path (Join-Path $logs 'Server.out') -SimpleMatch 'BUS READY' -Quiet -ErrorAction SilentlyContinue) -or -not (Select-String -Path (Join-Path $logs 'Server.out') -SimpleMatch 'METADATA READY' -Quiet -ErrorAction SilentlyContinue) -or -not (Select-String -Path (Join-Path $logs 'Server.out') -SimpleMatch 'PERSISTENT READY' -Quiet -ErrorAction SilentlyContinue)) {
         if ($server.HasExited -or (Get-Date) -ge $deadline) { throw 'Server did not subscribe' }
         Start-Sleep -Milliseconds 250
     }

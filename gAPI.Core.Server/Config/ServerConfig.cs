@@ -26,6 +26,10 @@ public record ServerConfig(
 
     public int MaxBinaryItemBytes { get; init; } = gAPI.Core.Helpers.BinaryPayloadChunks.DefaultMaxItemBytes;
 
+    public string? BackplaneConnectionString { get; init; }
+    public string? BackplaneProvider { get; init; }
+    public string? BackplaneClusterName { get; init; }
+
     public int AuthenticationTokenCacheSeconds { get; init; }
 
     public bool QuietPrematureWebSocketClose { get; init; }

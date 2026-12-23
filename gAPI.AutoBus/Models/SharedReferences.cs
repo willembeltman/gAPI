@@ -31,6 +31,7 @@ public class SharedReferences
 
         BaseFabricConnection = SharedReferenceFinder.TryFind("gAPI.Core.ServiceBus.Fabric.FabricBaseBusConnection", allSymbols);
         RabbitMQBaseBusConnection = SharedReferenceFinder.TryFind("gAPI.Core.ServiceBus.RabbitMQ.RabbitMQBaseBusConnection", allSymbols);
+        RedisBaseBusConnection = SharedReferenceFinder.TryFind("gAPI.Core.ServiceBus.Redis.RedisBaseBusConnection", allSymbols);
         AzureBaseBusConnection = SharedReferenceFinder.TryFind("gAPI.Core.ServiceBus.AzureServiceBus.AzureBaseBusConnection", allSymbols);
 
         FabricClient = SharedReferenceFinder.TryFind("gAPI.Core.Server.Fabric.BusFabricClient", allSymbols);
@@ -60,6 +61,7 @@ public class SharedReferences
     public SharedReference? BaseFabricConnection { get; }
     public SharedReference? RabbitMQBaseBusConnection { get; }
     public SharedReference? AzureBaseBusConnection { get; }
+    public SharedReference? RedisBaseBusConnection { get; }
     public SharedReference? FabricClient { get; }
     public SharedReference? SessionCache { get; }
     public SharedReference? StreamingCache { get; }

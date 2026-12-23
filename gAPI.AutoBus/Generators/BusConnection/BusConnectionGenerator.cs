@@ -10,7 +10,7 @@ namespace gAPI.AutoBus.Generators.BusConnection;
 
 public class BusConnectionGenerator : _BaseGenerator
 {
-    public BusConnectionGenerator(Generator context, string busName, SharedReference baseConnection, bool overloadFabricClient = false)
+    public BusConnectionGenerator(Generator context, string busName, SharedReference baseConnection, bool overloadFabricClient = false, string? className = null)
     {
         Context = context;
         BusName = busName;
@@ -20,7 +20,7 @@ public class BusConnectionGenerator : _BaseGenerator
         Directory = "";
         Namespace = "gAPI.Generated";
 
-        Name = "BusConnection";
+        Name = className ?? "BusConnection";
         FileName = $"Bus/{Name}.g.cs";
 
         PropertyHelper = new GeneratePropertyHelper([], [.. Context.CustomSpanSerializers], [], Reg, NeededSpanSerializers);

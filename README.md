@@ -1,4 +1,4 @@
-﻿<img src="gAPI_logo.png" alt="gAPI by Willem-Jan Beltman - Logo" width="300">
+<img src="gAPI_logo.png" alt="gAPI by Willem-Jan Beltman - Logo" width="300">
 
 # gAPI
 
@@ -181,6 +181,35 @@ AutoWss also supports asynchronous streaming using `IAsyncEnumerable<T>` for bot
 
 ---
 
+## gAPI.AutoBus
+
+Generates strongly typed service-to-service communication from interfaces marked with `[GenerateBus]`. Implement the contract in a hosted service using `IHostedBusService`, and use the generated `IBusContext` and typed clients to call it from another application.
+
+* Fire-and-forget (`void`), awaited `Task`, request/reply (`Task<T>`), and bidirectional asynchronous streams
+* `ToAny`, `ToAll` (fire-and-forget), and targeted connections/subscriptions
+* Cancellation and timeouts, including per-call overrides
+* Binary streams, chunked binary items and form-file arguments
+* Optional durable, broker-confirmed delivery for non-streaming `ToAny` methods returning `Task`
+
+Fabric, RabbitMQ, Azure Service Bus and Redis are available as AutoBus transport providers. The generated API contracts and normal registration remain the same for every provider.
+
+```csharp
+[GenerateBus]
+public interface IJobBus
+{
+    [IsPersistent]
+    Task Submit(string jobId, CancellationToken ct);
+}
+```
+
+With a persistent call, awaiting the task confirms that the broker has accepted the message durably, not that the service has executed it. The receiver acknowledges successful processing; a failed delivery can be retried, so handlers must tolerate duplicates. An ordinary transient `Task` instead waits for execution. The generator rejects invalid persistent method signatures, and unsupported routes or persistence configurations fail explicitly.
+
+See the [AutoBus documentation](gAPI.AutoBus/README.md) and [independent AutoBus integration tests](Tests/AutoBus/README.md).
+
+---
+
+
+
 ## gAPI.AutoSerializer
 
 Automatically generates serializers for classes marked with the `GenerateSerializer` attribute.
@@ -324,139 +353,97 @@ Generated source code can be:
 
 # Infrastructure
 
-## gAPI.Storage.Server
+## Storage
 
-A lightweight storage server designed to integrate with the gAPI ecosystem.
+`gAPI.Storage.Server` is an EF Core-backed binary file storage server. Metadata, download tokens and file chunks are stored in the configured database. The host chooses the EF Core provider and applies its schema migrations; the example uses SQLite. Uploads and downloads are streamed in chunks, and writes use database transactions.
 
-It provides storage abstractions with support for:
+`gAPI.Storage.Client` exposes the typed storage client, while `gAPI.Storage.Core` contains shared storage contracts. The former EntityFrameworkDisk-based backend is no longer used; legacy files are not migrated automatically.
 
-* Local storage
-* Azure Storage
-* Custom implementations
-
-The storage system does not require SQL Server and can use `gAPI.EntityFrameworkDisk` for file-based persistence.
-
-It is intended primarily for lightweight and self-hosted scenarios.
+See [Storage.Server](gAPI.Storage.Server/README.md).
 
 ---
 
-## gAPI.Fabric.Server
+## Selectable realtime backplanes and service buses
 
-A server-side backplane for routing real-time communication between multiple API instances.
+gAPI separates two forms of distributed communication:
 
-Fabric is primarily relevant when multiple API nodes are running behind a load balancer and server-to-client communication needs to reach clients connected to another API instance.
+- **AutoBus**: strongly typed calls between application services.
+- **Realtime backplane**: routes AutoWSS and AutoAPI/SSE callbacks to clients connected to other API instances. Client-to-server calls do not require a backplane when running locally.
 
-It can route:
+The selections are independent. There is no requirement to run a Fabric server when choosing a different provider for both layers.
 
-* SSE communication
-* WSS communication
+| Provider | AutoBus | WSS / SSE backplane | Persistent AutoBus delivery |
+| --- | --- | --- | --- |
+| Fabric | Built into Core.Server | Built into Core.Server | SQLite-backed durable queue |
+| RabbitMQ | gAPI.Core.ServiceBus.RabbitMQ | gAPI.Core.Backplane.RabbitMQ | Durable queues and publisher confirms |
+| Azure Service Bus | gAPI.Core.ServiceBus.AzureServiceBus | gAPI.Core.Backplane.AzureServiceBus | Broker-confirmed messages and receiver acknowledgement |
+| Redis | gAPI.Core.ServiceBus.Redis | gAPI.Core.Backplane.Redis | Redis Streams with verified durable AOF settings |
 
-The architecture is designed so that normal client-to-server communication does not require Fabric.
+### Configuration
 
-Future plans include:
+Reference Core.Server and the optional provider package(s) for the transports you want to use. Fabric is available by default without a separate provider package. Keep using the ordinary generated startup calls:
 
-* Service discovery
-* Service-to-service communication
-* Broader service bus integration
+```csharp
+builder.Services.AddAutoApiServer(builder.Configuration); // or AddAutoWssServer
+builder.Services.AddAutoBus(builder.Configuration);
+```
+
+Select the backplane and service bus via their connection strings. For example, Redis for realtime callbacks and RabbitMQ for AutoBus:
+
+```json
+{
+  "ConnectionStrings": {
+    "BackplaneConnection": "Provider=Redis;Cluster=MyApplication;localhost:6379",
+    "ServiceBusConnection": "Provider=RabbitMQ;amqp://guest:guest@localhost:5672/"
+  }
+}
+```
+
+The example credentials are for a local development broker only. Use secrets and secure broker connections in deployed environments. All cooperating API processes must use the same unique backplane cluster name and share their normal application authentication/database configuration.
+
+Existing `FabricConnection` and Fabric service-bus connection strings remain supported. An explicit Fabric configuration can use `Provider=Fabric;Server=localhost;Port=30494;` for the realtime backplane, and `Provider=Fabric;Server=localhost;Port=30696;` for AutoBus, according to the host's configured ports. The old `gAPI.Core.ServiceBus.Fabric` provider project has been removed; reference `gAPI.Core.Server` instead.
+
+Realtime messages are transient. Redis backplanes use Pub/Sub, not Streams; if clients are offline they cannot replay missed callbacks. Durable AutoBus calls are a separate operation with explicit persistence guarantees. Azure Service Bus support requires a namespace/tier supporting the needed messaging features and has been tested locally against the official emulator.
+
+See [Core.Server configuration](gAPI.Core.Server/README.md) for all settings and provider-specific requirements.
+
+### gAPI.Fabric.Server
+
+Fabric is gAPI's own self-hosted realtime routing and service-bus server. It can provide both transports from one host, or just the transport your application needs. Its dashboard exposes API connections, throughput and service information. Persistent AutoBus messages are backed by SQLite; use a writable durable volume for that database. Fabric is not required for the alternative broker-backed providers.
+
+See [Fabric.Server usage and persistence](gAPI.Fabric.Server/README.md).
+
+---
+
+# Examples and integration tests
+
+The [Example](Example) directory contains a complete working solution with separate API, WSS, client, shared contracts, microservice, storage and Fabric projects. Start the relevant applications using their normal generated registration.
+
+The [Tests](Tests) directory contains independent server/client executable projects and integration runners:
+
+- [AutoBus](Tests/AutoBus/README.md): 20 common assertions per provider, plus durable delivery, invalid usage and broker/consumer restart checks.
+- [AutoAPI](Tests/AutoApiEndpoints/README.md) and [AutoWSS](Tests/AutoWss/README.md): full endpoint suites with and without Fabric and AutoBus.
+- [Backplane matrix](Tests/Backplane/README.md): all four providers crossed with AutoAPI/SSE and AutoWSS, using actual separately launched backend and client processes. Covers authentication, targeted callbacks, broadcasts, large and duplex streams, cancellation, isolation and reconnects. Also verifies a mixed Redis realtime/Fabric AutoBus application.
+
+The same MultiProvider AutoBus binaries are tested against all four providers. The integration runners use isolated local brokers and temporary test data rather than production services. Azure tests use the official local emulator. This is functional integration coverage, not a claim of production load or cloud disaster-recovery guarantees.
 
 ---
 
-## gAPI.EntityFrameworkDisk
 
-An experimental file-based persistence library inspired by classic Entity Framework-style workflows.
-
-Instead of using a traditional SQL database, data is stored directly on disk using generated serializers and indexed storage structures.
-
-Features include:
-
-* High-performance generated serializers
-* Key index files for fast lookups
-* LINQ expression support for key-index-based queries
-* Experimental lazy loading support
-* Experimental support for complex DDD-style entities and aggregates
-
-The library is primarily designed for lightweight and self-hosted scenarios and is currently used internally by `gAPI.Storage.Server`.
-
-It is still highly experimental and actively evolving.
-
----
-
-# Tooling
-
-## gAPI.ConfigTool
-
-A small helper utility intended to simplify project configuration when installing gAPI packages.
-
-It is currently not actively used.
-
-The long-term goal is to reduce configuration complexity and rely more heavily on standard project configuration and environment variables.
-
----
-
-## gAPI.Tester
-
-A small internal test project.
-
-It compiles.
-
-That's about all the guarantees it currently provides. 😄
-
-Please don't use it as a reference implementation.
-
-For an example of gAPI being used in a real application, see:
-
-- https://github.com/willembeltman/LanCloud
-- https://github.com/willembeltman/UwvLlm
-
-Read more about these projects at the end of this readme file.
-
----
 
 # Communication Models
 
-gAPI currently provides two primary communication models.
+| Model | Direction | Transport |
+| --- | --- | --- |
+| AutoAPI | Client to server `[GenerateApi]`, server to client `[GenerateHub]` | HTTP REST / SSE |
+| AutoWSS | Bidirectional client/server communication | WebSocket, typed binary protocol |
+| AutoBus | Service to service `[GenerateBus]` | Fabric, RabbitMQ, Azure Service Bus or Redis |
 
-## AutoApi
-
-HTTP-based communication using:
-
-* REST
-* JSON
-* SSE
-
-It is suited to applications where conventional HTTP communication is preferred.
-
-The communication model is:
-
-___
-[GenerateApi]
-Client ──────────> Server
-       REST/JSON
-
-[GenerateHub]
-Client <────────── Server
-        SSE/JSON
-___
+All use strongly typed C# contracts and generated implementations. AutoAPI and AutoWSS can route reverse calls through a selectable realtime backplane. AutoBus is independent of the client transport. Streaming, timeouts and cancellation remain part of the shared contract model.
 
 ---
 
-## AutoWss
 
-Persistent full-duplex communication using WebSockets.
-
-The same strongly typed contract model is used for both directions:
-
-___
-[GenerateApi]
-Client <──────────> Server
-
-[GenerateHub]
-Client <──────────> Server
-___
-
-AutoWss is designed for applications that require low-latency bidirectional communication and streaming.
-
----
 
 # Generated Code
 
@@ -528,37 +515,30 @@ gAPI heavily experiments with:
 
 ---
 
-# NuGet
+# NuGet packages
 
-The gAPI ecosystem is available through the following public NuGet packages:
+These are the package IDs built by this repository. Check the [NuGet packages](https://www.nuget.org/packages?q=gAPI) for released versions; newly added source projects become available when the corresponding beta is published. Use matching gAPI package versions across your solution.
 
-## Core
+| Area | Packages |
+| --- | --- |
+| Core | `gAPI.Core`, `gAPI.Core.Client`, `gAPI.Core.Server` |
+| AutoAPI | `gAPI.AutoApi.Client`, `gAPI.AutoApi.Server` |
+| AutoWSS | `gAPI.AutoWss.Client`, `gAPI.AutoWss.Server` |
+| AutoAuth | `gAPI.AutoAuth.Client`, `gAPI.AutoAuth.Server` |
+| AutoBus | `gAPI.AutoBus`, `gAPI.Core.ServiceBus.RabbitMQ`, `gAPI.Core.ServiceBus.AzureServiceBus`, `gAPI.Core.ServiceBus.Redis` |
+| Realtime backplanes | `gAPI.Core.Backplane.RabbitMQ`, `gAPI.Core.Backplane.AzureServiceBus`, `gAPI.Core.Backplane.Redis` |
+| Serialization and UI | `gAPI.AutoSerializer`, `gAPI.AutoComponents`, `gAPI.AutoPages` |
+| Physical code generation | `gAPI.CodeGen.Backend`, `gAPI.CodeGen.Frontend` |
+| Storage | `gAPI.Storage.Core`, `gAPI.Storage.Client`, `gAPI.Storage.Server` |
+| Self-hosted Fabric | `gAPI.Fabric.Server` |
 
-* `gAPI.Core` https://www.nuget.org/packages/gAPI.Core/
-* `gAPI.Core.Client` https://www.nuget.org/packages/gAPI.Core.Client/
-* `gAPI.Core.Server` https://www.nuget.org/packages/gAPI.Core.Server/
+Fabric client and AutoBus provider support is included in Core.Server. Existing released versions of the former Fabric provider package remain available for older applications. For the new architecture, remove that provider reference and use the corresponding Core.Server release.
 
-## AutoApi
-
-* `gAPI.AutoApi.Client` https://www.nuget.org/packages/gAPI.AutoApi.Client/
-* `gAPI.AutoApi.Server` https://www.nuget.org/packages/gAPI.AutoApi.Server/
-
-## AutoWss
-
-* `gAPI.AutoWss.Client` https://www.nuget.org/packages/gAPI.AutoWss.Client/
-* `gAPI.AutoWss.Server` https://www.nuget.org/packages/gAPI.AutoWss.Server/
-
-## Authentication
-
-* `gAPI.AutoAuth.Client` https://www.nuget.org/packages/gAPI.AutoAuth.Client/
-* `gAPI.AutoAuth.Server` https://www.nuget.org/packages/gAPI.AutoAuth.Server/
-
-## Other
-
-* `gAPI.AutoSerializer` https://www.nuget.org/packages/gAPI.AutoSerializer/
-* `gAPI.Fabric.Server` https://www.nuget.org/packages/gAPI.Fabric.Server/
+The [publish.ps1](publish.ps1) script packs the projects containing a PackageId and publishes a release when explicitly requested.
 
 ---
+
+
 
 # Example Project
 
@@ -568,11 +548,11 @@ A working example using gAPI can be found here:
 
 https://github.com/willembeltman/LanCloud
 
-Within LanCloud, `gAPI.AutoWss` and `gAPI.AutoAuth` are utilized as a highly efficient service bus for multiple console clients.
+Within LanCloud, `gAPI.AutoWss` and `gAPI.AutoAuth` are used for typed realtime calls to multiple console clients.
 
 - **What it does**: It acts as a local API storage server for your network. You can connect your local file explorer to it using `FTP` (currently a bit buggy) or `WebDAV`.
 - **How it works**: When you launch a `LanCloud Host` console application on machines across your network, they establish a connection to the central API via `gAPI.AutoWss`. The host application then automatically *answers* the API whenever your file explorer triggers a new request, making the host's local storage seamlessly appear as part of the shared network pool.
-- **The gAPI advantage**: Thanks to the strict server-to-client contract rules of `gAPI.AutoWss` combined with native support for `IAsyncEnumerable` (enabling 1-to-many streaming across multiple clients), this approach works flawlessly. For example, when executing a `ListDirectories` task, a single method call fetches the folder structures from all connected hosts simultaneously:
+- **The gAPI advantage**: Thanks to the strict server-to-client contract rules of `gAPI.AutoWss` combined with native support for `IAsyncEnumerable` (enabling 1-to-many streaming across multiple clients), this approach supports concurrent responses. For example, when executing a `ListDirectories` task, a single method call fetches the folder structures from all connected hosts simultaneously:
 
 ```
 var allHostDirectories = clientContext.HostHub.ToAll.GetDirectories(path, ct)
@@ -587,7 +567,7 @@ This project serves as a fast-paced, 24-hour Proof of Concept (PoC) showcasing g
 
 - **The challenge**: gAPI was originally engineered with `Blazor WebAssembly` and `Blazor MAUI` targets in mind, meaning standard `XAML-based MAUI apps` are not supported out of the box.
 - **The showcase**: This repository acts as an excellent case study on how you can still successfully adopt the core architecture of gAPI and enjoy its main advantages in a standard mobile/desktop framework. While features like `gAPI.CodeGen.Frontend`, `gAPI.AutoComponent`, and `gAPI.AutoPages` cannot be used here, this project still heavily utilizes `gAPI.AutoApi` and `gAPI.CodeGen.Backend`. This architectural split allowed me to let gAPI handle the backend, leaving me to focus entirely on setting up a clean MVVM frontend.
-- **Current status**: The project implements `gAPI.AutoApi` and `gAPI.AutoAuth`. While the core data pipeline functions well, the plumbing for real-time `Server-Sent Events` (SSE) callbacks is still being ironed out. The definitive solution is already planned, but time constraints have pushed the upgrade to a later date. If you are an experienced MAUI developer, you will likely spot the exact integration issue immediately, and just to be clear, it is a MAUI quirk, not a gAPI issue!
+- **Current status**: The updated project uses AutoAPI, AutoAuth and RabbitMQ AutoBus, exchanging mail-processing messages with an LLM proxy. It demonstrates how ordinary API traffic, realtime callbacks and inter-service communication can be used together. The integration flow has been tested locally with a simulated LLM.
 
 ---
 

@@ -8,6 +8,45 @@ Automatic message bus and event distribution source generator for gAPI applicati
 
 `gAPI.AutoBus` provides automated infrastructure generation for distributed message routing and event handling in gAPI solutions.
 
+## Providers and startup
+
+Reference `gAPI.Core.Server` and the AutoBus generator. Fabric is built in; remove the former `gAPI.Core.ServiceBus.Fabric` project reference when upgrading to the new Core.Server. For external transports, reference `gAPI.Core.ServiceBus.RabbitMQ`, `gAPI.Core.ServiceBus.AzureServiceBus` or `gAPI.Core.ServiceBus.Redis`. The usual startup code is unchanged:
+
+```csharp
+builder.Services.AddAutoBus(builder.Configuration);
+```
+
+Select the provider by prefixing the native connection string:
+
+```json
+{
+  "ConnectionStrings": {
+    "ServiceBusConnection": "Provider=Redis;localhost:6379,allowAdmin=true"
+  }
+}
+```
+
+All four provider choices can be referenced in one host. The generated startup registers only the selected connection. Fabric is the default. For backwards compatibility, a project referencing only RabbitMQ or only Azure Service Bus externally also recognizes a native AMQP URI or Azure Endpoint connection string without the prefix. Redis uses an explicit selector. The independent WSS/SSE backplane is configured using `BackplaneConnection` instead.
+
+## Persistent delivery
+
+Mark an eligible interface method with `[IsPersistent]`:
+
+```csharp
+[GenerateBus]
+public interface IJobBus
+{
+    [IsPersistent]
+    Task Submit(string jobId, CancellationToken ct);
+}
+```
+
+Persistent delivery is only allowed for a non-streaming `Task` invocation via `ToAny()`, without out-of-band binary/stream/form-file arguments. Awaiting means the broker has accepted the message durably; it does not wait for handler completion. The handler is acknowledged after successful processing. Transient delivery keeps its normal execution semantics. A call can override the attribute with the optional `deliveryMode` parameter, in the same manner as a timeout override. Invalid static signatures produce GAPIBUS001; runtime combinations or unsupported broker configurations throw explicitly.
+
+Fabric uses SQLite durable storage; RabbitMQ uses durable queues and publisher confirms; Azure Service Bus accepts messages on its broker; Redis uses Streams and requires a verified durable AOF configuration. At-least-once delivery can repeat a call after failure, so make persistent handlers idempotent. See the [provider and integration test instructions](../Tests/AutoBus/README.md).
+
+
+
 ## Binary streams
 
 A bus method can take a top-level `Stream` argument and return `Task<Stream>`.

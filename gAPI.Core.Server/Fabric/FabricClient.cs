@@ -2,6 +2,7 @@ using gAPI.Core.Dtos;
 using gAPI.Core.Helpers;
 using gAPI.Core.Ids;
 using gAPI.Core.Server.Collections;
+using gAPI.Core.Server.Backplane;
 using gAPI.Core.Server.Config;
 using gAPI.Core.Server.Enums;
 using gAPI.Core.Server.Helpers;
@@ -27,7 +28,8 @@ public sealed class FabricClient
         ServerConnectionCollection connections,
         ServiceSubscriptionCollection serviceSubscriptions,
         ILoggerFactory loggerFactory,
-        ServerConfig config)
+        ServerConfig config,
+        IBackplaneTransportFactory? backplaneFactory = null)
     {
         Sender = new FabricClientSender(this, loggerFactory);
 
@@ -38,8 +40,15 @@ public sealed class FabricClient
         ServiceSubscriptions = serviceSubscriptions;
         Logger = loggerFactory.CreateLogger<FabricClient>();
         Config = config;
+        BackplaneFactory = backplaneFactory;
 
-        if (!string.IsNullOrEmpty(config.FabricConnectionString))
+        if (backplaneFactory != null)
+        {
+            if (!string.IsNullOrWhiteSpace(config.FabricConnectionString))
+                throw new InvalidOperationException("Configure either a broker backplane or FabricConnection, not both.");
+            UseFabric = true;
+        }
+        else if (!string.IsNullOrEmpty(config.FabricConnectionString))
         {
             if (config.FabricConnectionString.Contains('='))
             {
@@ -92,11 +101,14 @@ public sealed class FabricClient
     readonly string Host = string.Empty;
     readonly int Port;
     readonly bool UseFabric;
+    readonly IBackplaneTransportFactory? BackplaneFactory;
+    BrokerBackplane? Backplane;
 
     readonly StreamingCache StreamingCache;
     readonly ServerLogQueue ServerLogQueue;
     readonly ConcurrentDictionary<RequestId, CancellationTokenSourceDispose> Timeouts = [];
     readonly ConcurrentDictionary<SessionId, TaskCompletionSource<string?>> PendingGetSessionRequests = [];
+    readonly ConcurrentDictionary<ServiceSubscriptionId, TaskCompletionSource<SubscribeAckDto>> PendingBackplaneSubscriptions = [];
     readonly ConcurrentDictionary<RequestId, TaskCompletionSource<SendRequestDoneDto>> PendingSendRequestDones = [];
     readonly ConcurrentDictionary<RequestId, TaskCompletionSource<InvokeRequestAckDto>> PendingInvokeRequestAcks = [];
     readonly ConcurrentDictionary<RequestId, TaskCompletionSource<InvokeRequestDoneDto>> PendingInvokeRequestDones = [];
@@ -117,7 +129,7 @@ public sealed class FabricClient
 
     public FabricManagerId FabricManagerId { get; private set; } = new FabricManagerId("Local");
     public FabricConnectionId FabricConnectionId { get; private set; } = new FabricConnectionId(-1);
-    public bool IsConnected => Tcp?.Connected == true && Sender.Ready;
+    public bool IsConnected => (Tcp?.Connected == true || Backplane != null) && Sender.Ready;
 
     #region Connection
 
@@ -148,6 +160,7 @@ public sealed class FabricClient
         {
             ct.ThrowIfCancellationRequested();
             await ConnectAsync();
+            if (BackplaneFactory != null && !IsConnected) await Task.Delay(10, ct);
         }
     }
     private async Task ConnectAsync()
@@ -168,6 +181,11 @@ public sealed class FabricClient
     }
     private async Task Gated_ConnectAsync()
     {
+        if (BackplaneFactory != null)
+        {
+            await Gated_ConnectBackplaneAsync();
+            return;
+        }
         while (RunningRequested == true && ConnectedCts == null)
         {
             try
@@ -238,6 +256,63 @@ public sealed class FabricClient
         }
     }
 
+
+    private async Task Gated_ConnectBackplaneAsync()
+    {
+        if (ConnectedCts != null || BackplaneFactory == null || !RunningRequested) return;
+        var ct = LifeCycleCt ?? CancellationToken.None;
+        while (RunningRequested && !ct.IsCancellationRequested)
+        {
+            var connected = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var member = Guid.NewGuid().ToString("N");
+            var router = new BrokerBackplane(BackplaneFactory.Create(), member, LocalSessionCache,
+                Config.MaxPackageSize ?? 512 * 1024, async (frame, token) =>
+                {
+                    using var reader = new BinaryReader(new MemoryStream(frame, false));
+                    await ReceiveKernel(reader, token, singleFrame: true);
+                }, Logger);
+            try
+            {
+                FabricManagerId = new(member);
+                FabricConnectionId = new(BitConverter.ToInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)) & long.MaxValue);
+                await router.ConnectAsync(connected.Token);
+                ConnectedCts = connected;
+                Backplane = router;
+                var senderTask = Task.Run(() => Sender.SendKernel(null, connected.Token, router.SendFromClientAsync));
+                var receiverTask = router.WaitForDisconnectAsync(connected.Token);
+                var loggerTask = Task.Run(() => LoggerKernel(ServerLogQueue, connected.Token));
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await Task.WhenAny(senderTask, receiverTask, loggerTask);
+                        await connected.CancelAsync();
+                        await Task.WhenAll(senderTask, receiverTask, loggerTask);
+                    }
+                    catch (Exception ex) when (!ct.IsCancellationRequested)
+                    {
+                        Logger.LogWarning(ex, "Realtime backplane disconnected.");
+                    }
+                    catch (OperationCanceledException) { }
+                    finally
+                    {
+                        if (RunningRequested && !ct.IsCancellationRequested)
+                            await ReconnectAsync();
+                    }
+                });
+                return;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Could not connect realtime backplane.");
+                await connected.CancelAsync();
+                await router.DisposeAsync();
+                connected.Dispose();
+                if (ct.IsCancellationRequested) return;
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+            }
+        }
+    }
     private async Task LoggerKernel(ServerLogQueue serverLogQueue, CancellationToken ct)
     {
         await foreach (var item in serverLogQueue.ReadAllAsync(ct))
@@ -325,6 +400,11 @@ public sealed class FabricClient
 
         await ConnectedCts.CancelAsync();
 
+        if (Backplane != null)
+        {
+            await Backplane.DisposeAsync();
+            Backplane = null;
+        }
         Stream?.Dispose();
         Stream = null;
 
@@ -344,6 +424,10 @@ public sealed class FabricClient
                 await timeout.CancelAsync();
                 timeout.Dispose();
             }
+        }
+        foreach (var key in PendingBackplaneSubscriptions.Keys)
+        {
+            if (PendingBackplaneSubscriptions.TryRemove(key, out var subscription)) subscription.TrySetCanceled();
         }
         foreach (var key in PendingGetSessionRequests.Keys)
         {
@@ -421,7 +505,24 @@ public sealed class FabricClient
             return;
         }
 
-        await Sender.Send_Subscribe_ToFabricAsync(request, ct);
+        if (BackplaneFactory == null)
+        {
+            await Sender.Send_Subscribe_ToFabricAsync(request, ct);
+            return;
+        }
+
+        // SSE sends its connection IDs only after the distributed subscription is known.
+        var confirmation = new TaskCompletionSource<SubscribeAckDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!PendingBackplaneSubscriptions.TryAdd(request.ServiceSubscriptionId, confirmation))
+            throw new InvalidOperationException("Subscription is already pending.");
+        try
+        {
+            await Sender.Send_Subscribe_ToFabricAsync(request, ct);
+            var ack = await confirmation.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
+            if (ack.Cancelled) throw new OperationCanceledException(ct);
+            if (ack.Exception != null) throw new RemoteException(ack.Exception);
+        }
+        finally { PendingBackplaneSubscriptions.TryRemove(request.ServiceSubscriptionId, out _); }
     }
     public async Task UnsubscribeAsync(IServiceSubscription serviceSubscription, CancellationToken ct)
     {
@@ -471,7 +572,7 @@ public sealed class FabricClient
         await WaitForConnectionAsync(ct);
 
         var updateSessionDto = new UpdateSessionDto(sessionId, cookieData);
-        await Sender.Send_UpdateSession_ToFabricAsync(updateSessionDto, ct);
+        await Sender.Send_UpdateSession_ToFabricAsync(updateSessionDto, ct, BackplaneFactory != null);
     }
     public async Task ClearSession(SessionId sessionId, CancellationToken ct)
     {
@@ -550,7 +651,7 @@ public sealed class FabricClient
         finally { Volatile.Write(ref ApiTrafficSendPending, 0); }
     }
 
-    public async Task ReceiveKernel(BinaryReader BinaryReader, CancellationToken ct)
+    public async Task ReceiveKernel(BinaryReader BinaryReader, CancellationToken ct, bool singleFrame = false)
     {
         try
         {
@@ -640,6 +741,7 @@ public sealed class FabricClient
 
                     case FabricHostToClientMessageEnum.FabricSendRequest:
                         var fabricSendRequest = BinaryReader.ReadSendRequestDto(Config.MaxPackageSize ?? 512 * 1024);
+                        Backplane?.TrackInbound(fabricSendRequest.Routing, false);
                         _ = Task.Run(async () =>
                         {
                             try
@@ -654,6 +756,7 @@ public sealed class FabricClient
                         break;
                     case FabricHostToClientMessageEnum.FabricSendRequestCancelled:
                         var fabricSendRequestCancelled = BinaryReader.ReadSendRequestCancelledDto(Config.MaxPackageSize ?? 512 * 1024);
+                        Backplane?.EndInbound(fabricSendRequestCancelled.Routing.RequestId);
                         _ = Task.Run(async () =>
                         {
                             try
@@ -683,6 +786,7 @@ public sealed class FabricClient
 
                     case FabricHostToClientMessageEnum.FabricInvokeRequest:
                         var fabricInvokeRequest = BinaryReader.ReadInvokeRequestDto(Config.MaxPackageSize ?? 512 * 1024);
+                        Backplane?.TrackInbound(fabricInvokeRequest.Routing, true);
                         _ = Task.Run(async () =>
                         {
                             try
@@ -697,6 +801,7 @@ public sealed class FabricClient
                         break;
                     case FabricHostToClientMessageEnum.FabricInvokeRequestCancelled:
                         var fabricInvokeRequestCancelled = BinaryReader.ReadInvokeRequestCancelledDto(Config.MaxPackageSize ?? 512 * 1024);
+                        Backplane?.EndInbound(fabricInvokeRequestCancelled.Routing.RequestId);
                         _ = Task.Run(async () =>
                         {
                             try
@@ -767,6 +872,7 @@ public sealed class FabricClient
                         }, ct);
                         break;
                 }
+                if (singleFrame) return;
             }
         }
         catch (Exception ex)
@@ -802,6 +908,9 @@ public sealed class FabricClient
     {
         if (Logger.IsEnabled(LogLevel.Trace))
             Logger.LogTrace("{now}: Received_SubscribeAck_FromFabric({ack})", DateTime.Now.ToString("HH:mm:ss.fff"), message);
+
+        if (PendingBackplaneSubscriptions.TryRemove(message.SubscribeDto.ServiceSubscriptionId, out var confirmation))
+            confirmation.TrySetResult(message);
 
         if (ServiceSubscriptions.TryGetServiceSubscription(message.SubscribeDto.ServiceSubscriptionId, out var serviceSubscription))
         {
@@ -1115,7 +1224,7 @@ public sealed class FabricClient
 
     public async Task Handle_FabricSendRequestDone_FromClientAsync(SendRequestDoneDto message, CancellationToken connectionLifecycleCt)
     {
-        if (PendingSendRequestDones.TryRemove(message.Routing.RequestId, out var completion))
+        if (BackplaneFactory == null && PendingSendRequestDones.TryRemove(message.Routing.RequestId, out var completion))
         {
             // Ik heb er hard over na gedacht en deze moet dus blijven. Als er geen fabric wordt gebruikt, blijven
             // we gewoon de fabric callbacks naar de fabricclient gebruiken, deze worden in de PendingClientSendRequests
@@ -1140,7 +1249,7 @@ public sealed class FabricClient
 
     public async Task Handle_FabricInvokeRequestAck_FromClientAsync(InvokeRequestAckDto message, CancellationToken connectionLifecycleCt)
     {
-        if (PendingInvokeRequestAcks.TryRemove(message.Routing.RequestId, out var completion))
+        if (BackplaneFactory == null && PendingInvokeRequestAcks.TryRemove(message.Routing.RequestId, out var completion))
         {
             // Ik heb er hard over na gedacht en deze moet dus blijven. Als er geen fabric wordt gebruikt, blijven
             // we gewoon de fabric callbacks naar de client gebruiken, deze worden in de PendingClientSendRequests
@@ -1163,7 +1272,7 @@ public sealed class FabricClient
     }
     public async Task Handle_FabricInvokeRequestDone_FromClientAsync(InvokeRequestDoneDto message, CancellationToken ct)
     {
-        if (PendingInvokeRequestDones.TryRemove(message.Routing.RequestId, out var completion))
+        if (BackplaneFactory == null && PendingInvokeRequestDones.TryRemove(message.Routing.RequestId, out var completion))
         {
             if (message.Cancelled)
                 completion.SetCanceled(ct);
