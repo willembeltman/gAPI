@@ -41,21 +41,20 @@ public class Generator
         IBusConnection = new IBusConnectionGenerator(this);
         BusHostedService = new BusConnectionHostedServiceGenerator(this);
 
+        var providerCount = (SharedReferences.AzureBaseBusConnection != null ? 1 : 0)
+            + (SharedReferences.RabbitMQBaseBusConnection != null ? 1 : 0)
+            + (SharedReferences.BaseFabricConnection != null ? 1 : 0);
+        if (providerCount == 0)
+            throw new Exception("You must reference one of the base bus projects");
+        if (providerCount > 1)
+            throw new Exception("You cannot have two or more service bus providers in the same project");
+
         if (SharedReferences.AzureBaseBusConnection != null)
             BusConnection = new BusConnectionGenerator(this, "AzureServiceBus", SharedReferences.AzureBaseBusConnection);
         else if (SharedReferences.RabbitMQBaseBusConnection != null)
-            if (BusConnection == null)
-                BusConnection = new BusConnectionGenerator(this, "RabbitMQ", SharedReferences.RabbitMQBaseBusConnection);
-            else
-                throw new Exception("You cannot have two service bus providers in the same project");
-        if (SharedReferences.BaseFabricConnection != null)
-            if (BusConnection == null)
-                BusConnection = new BusConnectionGenerator(this, "Fabric", SharedReferences.BaseFabricConnection, overloadFabricClient: true);
-            else
-                throw new Exception("You cannot have two or more service bus providers in the same project");
+            BusConnection = new BusConnectionGenerator(this, "RabbitMQ", SharedReferences.RabbitMQBaseBusConnection);
         else
-            throw new Exception("You must reference one of the base bus projects");
-
+            BusConnection = new BusConnectionGenerator(this, "Fabric", SharedReferences.BaseFabricConnection!, overloadFabricClient: true);
 
         AddAutoBusExtension = new AddAutoBusExtensionGenerator(this);
 

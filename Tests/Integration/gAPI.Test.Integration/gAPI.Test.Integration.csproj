@@ -23,7 +23,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\Example\gAPI.Example.Shared.BusPrivate\gAPI.Example.Shared.BusPrivate.csproj" />
-	<ProjectReference Include="../../../Example/gAPI.Example.ApiClient/gAPI.Example.ApiClient.csproj" Aliases="AutoApiExample" />
+        <ProjectReference Include="..\..\..\gAPI.Core.ServiceBus.Fabric\gAPI.Core.ServiceBus.Fabric.csproj" />
+	<ProjectReference Include="..\..\..\Example\gAPI.Example.ApiClient\gAPI.Example.ApiClient.csproj" Aliases="AutoApiExample" />
     <ProjectReference Include="..\..\..\Example\gAPI.Example.WssClient\gAPI.Example.WssClient.csproj" />
 	<ProjectReference Include="..\gAPI.Test.Integration.AppHost\gAPI.Test.Integration.AppHost.csproj" />
 	<ProjectReference Include="..\..\CameraApp\gAPI.Test.CameraAppHost\gAPI.Test.CameraAppHost.csproj" />

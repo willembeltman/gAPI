@@ -5,6 +5,7 @@ using gAPI.Core.Ids;
 using gAPI.Core.Serializers;
 using gAPI.Core.Server.Dtos;
 using gAPI.Example.Shared.Private;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -977,6 +978,262 @@ public class WssBusClient(
             ___buffer.Dispose();
             throw;
         }
+    }
+
+    public async Task<byte[]> EchoFormFile(string label, IFormFile file, CancellationToken ct)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        var ___ct = ___timeoutCts.Token;
+
+        
+        if (file is not null && (file.Length < 0 || file.Length > ___maxBinaryItemBytes))
+            throw new global::System.IO.InvalidDataException("The form file exceeds the configured limit.");
+        await ___busConnection.WaitForConnectionAsync(___ct);
+
+        var ___routing = new BusRoutingDto(
+            ___busConnection.BusConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new("EchoFormFile$formfile-v1"),
+            ___timeOut.Value,
+            ___deliveryMode,
+            ___to,
+            ___busConnectionId,
+            ___serviceSubscriptionId,
+            ___throwIfNoReceiver
+        );
+        ___busConnection.RegisterTimeout(___routing, ___timeoutCts);
+
+        using var ___payload = ___EchoFormFile_Serializer(
+            label);
+        
+        ___busConnection.RegisterAsyncEnumerableArgument(___routing, 1, global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Encode(file, ___binaryPackageSize, ___maxBinaryItemBytes, ___ct), ___block => global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(___block.Span), ___timeoutCts);
+       
+        try
+        {
+            var ___responses = ___busConnection.InvokeAsync(
+                ___routing, 
+                ___payload, 
+                ___timeoutCts,
+                ___timeoutCts.Token);
+
+            await foreach (var ___item in global::gAPI.Core.Helpers.BinaryPayloadChunks.JoinPooledItems(___responses, ___binaryPackageSize, ___maxBinaryItemBytes, ___ct))
+                return ___item;
+        }
+        finally
+        {
+            await ___busConnection.UnRegisterAsyncEnumerableArgument(___routing, 1);
+            ___busConnection.UnRegisterTimeout(___routing, ___timeoutCts);
+        }
+        if (___throwIfNoReceiver)
+            throw new KeyNotFoundException();
+        return default!;
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___EchoFormFile_Serializer(string label)
+    {
+        var ___offset = 0;
+        StringSerializer.LengthString(ref ___offset, label);
+        var ___buffer = global::gAPI.Core.Helpers.PooledBuffer.Rent(___offset);
+        try
+        {
+            var ___span = ___buffer.Span;
+            var ___length = ___offset;
+            ___offset = 0;
+            StringSerializer.WriteString(ref ___span, ref ___offset, label);
+            if (___length != ___offset)
+                throw new Exception($"Binary length doesn't match: {___length} != {___offset}");
+            return ___buffer;
+        }
+        catch
+        {
+            ___buffer.Dispose();
+            throw;
+        }
+    }
+
+    public async Task<long> FormFileLength(IFormFile? file, CancellationToken ct)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        var ___ct = ___timeoutCts.Token;
+
+        
+        if (file is not null && (file.Length < 0 || file.Length > ___maxBinaryItemBytes))
+            throw new global::System.IO.InvalidDataException("The form file exceeds the configured limit.");
+        await ___busConnection.WaitForConnectionAsync(___ct);
+
+        var ___routing = new BusRoutingDto(
+            ___busConnection.BusConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new("FormFileLength$formfile-v1"),
+            ___timeOut.Value,
+            ___deliveryMode,
+            ___to,
+            ___busConnectionId,
+            ___serviceSubscriptionId,
+            ___throwIfNoReceiver
+        );
+        ___busConnection.RegisterTimeout(___routing, ___timeoutCts);
+
+        using var ___payload = ___FormFileLength_Serializer();
+        
+        ___busConnection.RegisterAsyncEnumerableArgument(___routing, 0, global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Encode(file, ___binaryPackageSize, ___maxBinaryItemBytes, ___ct), ___block => global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(___block.Span), ___timeoutCts);
+       
+        try
+        {
+            var ___responses = ___busConnection.InvokeAsync(
+                ___routing, 
+                ___payload, 
+                ___timeoutCts,
+                ___timeoutCts.Token);
+
+            await foreach (var ___response in ___responses)
+            {
+                using (___response)
+                {
+                    if (___ct.IsCancellationRequested)
+                        throw new TaskCanceledException();
+                    
+                    ___timeoutCts.CancelAfter(___timeOut.Value);
+
+                    var ___offset = 0;
+                    var ___span = ___response.Span;
+                    return PrimitivesSpanSerializer.ReadInt64(___span, ref ___offset);
+                }
+            }
+        }
+        finally
+        {
+            await ___busConnection.UnRegisterAsyncEnumerableArgument(___routing, 0);
+            ___busConnection.UnRegisterTimeout(___routing, ___timeoutCts);
+        }
+        if (___throwIfNoReceiver)
+            throw new KeyNotFoundException();
+        return default!;
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___FormFileLength_Serializer()
+    {
+        return global::gAPI.Core.Helpers.PooledBuffer.Empty;
+    }
+
+    public async Task CheckFormFile(IFormFile file, CancellationToken ct)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        var ___ct = ___timeoutCts.Token;
+
+        
+        if (file is not null && (file.Length < 0 || file.Length > ___maxBinaryItemBytes))
+            throw new global::System.IO.InvalidDataException("The form file exceeds the configured limit.");
+        await ___busConnection.WaitForConnectionAsync(___ct);
+
+        var ___routing = new BusRoutingDto(
+            ___busConnection.BusConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new("CheckFormFile$formfile-v1"),
+            ___timeOut.Value,
+            ___deliveryMode,
+            ___to,
+            ___busConnectionId,
+            ___serviceSubscriptionId,
+            ___throwIfNoReceiver
+        );
+        ___busConnection.RegisterTimeout(
+            ___routing, 
+            ___timeoutCts);
+
+        using var ___payload = ___CheckFormFile_Serializer();
+        
+        ___busConnection.RegisterAsyncEnumerableArgument(___routing, 0, global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Encode(file, ___binaryPackageSize, ___maxBinaryItemBytes, ___ct), ___block => global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(___block.Span), ___timeoutCts);
+        
+        try
+        {
+            await ___busConnection.SendAsync(
+                ___routing,
+                ___payload, 
+                ___timeoutCts);
+        }
+        finally
+        {
+            await ___busConnection.UnRegisterAsyncEnumerableArgument(___routing, 0);
+            ___busConnection.UnRegisterTimeout(___routing, ___timeoutCts);
+        }
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___CheckFormFile_Serializer()
+    {
+        return global::gAPI.Core.Helpers.PooledBuffer.Empty;
+    }
+
+    public async IAsyncEnumerable<long> FormFileLengths(IFormFile? file, [EnumeratorCancellation] CancellationToken ct)
+    {
+        ___timeOut ??= TimeSpan.FromSeconds(100);
+        using var ___timeoutCts = new CancellationTokenSourceDispose(___timeOut.Value, ct);
+        var ___ct = ___timeoutCts.Token;
+
+        
+        if (file is not null && (file.Length < 0 || file.Length > ___maxBinaryItemBytes))
+            throw new global::System.IO.InvalidDataException("The form file exceeds the configured limit.");
+        await ___busConnection.WaitForConnectionAsync(___ct);
+
+        var ___routing = new BusRoutingDto(
+            ___busConnection.BusConnectionId,
+            RequestId.New(),
+            ___ServiceId,
+            new("FormFileLengths$formfile-v1"),
+            ___timeOut.Value,
+            ___deliveryMode,
+            ___to,
+            ___busConnectionId,
+            ___serviceSubscriptionId,
+            ___throwIfNoReceiver
+        );
+        ___busConnection.RegisterTimeout(___routing, ___timeoutCts);
+       
+        using var ___payload = ___FormFileLengths_Serializer();
+        
+        ___busConnection.RegisterAsyncEnumerableArgument(___routing, 0, global::gAPI.Core.Server.Serializers.FormFilePayloadChunks.Encode(file, ___binaryPackageSize, ___maxBinaryItemBytes, ___ct), ___block => global::gAPI.Core.Helpers.PooledBuffer.CopyFrom(___block.Span), ___timeoutCts);
+       
+        
+        try
+        {
+            var ___responses = ___busConnection.InvokeAsync(
+                ___routing, 
+                ___payload, 
+                ___timeoutCts,
+                ___timeoutCts.Token);
+
+            await foreach (var ___response in ___responses)
+            {
+                if (___ct.IsCancellationRequested)
+                {
+                    ___response.Dispose();
+                    yield break;
+                }
+                
+                ___timeoutCts.CancelAfter(___timeOut.Value);
+
+                long ___result;
+                using (___response)
+                {
+                    var ___offset = 0;
+                    var ___span = ___response.Span;
+                    ___result = PrimitivesSpanSerializer.ReadInt64(___span, ref ___offset);
+                }
+                yield return ___result;
+            }
+        }
+        finally
+        {
+            await ___busConnection.UnRegisterAsyncEnumerableArgument(___routing, 0);
+            ___busConnection.UnRegisterTimeout(___routing, ___timeoutCts);
+        }
+    }
+    private global::gAPI.Core.Helpers.PooledBuffer ___FormFileLengths_Serializer()
+    {
+        return global::gAPI.Core.Helpers.PooledBuffer.Empty;
     }
 
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> EchoBinaryItems(IAsyncEnumerable<ReadOnlyMemory<byte>> input, [EnumeratorCancellation] CancellationToken ct)

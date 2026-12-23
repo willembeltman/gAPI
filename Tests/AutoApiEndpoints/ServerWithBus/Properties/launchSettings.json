@@ -1,0 +1,17 @@
+{
+  "profiles": {
+    "WithoutFabric": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    },
+    "WithFabric": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ConnectionStrings__FabricConnection": "Server=localhost;Port=32494;"
+      }
+    }
+  }
+}

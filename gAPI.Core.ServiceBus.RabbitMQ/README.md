@@ -25,9 +25,8 @@ Configure your RabbitMQ connection in `appsettings.json`:
 
 ```json
 {
-  "ServiceBus": {
-    "Provider": "RabbitMQ",
-    "HostName": "localhost"
+  "ConnectionStrings": {
+    "ServiceBusConnection": "amqp://guest:guest@localhost:5672/"
   }
 }
 ```
@@ -41,3 +40,7 @@ builder.Services.AddAutoBus(builder.Configuration);
 ## 🛠 Part of the gAPI Ecosystem
 
 `gAPI.Core.ServiceBus.RabbitMQ` is part of the `gAPI` distributed application framework.
+
+## Regression tests
+
+Use a dedicated RabbitMQ broker (do not use a production broker). Set `GAPI_RABBITMQ_TEST_URI` to its AMQP URI, then run `dotnet test Tests/Integration/gAPI.Test.RabbitMQ/gAPI.Test.RabbitMQ.csproj` from the repository root. The broker test exercises generated calls, subscription targeting, fanout and bidirectional streaming. Without the variable, only the generator selection test runs.
