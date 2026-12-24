@@ -596,7 +596,7 @@ The project is now public, the packages are on NuGet, and the next step is to ma
 Install the .NET template once (after the template package is published):
 
 ```powershell
-dotnet new install gAPI.Templates@0.1.1-beta
+dotnet new install gAPI.Templates@0.1.2-beta
 dotnet new gapi -n MyApp --protocol api --bus Fabric --backplane Fabric
 ```
 
@@ -607,9 +607,10 @@ In Visual Studio, select **Create a new project**, search for **gAPI solution**,
 - `--backplane None|Fabric|RabbitMQ|Redis|AzureServiceBus`: independent realtime backplane.
 - `--wasm true|false` and `--maui true|false`: choose either, both, or neither frontend. MAUI needs the matching workload.
 - `--auth true|false`: whether the sample Weather API requires authentication.
-- `--aspire true|false`: optional development AppHost; tests include a separate Aspire test host.
+- `--aspire true|false`: optional development AppHost (provisions PostgreSQL); tests include a separate Aspire test host.
+- `--deployment None|Docker|Kubernetes`: no deployment files, Dockerfiles and image build script, or Docker plus Kubernetes manifests.
 
-The generated solution uses the familiar Apis, App, Shared, Microservice and Test solution folders. It includes a working Weather API, the optional private Weather bus contract and separate microservice, a Storage API, and local and Aspire-based tests.
+The generated solution uses the familiar Apis, App, Shared, Microservice, Generators and Test solution folders. It includes a working Weather API, optional private bus contract and microservice, a Storage API, a PostgreSQL-backed ApplicationDbContext with User and WeatherStation examples, actual backend and frontend CRUD generator projects, and local and Aspire-based tests. The generated README explains how to run the generators, configure database secrets and optionally deploy to Kubernetes.
 
 The [standalone Fabric Blazor dashboard](gAPI.Fabric.BlazorDashboard/) is also available as source; it is not distributed as a separate NuGet package.
 

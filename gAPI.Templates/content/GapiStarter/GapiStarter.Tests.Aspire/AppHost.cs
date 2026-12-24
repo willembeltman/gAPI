@@ -15,6 +15,9 @@ var storage = AddBuiltProject("storage", "GapiStarter.Storage.Api")
     .WithHttpHealthCheck("/health");
 var api = AddBuiltProject("api", "GapiStarter.Api")
     .WithEnvironment("FrontendUrl", "http://localhost:19759")
+    .WithEnvironment("UseMemoryDatabase", "true")
+    .WithEnvironment("InitializeDatabase", "true")
+    .WithEnvironment("ConnectionStrings__DefaultConnection", "GapiStarter-Tests")
     .WithHttpHealthCheck("/health");
 #if busFabric
 storage.WithEnvironment("ConnectionStrings__ServiceBusConnection", "Provider=Fabric;Server=127.0.0.1;Port=19758;").WaitFor(fabric);

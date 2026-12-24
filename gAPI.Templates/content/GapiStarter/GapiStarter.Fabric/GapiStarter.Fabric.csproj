@@ -6,6 +6,6 @@
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="gAPI.Fabric.Server" Version="0.1.1-beta" />
+    <PackageReference Include="gAPI.Fabric.Server" Version="0.1.2-beta" />
   </ItemGroup>
 </Project>

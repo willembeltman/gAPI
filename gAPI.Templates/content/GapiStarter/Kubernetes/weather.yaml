@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gapi-weather
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gapi-weather
+  template:
+    metadata:
+      labels:
+        app: gapi-weather
+    spec:
+      containers:
+        - name: weather
+          image: gapi-weather:local
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: DOTNET_ENVIRONMENT
+              value: Production
+#if (hasBus)
+            - name: QueueName
+              value: "GapiStarter"
+#endif
+#if (busFabric)
+            - name: ConnectionStrings__ServiceBusConnection
+              value: "Provider=Fabric;Server=gapi-fabric;Port=18758;"
+#endif
+#if (busRabbitMQ)
+            - name: ServiceBusProvider
+              value: RabbitMQ
+#endif
+#if (busRedis)
+            - name: ServiceBusProvider
+              value: Redis
+#endif
+#if (busAzureServiceBus)
+            - name: ServiceBusProvider
+              value: AzureServiceBus
+#endif
+#if (busRabbitMQ || busRedis || busAzureServiceBus)
+            - name: ConnectionStrings__ServiceBusConnection
+              valueFrom:
+                secretKeyRef:
+                  name: gapi-brokers
+                  key: serviceBusConnection
+#endif
+          # This worker uses only AutoBus; it has no HTTP listener.

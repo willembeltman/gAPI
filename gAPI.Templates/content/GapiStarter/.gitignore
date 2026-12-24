@@ -6,4 +6,6 @@
 **/*.db*
 **/TestResults/
 **/Generated/
+!**/Data/Generated/
+!**/Data/Generated/**
 .env

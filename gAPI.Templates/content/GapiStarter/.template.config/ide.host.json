@@ -1,11 +1,46 @@
 {
+  "$schema": "https://json.schemastore.org/ide.host",
   "symbolInfo": [
-    { "id": "protocol", "name": { "text": "Protocol" }, "isVisible": true },
-    { "id": "bus", "name": { "text": "Service bus" }, "isVisible": true },
-    { "id": "backplane", "name": { "text": "Realtime backplane" }, "isVisible": true },
-    { "id": "wasm", "name": { "text": "Blazor WebAssembly" }, "isVisible": true },
-    { "id": "maui", "name": { "text": "MAUI Blazor Hybrid" }, "isVisible": true },
-    { "id": "auth", "name": { "text": "Require authentication" }, "isVisible": true },
-    { "id": "aspire", "name": { "text": "Development Aspire AppHost" }, "isVisible": true }
-  ]
+    {
+      "id": "protocol",
+      "isVisible": true,
+      "persistenceScope": "templateGroup"
+    },
+    {
+      "id": "bus",
+      "isVisible": true,
+      "persistenceScope": "templateGroup"
+    },
+    {
+      "id": "backplane",
+      "isVisible": true,
+      "persistenceScope": "templateGroup"
+    },
+    {
+      "id": "wasm",
+      "isVisible": true,
+      "persistenceScope": "templateGroup"
+    },
+    {
+      "id": "maui",
+      "isVisible": true,
+      "persistenceScope": "templateGroup"
+    },
+    {
+      "id": "RequireAuthentication",
+      "isVisible": true,
+      "persistenceScope": "templateGroup"
+    },
+    {
+      "id": "aspire",
+      "isVisible": true,
+      "persistenceScope": "templateGroup"
+    },
+    {
+      "id": "deployment",
+      "isVisible": true,
+      "persistenceScope": "templateGroup"
+    }
+  ],
+  "icon": "icon.png"
 }

@@ -1,0 +1,49 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gapi
+spec:
+  # Select/install an ingress controller in your cluster.
+  # ingressClassName: traefik
+  tls:
+    - hosts:
+        - api.gapi.example.test
+        - storage.gapi.example.test
+#if (wasm)
+        - app.gapi.example.test
+#endif
+      secretName: gapi-ingress-tls
+  rules:
+    - host: api.gapi.example.test
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gapi-api
+                port:
+                  name: http
+    - host: storage.gapi.example.test
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gapi-storage
+                port:
+                  name: http
+#if (wasm)
+    - host: app.gapi.example.test
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gapi-frontend
+                port:
+                  name: http
+#endif
+# End of manifest.

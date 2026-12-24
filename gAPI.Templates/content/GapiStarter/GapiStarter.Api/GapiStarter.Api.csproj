@@ -1,40 +1,42 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
+    <UserSecretsId>e94261f5-3880-42ed-a316-42ce6c8207e3</UserSecretsId>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="gAPI.Core.Server" Version="0.1.1-beta" />
-    <PackageReference Include="gAPI.AutoAuth.Server" Version="0.1.1-beta" PrivateAssets="all" />
+    <PackageReference Include="gAPI.Core.Server" Version="0.1.2-beta" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+    <PackageReference Include="gAPI.AutoAuth.Server" Version="0.1.2-beta" PrivateAssets="all" />
     <!--#if (isApi) -->
-    <PackageReference Include="gAPI.AutoApi.Server" Version="0.1.1-beta" PrivateAssets="all" />
+    <PackageReference Include="gAPI.AutoApi.Server" Version="0.1.2-beta" PrivateAssets="all" />
     <!--#else -->
-    <PackageReference Include="gAPI.AutoWss.Server" Version="0.1.1-beta" PrivateAssets="all" />
+    <PackageReference Include="gAPI.AutoWss.Server" Version="0.1.2-beta" PrivateAssets="all" />
     <!--#endif -->
     <ProjectReference Include="..\GapiStarter.Shared.Public\GapiStarter.Shared.Public.csproj" />
     <!--#if (hasBus) -->
-    <PackageReference Include="gAPI.AutoBus" Version="0.1.1-beta" PrivateAssets="all" />
+    <PackageReference Include="gAPI.AutoBus" Version="0.1.2-beta" PrivateAssets="all" />
     <ProjectReference Include="..\GapiStarter.Shared.Private\GapiStarter.Shared.Private.csproj" />
     <!--#endif -->
     <!--#if (busRabbitMQ) -->
-    <PackageReference Include="gAPI.Core.ServiceBus.RabbitMQ" Version="0.1.1-beta" />
+    <PackageReference Include="gAPI.Core.ServiceBus.RabbitMQ" Version="0.1.2-beta" />
     <!--#endif -->
     <!--#if (busRedis) -->
-    <PackageReference Include="gAPI.Core.ServiceBus.Redis" Version="0.1.1-beta" />
+    <PackageReference Include="gAPI.Core.ServiceBus.Redis" Version="0.1.2-beta" />
     <!--#endif -->
     <!--#if (busAzureServiceBus) -->
-    <PackageReference Include="gAPI.Core.ServiceBus.AzureServiceBus" Version="0.1.1-beta" />
+    <PackageReference Include="gAPI.Core.ServiceBus.AzureServiceBus" Version="0.1.2-beta" />
     <!--#endif -->
     <!--#if (backplaneRabbitMQ) -->
-    <PackageReference Include="gAPI.Core.Backplane.RabbitMQ" Version="0.1.1-beta" />
+    <PackageReference Include="gAPI.Core.Backplane.RabbitMQ" Version="0.1.2-beta" />
     <!--#endif -->
     <!--#if (backplaneRedis) -->
-    <PackageReference Include="gAPI.Core.Backplane.Redis" Version="0.1.1-beta" />
+    <PackageReference Include="gAPI.Core.Backplane.Redis" Version="0.1.2-beta" />
     <!--#endif -->
     <!--#if (backplaneAzureServiceBus) -->
-    <PackageReference Include="gAPI.Core.Backplane.AzureServiceBus" Version="0.1.1-beta" />
+    <PackageReference Include="gAPI.Core.Backplane.AzureServiceBus" Version="0.1.2-beta" />
     <!--#endif -->
   </ItemGroup>
 </Project>

@@ -1,0 +1,77 @@
+@page "/weatherstations/delete/{id:int?}"
+@implements IAsyncDisposable
+@inject IWeatherStationsApi iWeatherStationsApi
+@inject IClientAuthenticatedHttpClient ClientAuthenticatedHttpClient
+@inject IJSRuntime JS
+@inject NavigationManager NavigationManager
+
+<PageTitle>Delete WeatherStation</PageTitle>
+
+<AuthorizeView>
+    <Authorized>
+        <h3>Delete WeatherStation</h3>
+        <LoaderView Response="WeatherStation?.Response">
+            <div class="alert alert-warning">
+                Are you sure you want to delete this WeatherStation
+            </div>
+
+            <AutoWeatherStationDetails DataSource="WeatherStation" />
+            <ErrorView Response="WeatherStation!.StatusResponse" />
+
+            <button id="delete" class="btn btn-danger" @onclick="WeatherStation.HandleDelete">🗑️ Delete</button>
+            <button id="cancel" class="btn btn-secondary ms-2" @onclick="WeatherStation.Cancel">Cancel</button>
+        </LoaderView>
+    </Authorized>
+    <NotAuthorized>
+        <RedirectToLogin />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    [Parameter]
+    public int? id { get; set; }
+
+    private CancellationTokenSource? Cts;
+    private ItemDataSource<WeatherStation, int>? WeatherStation;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Cts != null)
+        {
+            await Cts.CancelAsync();
+            Cts.Dispose();
+        }
+
+        Cts = new CancellationTokenSource();
+
+        if (await ClientAuthenticatedHttpClient.IsAuthenticatedAsync(Cts.Token) == false || id == null)
+        {
+            return;
+        }
+
+        WeatherStation = new ItemDataSource<WeatherStation, int>(
+            GetPrimaryKey: item => item.Id,
+            AfterSaveAction: item => NavigationManager.NavigateTo("/weatherstations"),
+            AfterCancelAction: item => NavigationManager.NavigateTo("/weatherstations"),
+            Create: null,
+            Read: iWeatherStationsApi.Read,
+            Update: null,
+            Delete: iWeatherStationsApi.Delete,
+            FileUpdate: null,
+            FileDelete: null
+        );
+
+        await WeatherStation.LoadModelAsync(id);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Cts != null)
+        {
+            await Cts.CancelAsync();
+            Cts.Dispose();
+        }
+        if (WeatherStation != null) 
+            await WeatherStation.DisposeAsync();
+    }
+}

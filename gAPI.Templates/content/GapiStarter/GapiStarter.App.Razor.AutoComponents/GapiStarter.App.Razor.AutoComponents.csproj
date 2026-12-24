@@ -6,7 +6,7 @@
 
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="gAPI.AutoComponents" Version="0.1.1-beta" PrivateAssets="all" />
+    <PackageReference Include="gAPI.AutoComponents" Version="0.1.2-beta" PrivateAssets="all" />
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.1" />
     <ProjectReference Include="..\GapiStarter.App.Razor.AutoClients\GapiStarter.App.Razor.AutoClients.csproj" />
   </ItemGroup>

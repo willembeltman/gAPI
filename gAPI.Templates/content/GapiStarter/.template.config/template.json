@@ -7,16 +7,40 @@
     "Solution"
   ],
   "identity": "gAPI.Templates.Solution",
+  "groupIdentity": "gAPI.Templates.Starter",
   "name": "gAPI solution",
+  "description": "Create a complete .NET 11 gAPI solution with AutoAPI or AutoWSS, optional Blazor and MAUI clients, PostgreSQL CRUD generation, selectable service bus and backplane, Aspire, and Kubernetes deployment.",
   "shortName": "gapi",
   "sourceName": "GapiStarter",
   "preferNameDirectory": true,
+  "guids": [
+    "e94261f5-3880-42ed-a316-42ce6c8207e3",
+    "9db022fc-6999-41f7-8a92-1d1152a6a078"
+  ],
   "tags": {
     "language": "C#",
     "type": "solution"
   },
   "symbols": {
+    "HostIdentifier": {
+      "type": "bind",
+      "binding": "HostIdentifier"
+    },
+    "Framework": {
+      "type": "parameter",
+      "datatype": "choice",
+      "defaultValue": "net11.0",
+      "replaces": "net11.0",
+      "description": "Target framework",
+      "choices": [
+        {
+          "choice": "net11.0",
+          "description": "Target .NET 11"
+        }
+      ]
+    },
     "protocol": {
+      "displayName": "Protocol",
       "type": "parameter",
       "datatype": "choice",
       "defaultValue": "api",
@@ -24,83 +48,98 @@
       "choices": [
         {
           "choice": "api",
-          "description": "AutoAPI with SSE"
+          "description": "AutoAPI with SSE",
+          "displayName": "AutoAPI / SSE"
         },
         {
           "choice": "wss",
-          "description": "AutoWSS"
+          "description": "AutoWSS",
+          "displayName": "AutoWSS"
         }
       ]
     },
     "bus": {
+      "displayName": "Service bus",
       "type": "parameter",
       "datatype": "choice",
       "defaultValue": "Fabric",
       "description": "AutoBus transport",
       "choices": [
         {
-          "choice": "None"
+          "choice": "None",
+          "displayName": "None"
         },
         {
-          "choice": "Fabric"
+          "choice": "Fabric",
+          "displayName": "Fabric"
         },
         {
-          "choice": "RabbitMQ"
+          "choice": "RabbitMQ",
+          "displayName": "RabbitMQ"
         },
         {
-          "choice": "Redis"
+          "choice": "Redis",
+          "displayName": "Redis"
         },
         {
-          "choice": "AzureServiceBus"
+          "choice": "AzureServiceBus",
+          "displayName": "Azure Service Bus"
         }
       ]
     },
     "backplane": {
+      "displayName": "Realtime backplane",
       "type": "parameter",
       "datatype": "choice",
       "defaultValue": "Fabric",
       "description": "Realtime WSS/SSE backplane",
       "choices": [
         {
-          "choice": "None"
+          "choice": "None",
+          "displayName": "None"
         },
         {
-          "choice": "Fabric"
+          "choice": "Fabric",
+          "displayName": "Fabric"
         },
         {
-          "choice": "RabbitMQ"
+          "choice": "RabbitMQ",
+          "displayName": "RabbitMQ"
         },
         {
-          "choice": "Redis"
+          "choice": "Redis",
+          "displayName": "Redis"
         },
         {
-          "choice": "AzureServiceBus"
+          "choice": "AzureServiceBus",
+          "displayName": "Azure Service Bus"
         }
       ]
     },
     "wasm": {
+      "displayName": "Blazor WebAssembly Web App",
       "type": "parameter",
       "datatype": "bool",
       "defaultValue": "true",
-      "description": "Include Blazor WebAssembly"
+      "description": "Include Blazor WebAssembly Web App"
     },
     "maui": {
+      "displayName": "Blazor MAUI App",
       "type": "parameter",
       "datatype": "bool",
       "defaultValue": "false",
-      "description": "Include MAUI Blazor Hybrid"
-    },
-    "auth": {
-      "type": "parameter",
-      "datatype": "bool",
-      "defaultValue": "true",
-      "description": "Require authentication for Weather API"
+      "description": "Include Blazor MAUI App"
     },
     "aspire": {
+      "displayName": "Development Aspire AppHost",
       "type": "parameter",
       "datatype": "bool",
       "defaultValue": "true",
       "description": "Include development Aspire AppHost"
+    },
+    "kubernetes": {
+      "type": "computed",
+      "value": "deployment == \"Kubernetes\""
     },
     "isApi": {
       "type": "computed",
@@ -153,14 +192,60 @@
     "isWss": {
       "type": "computed",
       "value": "protocol == \"wss\""
+    },
+    "RequireAuthentication": {
+      "displayName": "Require authentication",
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "true",
+      "description": "Require authentication for Weather API"
+    },
+    "auth": {
+      "type": "computed",
+      "value": "RequireAuthentication"
+    },
+    "deployment": {
+      "displayName": "Deployment",
+      "type": "parameter",
+      "datatype": "choice",
+      "defaultValue": "None",
+      "description": "Choose container deployment files to include",
+      "choices": [
+        {
+          "choice": "None",
+          "displayName": "None",
+          "description": "No container deployment files"
+        },
+        {
+          "choice": "Docker",
+          "displayName": "Docker",
+          "description": "Dockerfiles and image build script"
+        },
+        {
+          "choice": "Kubernetes",
+          "displayName": "Kubernetes",
+          "description": "Dockerfiles, image build script and Kubernetes manifests"
+        }
+      ]
+    },
+    "hasDocker": {
+      "type": "computed",
+      "value": "deployment != \"None\""
     }
   },
   "sources": [
     {
       "modifiers": [
         {
+          "condition": "(HostIdentifier != \"dotnetcli\" && HostIdentifier != \"dotnetcli-preview\")",
+          "exclude": [
+            "GapiStarter.slnx"
+          ]
+        },
+        {
           "condition": "(!hasBus)",
           "exclude": [
+            "Kubernetes/weather.yaml",
             "GapiStarter.Shared.Private/**",
             "GapiStarter.Microservice.Weather/**"
           ]
@@ -168,6 +253,7 @@
         {
           "condition": "(!hasFabric)",
           "exclude": [
+            "Kubernetes/fabric.yaml",
             "GapiStarter.Fabric/**"
           ]
         },
@@ -177,12 +263,14 @@
             "GapiStarter.App.Razor/**",
             "GapiStarter.App.Razor.AutoClients/**",
             "GapiStarter.App.Razor.AutoComponents/**",
-            "GapiStarter.App.Razor.AutoPages/**"
+            "GapiStarter.App.Razor.AutoPages/**",
+            "GapiStarter.Generators.Frontend/**"
           ]
         },
         {
           "condition": "(!wasm)",
           "exclude": [
+            "Kubernetes/frontend.yaml",
             "GapiStarter.App.Blazor.WebAssembly/**"
           ]
         },
@@ -193,9 +281,24 @@
           ]
         },
         {
+          "condition": "(!kubernetes)",
+          "exclude": [
+            "Kubernetes/**"
+          ]
+        },
+        {
           "condition": "(!aspire)",
           "exclude": [
             "GapiStarter.Aspire/**"
+          ]
+        },
+        {
+          "condition": "(!hasDocker)",
+          "exclude": [
+            "Docker/**",
+            "**/Dockerfile",
+            "**/nginx.conf",
+            ".dockerignore"
           ]
         }
       ]
@@ -203,7 +306,72 @@
   ],
   "primaryOutputs": [
     {
+      "condition": "(HostIdentifier == \"dotnetcli\" || HostIdentifier == \"dotnetcli-preview\")",
       "path": "GapiStarter.slnx"
+    },
+    {
+      "path": "GapiStarter.Api/GapiStarter.Api.csproj"
+    },
+    {
+      "path": "GapiStarter.Storage.Api/GapiStarter.Storage.Api.csproj"
+    },
+    {
+      "path": "GapiStarter.Shared.Public/GapiStarter.Shared.Public.csproj"
+    },
+    {
+      "condition": "(hasBus)",
+      "path": "GapiStarter.Shared.Private/GapiStarter.Shared.Private.csproj"
+    },
+    {
+      "condition": "(hasBus)",
+      "path": "GapiStarter.Microservice.Weather/GapiStarter.Microservice.Weather.csproj"
+    },
+    {
+      "condition": "(hasFabric)",
+      "path": "GapiStarter.Fabric/GapiStarter.Fabric.csproj"
+    },
+    {
+      "condition": "(wasm)",
+      "path": "GapiStarter.App.Blazor.WebAssembly/GapiStarter.App.Blazor.WebAssembly.csproj"
+    },
+    {
+      "condition": "(maui)",
+      "path": "GapiStarter.App.Blazor.Maui/GapiStarter.App.Blazor.Maui.csproj"
+    },
+    {
+      "condition": "(hasFrontend)",
+      "path": "GapiStarter.App.Razor/GapiStarter.App.Razor.csproj"
+    },
+    {
+      "condition": "(hasFrontend)",
+      "path": "GapiStarter.App.Razor.AutoClients/GapiStarter.App.Razor.AutoClients.csproj"
+    },
+    {
+      "condition": "(hasFrontend)",
+      "path": "GapiStarter.App.Razor.AutoComponents/GapiStarter.App.Razor.AutoComponents.csproj"
+    },
+    {
+      "condition": "(hasFrontend)",
+      "path": "GapiStarter.App.Razor.AutoPages/GapiStarter.App.Razor.AutoPages.csproj"
+    },
+    {
+      "path": "GapiStarter.Generators.Backend/GapiStarter.Generators.Backend.csproj"
+    },
+    {
+      "condition": "(hasFrontend)",
+      "path": "GapiStarter.Generators.Frontend/GapiStarter.Generators.Frontend.csproj"
+    },
+    {
+      "condition": "(aspire)",
+      "path": "GapiStarter.Aspire/GapiStarter.Aspire.csproj"
+    },
+    {
+      "path": "GapiStarter.Tests/GapiStarter.Tests.csproj"
+    },
+    {
+      "path": "GapiStarter.Tests.Aspire/GapiStarter.Tests.Aspire.csproj"
     }
-  ]
+  ],
+  "precedence": "11000",
+  "defaultName": "MyApp"
 }

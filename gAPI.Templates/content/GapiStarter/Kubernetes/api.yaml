@@ -1,0 +1,141 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gapi-api
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: gapi-api
+  template:
+    metadata:
+      labels:
+        app: gapi-api
+    spec:
+      containers:
+        - name: api
+          image: gapi-api:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            - name: ASPNETCORE_URLS
+              value: "http://+:8080"
+            - name: AllowedHosts
+              value: "api.gapi.example.test;localhost;127.0.0.1"
+            - name: FrontendUrl
+#if (wasm)
+              value: "https://app.gapi.example.test"
+#else
+              value: "IsApp_SoNoCors"
+#endif
+            - name: ASPNETCORE_FORWARDEDHEADERS_ENABLED
+              value: "true"
+            - name: UseMemoryDatabase
+              value: "false"
+            - name: InitializeDatabase
+              value: "true"
+            - name: ConnectionStrings__DefaultConnection
+              valueFrom:
+                secretKeyRef:
+                  name: gapi-database
+                  key: connectionString
+#if (hasBus)
+            - name: QueueName
+              value: "GapiStarter"
+#endif
+#if (busFabric)
+            - name: ConnectionStrings__ServiceBusConnection
+              value: "Provider=Fabric;Server=gapi-fabric;Port=18758;"
+#endif
+#if (busRabbitMQ)
+            - name: ServiceBusProvider
+              value: RabbitMQ
+#endif
+#if (busRedis)
+            - name: ServiceBusProvider
+              value: Redis
+#endif
+#if (busAzureServiceBus)
+            - name: ServiceBusProvider
+              value: AzureServiceBus
+#endif
+#if (busRabbitMQ || busRedis || busAzureServiceBus)
+            - name: ConnectionStrings__ServiceBusConnection
+              valueFrom:
+                secretKeyRef:
+                  name: gapi-brokers
+                  key: serviceBusConnection
+#endif
+#if (backplaneFabric)
+            - name: ConnectionStrings__BackplaneConnection
+              value: "Provider=Fabric;Server=gapi-fabric;Port=18757;"
+#endif
+#if (backplaneRabbitMQ)
+            - name: BackplaneProvider
+              value: RabbitMQ
+#endif
+#if (backplaneRedis)
+            - name: BackplaneProvider
+              value: Redis
+#endif
+#if (backplaneAzureServiceBus)
+            - name: BackplaneProvider
+              value: AzureServiceBus
+#endif
+#if (backplaneRabbitMQ || backplaneRedis || backplaneAzureServiceBus)
+            - name: ConnectionStrings__BackplaneConnection
+              valueFrom:
+                secretKeyRef:
+                  name: gapi-brokers
+                  key: backplaneConnection
+#endif
+#if (backplane != "None")
+            - name: BackplaneClusterName
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+#endif
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gapi-api
+spec:
+  type: ClusterIP
+  selector:
+    app: gapi-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
