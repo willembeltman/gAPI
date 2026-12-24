@@ -40,6 +40,15 @@ function Test-Variant {
     Write-Host "Testing $Label"
     Invoke-Dotnet (@('new', 'gapi', '-n', 'TemplateVerification', '-o', $solution, '--debug:custom-hive', $hive) + $Options)
     $sln = Join-Path $solution 'TemplateVerification.slnx'
+    if ($RunTests) {
+        # The default and minimal scenarios also exercise the real CRUD generator entry points.
+        $backend = Join-Path $solution 'TemplateVerification.Generators.Backend\TemplateVerification.Generators.Backend.csproj'
+        Invoke-Dotnet @('run', '--project', $backend)
+        $frontend = Join-Path $solution 'TemplateVerification.Generators.Frontend\TemplateVerification.Generators.Frontend.csproj'
+        if (Test-Path -LiteralPath $frontend) {
+            Invoke-Dotnet @('run', '--project', $frontend)
+        }
+    }
     Invoke-Dotnet @('build', $sln, '--nologo')
     if ($RunTests) {
         Invoke-Dotnet @('test', (Join-Path $solution 'TemplateVerification.Tests\TemplateVerification.Tests.csproj'), '--no-build', '--nologo')

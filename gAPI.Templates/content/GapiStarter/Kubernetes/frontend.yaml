@@ -1,0 +1,62 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gapi-frontend-config
+data:
+  appsettings.json: |
+    {
+      "ApiBackendUrl": "https://api.gapi.example.test",
+      "WssBackendUrl": "wss://api.gapi.example.test"
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gapi-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gapi-frontend
+  template:
+    metadata:
+      labels:
+        app: gapi-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: gapi-frontend:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+          volumeMounts:
+            - name: frontend-config
+              mountPath: /usr/share/nginx/html/appsettings.json
+              subPath: appsettings.json
+              readOnly: true
+      volumes:
+        - name: frontend-config
+          configMap:
+            name: gapi-frontend-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gapi-frontend
+spec:
+  type: ClusterIP
+  selector:
+    app: gapi-frontend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

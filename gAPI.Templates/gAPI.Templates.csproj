@@ -9,11 +9,14 @@
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <IncludeContentInPack>true</IncludeContentInPack>
     <NoDefaultExcludes>true</NoDefaultExcludes>
-    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <!-- Scaffolding PowerShell files are copied to the generated solution, not run as NuGet install scripts. -->
+    <NoWarn>$(NoWarn);NU5128;NU5110;NU5111</NoWarn>
     <EnableDefaultItems>false</EnableDefaultItems>
   </PropertyGroup>
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="" />
-    <Content Include="content\**\*" Exclude="content\**\bin\**;content\**\obj\**;content\**\.vs\**" Pack="true" PackagePath="content\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="content\**\*" Exclude="content\**\bin\**;content\**\obj\**;content\**\.vs\**;content\**\Dockerfile" Pack="true" PackagePath="content\%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- NuGet treats extensionless PackagePath values as directories and appends the relative file path automatically. -->
+    <Content Include="content\**\Dockerfile" Exclude="content\**\bin\**;content\**\obj\**;content\**\.vs\**" Pack="true" PackagePath="content\" />
   </ItemGroup>
 </Project>

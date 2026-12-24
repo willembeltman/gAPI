@@ -1,4 +1,6 @@
 var builder = DistributedApplication.CreateBuilder(args);
+var postgres = builder.AddPostgres("postgres").WithDataVolume();
+var database = postgres.AddDatabase("database", "gapistarter");
 #if hasFabric
 var fabric = builder.AddDotnetProject("fabric", "../GapiStarter.Fabric/GapiStarter.Fabric.csproj")
     .WithEnvironment("Port", "18757")
@@ -10,6 +12,9 @@ var storage = builder.AddDotnetProject("storage", "../GapiStarter.Storage.Api/Ga
     .WithHttpHealthCheck("/health");
 var api = builder.AddDotnetProject("api", "../GapiStarter.Api/GapiStarter.Api.csproj")
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
+    .WithEnvironment("InitializeDatabase", "true")
+    .WithReference(database, connectionName: "DefaultConnection")
+    .WaitFor(database)
     .WithHttpHealthCheck("/health");
 #if busFabric
 storage.WithEnvironment("ConnectionStrings__ServiceBusConnection", "Provider=Fabric;Server=127.0.0.1;Port=18758;").WaitFor(fabric);

@@ -17,6 +17,12 @@
     <Project Path="GapiStarter.App.Razor.AutoPages/GapiStarter.App.Razor.AutoPages.csproj" />
   </Folder>
   <!--#endif -->
+  <Folder Name="/Generators/">
+    <Project Path="GapiStarter.Generators.Backend/GapiStarter.Generators.Backend.csproj" />
+    <!--#if (hasFrontend) -->
+    <Project Path="GapiStarter.Generators.Frontend/GapiStarter.Generators.Frontend.csproj" />
+    <!--#endif -->
+  </Folder>
   <Folder Name="/Shared/">
     <Project Path="GapiStarter.Shared.Public/GapiStarter.Shared.Public.csproj" />
     <!--#if (hasBus) -->

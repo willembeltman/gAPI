@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="gAPI.CodeGen.Backend" Version="0.1.2-beta" />
+    <ProjectReference Include="..\GapiStarter.Api\GapiStarter.Api.csproj" />
+  </ItemGroup>
+</Project>

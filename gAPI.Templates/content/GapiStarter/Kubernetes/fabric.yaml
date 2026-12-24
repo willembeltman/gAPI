@@ -1,0 +1,102 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gapi-fabric-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gapi-fabric
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: gapi-fabric
+  template:
+    metadata:
+      labels:
+        app: gapi-fabric
+    spec:
+      securityContext:
+        fsGroup: 1654
+      containers:
+        - name: fabric
+          image: gapi-fabric:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: backplane
+              containerPort: 18757
+            - name: bus
+              containerPort: 18758
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            - name: ASPNETCORE_URLS
+              value: "http://+:8080"
+            - name: Port
+              value: "18757"
+            - name: BusPort
+              value: "18758"
+            - name: PersistentBusDatabasePath
+              value: "/data/bus.sqlite"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 20
+          volumeMounts:
+            - name: fabric-data
+              mountPath: /data
+      volumes:
+        - name: fabric-data
+          persistentVolumeClaim:
+            claimName: gapi-fabric-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gapi-fabric
+spec:
+  type: ClusterIP
+  selector:
+    app: gapi-fabric
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+    - name: backplane
+      port: 18757
+      targetPort: backplane
+    - name: bus
+      port: 18758
+      targetPort: bus

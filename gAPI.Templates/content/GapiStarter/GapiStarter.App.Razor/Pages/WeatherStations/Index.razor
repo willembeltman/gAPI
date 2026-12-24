@@ -1,0 +1,71 @@
+@page "/weatherstations"
+@implements IAsyncDisposable
+@inject IWeatherStationsApi list
+@inject IClientAuthenticatedHttpClient ClientAuthenticatedHttpClient
+@inject IJSRuntime JS
+
+<PageTitle>WeatherStations</PageTitle>
+
+<AuthorizeView>
+    <Authorized>
+        <h3>WeatherStations</h3>
+        <LoaderView Response="WeatherStations?.Response">
+            @if (WeatherStations!.Response!.CanCreate)
+            {
+                <a id="createnew" href="/weatherstations/create">➕ Create a new weatherstation</a>
+            }
+            <AutoWeatherStationList DataSource="WeatherStations" />
+        </LoaderView>
+    </Authorized>
+    <NotAuthorized>
+        <RedirectToLogin />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private CancellationTokenSource? Cts;
+    private ListDataSource<WeatherStation, int>? WeatherStations;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Cts != null)
+        {
+            await Cts.CancelAsync();
+            Cts.Dispose();
+        }
+
+        Cts = new CancellationTokenSource();
+
+        if (await ClientAuthenticatedHttpClient.IsAuthenticatedAsync(Cts.Token) == false)
+        {
+            return;
+        }
+
+        WeatherStations = new ListDataSource<WeatherStation, int>(
+            JS,
+            StateHasChanged,
+            GetPrimaryKey: weatherstation => weatherstation.Id,
+            List: list.List,
+            SetForeignKey: null,
+            AfterSaveAction: null,
+            AfterCancelAction: null,
+            Create: null,
+            Read: null,
+            Update: null,
+            Delete: null
+        );
+
+        await WeatherStations.InitialiseAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Cts != null)
+        {
+            await Cts.CancelAsync();
+            Cts.Dispose();
+        }
+        if (WeatherStations != null)
+            await WeatherStations.DisposeAsync();
+    }
+}
